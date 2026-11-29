@@ -4,7 +4,7 @@
 
 1. **Gameplay pass** (plan agreed with the user): PR 1 "Simpler economy" (done, `v0.6.1`) → PR 2 "Armies cost money, cities shoot back" (done, `v0.6.2`) → PR 3 "One-tap controls" (done, `v0.6.3`) → attackable watchtowers, limit 3 / 6 / 9 (done, `v0.6.4`). The gameplay pass is complete.
 2. **UX & gameflow pass** (after a Chrome playtest, plan agreed with the user): PR A "Clear building rules" (`v0.6.5`) → PR B "Useful Overview" (`v0.6.6`) → PR C+D "Exploring, fights and misty fog" (`v0.6.7`).
-3. **Playtest pass** (after 5 test games on v0.6.7, plan agreed with the user): PR 1 "Phone resource bar and warnings" (`v0.6.8`) → PR 2 "Balance and controls".
+3. **Playtest pass** (after 5 test games on v0.6.7, plan agreed with the user): PR 1 "Phone resource bar and warnings" (`v0.6.8`) → PR 2 "Balance and controls" (`v0.6.9`).
 4. **Rest of M7**: sound, animations, tutorial hints, PWA; seafaring AI later. Check phone smoothness first.
 
 **Handover for a new session:** see `docs/HANDOVER.md`.
@@ -42,6 +42,8 @@
 - **Exploring, fights and misty fog** (`v0.6.7`, UX pass PR C+D): units can be sent into unexplored land with one tap (route planned as if unknown tiles were open land, re-planned after every step, goes around revealed obstacles, stops if no way is known; "about N turns"); after an attack the camera stays on the fight for a second; training lists show the upkeep and "Barracks busy – one order per turn"; tapping a visible enemy building shows its name and owner; unexplored land is a soft light-grey mist with cloud banks instead of dark sea blue.
 
 - **Phone resource bar and warnings** (`v0.6.8`, playtest pass PR 1): the resource bar has two rows on phones – status (menu, residents, workers, 📊) and every good with stock and change per turn, wrapping instead of scrolling (shrinking goods framed red, tap for the name; one row on wide screens; the turn moved onto the End turn button); a ⚠ counter next to End turn lists what needs attention (city full, food or pay running out, idle workers, buildings without road, workshops missing input) and each line opens the right place ("city full" goes straight to placing a house).
+
+- **Balance and controls** (`v0.6.9`, playtest pass PR 2): woodcutter makes 3 wood (one woodcutter feeds a sawmill and leaves +1); taxes 1 drachma per 3 residents; the camera only moves when the selected spot is off-screen or hidden under a bar or panel; the Units button goes through waiting units first (settlers on a valid city spot first) and the unit panel has "Skip"; sending a settler where no city can be founded asks first; Build keeps its place next to "Build + road"; one sheet at a time; a second tap on a building with an own unit on it opens the building; "Oil: makes 2 per turn, needs 3 per turn (your stock doesn't count)"; training buildings show "Training: Scout". The AI adapts to the lower taxes by itself (it reads its real income).
 
 ## Known limitations
 

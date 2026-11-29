@@ -22,9 +22,9 @@ describe('economyOverview', () => {
     addBuilding(s, 'sawmill', at(3, 2));
     const o = economyOverview(s, 0);
     const wood = flow(o, 'wood')!;
-    expect(wood.produced).toEqual([{ source: 'woodcutter', amount: 4, count: 2 }]);
+    expect(wood.produced).toEqual([{ source: 'woodcutter', amount: 6, count: 2 }]);
     expect(wood.consumed).toEqual([{ source: 'building', detail: 'sawmill', amount: 2, count: 1 }]);
-    expect(wood.net).toBe(2);
+    expect(wood.net).toBe(4);
     expect(wood.turnsLeft).toBeNull();
     const planks = flow(o, 'planks')!;
     expect(planks.produced).toEqual([{ source: 'sawmill', amount: 2, count: 1 }]);
@@ -108,7 +108,7 @@ describe('economyOverview building rows', () => {
       working: 3,
       workersAssigned: 3,
       workersNeeded: 3,
-      produced: { wood: 6 },
+      produced: { wood: 9 },
       canPause: true,
       canWake: false,
     });
@@ -124,7 +124,7 @@ describe('economyOverview building rows', () => {
     const wc = economyOverview(s, 0).buildings.find((r) => r.type === 'woodcutter')!;
     expect(wc).toMatchObject({ count: 2, active: 1, workersNeeded: 1, canPause: true });
     expect(wc.canWake).toBe(true);
-    expect(wc.produced).toEqual({ wood: 2 });
+    expect(wc.produced).toEqual({ wood: 3 });
   });
   it('a building without a road does not count as needing workers', () => {
     const s = setup({}, 6);

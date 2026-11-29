@@ -191,14 +191,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🏠',
   },
-  // On forest, or on plains/hills next to forest: +2 wood per turn.
+  // On forest, or on plains/hills next to forest: +3 wood per turn.
   woodcutter: {
     category: 'raw',
     placement: [{ on: ['forest'] }, { on: ['plains', 'hills'], nextTo: ['forest'] }],
     cost: { wood: 2 },
     workers: 1,
     inputs: {},
-    outputs: { wood: 2 },
+    outputs: { wood: 3 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,

@@ -81,13 +81,16 @@ const check: AdvanceCheck = {
 describe('advanceRows', () => {
   it('shows made / needed per turn', () => {
     const ok = { ...check, supply: { ...check.supply, made: 3, ok: true } };
-    expect(advanceRows(ok)[1]).toMatchObject({ ok: true, text: 'Oil: makes 3 / needs 3 per turn' });
+    expect(advanceRows(ok)[1]).toMatchObject({
+      ok: true,
+      text: "Oil: makes 3 per turn, needs 3 per turn (your stock doesn't count)",
+    });
   });
   it('lists residents, supply and cost', () => {
     const rows = advanceRows(check);
     expect(rows.map((r) => [r.kind, r.ok, r.text])).toEqual([
       ['residents', false, 'Residents 12 / 20'],
-      ['supply', false, 'Oil: makes 2 / needs 3 per turn'],
+      ['supply', false, "Oil: makes 2 per turn, needs 3 per turn (your stock doesn't count)"],
       ['cost', false, 'Cost: 20 Stone, 20 Planks, 30 Drachmas'],
     ]);
     expect(rows[2]?.parts?.map((p) => [p.good, p.missing])).toEqual([

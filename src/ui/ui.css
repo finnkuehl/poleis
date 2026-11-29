@@ -645,6 +645,8 @@
 /* The primary "Build + road" button gets its own full-width row. */
 .confirm-sheet__buttons .confirm-sheet__alt {
   flex: 1 0 100%;
+  /* Own row ABOVE Cancel / Build, so those two never change place when it appears. */
+  order: -1;
 }
 .confirm-sheet__alt[hidden] {
   display: none;

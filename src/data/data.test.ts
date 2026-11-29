@@ -28,7 +28,7 @@ describe('data', () => {
     expect(BUILDINGS.woodcutter).toMatchObject({
       cost: { wood: 2 },
       workers: 1,
-      outputs: { wood: 2 },
+      outputs: { wood: 3 },
     });
     expect(BUILDINGS.farm).toMatchObject({ workers: 2, outputs: { grain: 4 } });
     expect(BUILDINGS.cityCenter.outputs).toEqual({ grain: 2 });

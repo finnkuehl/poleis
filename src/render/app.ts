@@ -5,7 +5,7 @@ import { inBounds } from '../core/map';
 import type { BuildingStatus } from '../core/rules/production';
 import type { GameState, PlayerId } from '../core/state';
 import { loadArt } from './art';
-import { CameraController, screenToWorld } from './camera';
+import { CameraController, screenToWorld, worldToScreen } from './camera';
 import { hexSize, startHexScreenRadiusPx } from './config';
 import { createMapView } from './map';
 import type { OrderPath } from './orderLayers';
@@ -47,6 +47,8 @@ export interface Renderer {
   screenToHex(sx: number, sy: number): Hex | null;
   /** Pans (zoom unchanged) so that `h` appears at the screen point (sx, sy). */
   centerOnScreenPoint(h: Hex, sx: number, sy: number): void;
+  /** Screen position (CSS pixels) of the center of `h` with the current camera. */
+  hexToScreen(h: Hex): { x: number; y: number };
 }
 
 /** The culler extension is registered globally, only once. */
@@ -127,6 +129,10 @@ export async function createRenderer(
       z,
     );
   };
+  const hexToScreen = (h: Hex): { x: number; y: number } => {
+    const p = hexToPixel(h, hexSize);
+    return worldToScreen(controller.state, p.x, p.y);
+  };
   const city = state.buildings.find((b) => b.type === 'cityCenter' && b.owner === 0);
   if (city) centerOn(city.hex);
   else controller.fit();
@@ -150,6 +156,7 @@ export async function createRenderer(
     setOrderPaths: view.setOrderPaths,
     centerOn,
     centerOnScreenPoint,
+    hexToScreen,
   };
 }
 export type { OrderPath } from './orderLayers';
