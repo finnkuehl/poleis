@@ -86,7 +86,9 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
     step: () => {
       // Steps run one after another, even if the caller does not wait
       const run = stepping.then(async () => {
-        if (error !== null || !director || director.done) return;
+        // After an error every further step fails loudly, so a capture loop cannot spin forever
+        if (error !== null) throw new Error(error);
+        if (!director || director.done) return;
         await ready;
         if (!renderer) return;
         try {
