@@ -6,7 +6,7 @@ import { formatWarning, warningIcon } from './warningText';
 
 export function createWarningSheet(
   root: HTMLElement,
-  h: { onPick(w: Warning): void },
+  h: { onPick(w: Warning): void; civName?(id: number): string },
 ): {
   /** Shows the sheet with these warnings (also used to refresh an open sheet). */
   open(list: readonly Warning[]): void;
@@ -44,10 +44,13 @@ export function createWarningSheet(
       list.replaceChildren(
         ...warnings.map((w) => {
           const item = el('li', 'warning-list__item');
-          const row = button('warning-row', '');
+          const row = button(
+            w.kind === 'beingCaptured' ? 'warning-row warning-row--urgent' : 'warning-row',
+            '',
+          );
           const icon = el('span', 'warning-row__icon', warningIcon(w));
           icon.setAttribute('aria-hidden', 'true');
-          row.append(icon, el('span', 'warning-row__text', formatWarning(w)));
+          row.append(icon, el('span', 'warning-row__text', formatWarning(w, h.civName)));
           row.addEventListener('click', () => {
             close();
             h.onPick(w);

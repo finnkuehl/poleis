@@ -124,6 +124,9 @@ export const en = {
     notConnectedMany: '{n} buildings have no road',
     missingInput: '{building} is missing {good}',
     missingInputMore: '{building} is missing {good} (+{n} more)',
+    beingCaptured: '{civ} is capturing {city}!',
+    settlerWaitingOne: 'A settler is waiting for orders',
+    settlerWaitingMany: '{n} settlers are waiting for orders',
   },
   economy: {
     button: 'Overview',
@@ -307,6 +310,11 @@ export const en = {
     /** Toasts after attacking a watchtower. {n} = damage, {hp} / {max} = health left. */
     towerDamaged: 'Watchtower \u2212{n} ({hp} / {max} left)',
     towerDestroyed: 'Watchtower destroyed',
+    /** One-line legend under a selected unit; only the parts that appear on a label are used. */
+    legendDamage: '\u2212{n} damage',
+    legendCounter: '\u21A9{n} counterattack',
+    legendOwnDies: '\u2716 your unit dies',
+    legendEnemyDies: '\u2620 enemy dies',
   },
   categories: {
     city: 'City',
@@ -565,8 +573,9 @@ export const en = {
     towerAttackedOther: "{civ}'s {unit} attacked {other}'s watchtower",
     towerDestroyedOther: "{civ}'s {unit} destroyed {other}'s watchtower",
     // City / watchtower fire. {civ} = the shooter's civilization, {unit} = the victim's unit.
-    shotAtYou: '{civ} shot at your {unit} (−{damage} HP)',
-    shotKilledYou: '{civ} shot your {unit} dead',
+    // {source} = "watchtower" or "city" (the shooter's building).
+    shotAtYou: "{civ}'s {source} shot at your {unit} (−{damage} HP)",
+    shotKilledYou: "{civ}'s {source} shot your {unit} dead",
     shotAtEnemy: 'Your {source} hit an enemy {unit} (−{damage} HP)',
     shotKilledEnemy: 'Your {source} killed an enemy {unit}',
     sourceCity: 'city',
@@ -574,6 +583,10 @@ export const en = {
     shotOther: "{civ} shot at {other}'s {unit}",
     shotOtherKilled: "{civ} shot {other}'s {unit} dead",
     cityLost: '{civ} captured {city}',
+    /** Big notice (must be dismissed) when one of the player's cities is lost. */
+    cityLostOk: 'OK',
+    cityLostTitle: '{civ} captured {city}',
+    cityLostDetail: 'Its residents and buildings now belong to {civ}',
     cityTakenOther: '{civ} captured {city} from {other}',
     cityFounded: '{civ} founded {city}',
     eliminated: '{civ} is out of the game',

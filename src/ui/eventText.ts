@@ -77,11 +77,12 @@ function eventToLines(state: GameState, viewer: PlayerId, e: GameEvent): Summary
       const unit = en.units[e.unit].toLowerCase();
       if (e.victim === viewer) {
         const civ = civName(state, e.shooter);
+        const source = e.source === 'city' ? en.events.sourceCity : en.events.sourceTower;
         return [
           line(
             e.killed
-              ? fill(en.events.shotKilledYou, { civ, unit })
-              : fill(en.events.shotAtYou, { civ, unit, damage: e.damage }),
+              ? fill(en.events.shotKilledYou, { civ, source, unit })
+              : fill(en.events.shotAtYou, { civ, source, unit, damage: e.damage }),
             'error',
           ),
         ];

@@ -3,6 +3,7 @@ import type { CombatPreview } from '../core/rules/combat';
 import { emptyStock } from '../core/rules/goods';
 import type { Unit } from '../core/state';
 import {
+  attackLegend,
   attackLabel,
   aboardState,
   aboardText,
@@ -199,5 +200,24 @@ describe('training texts', () => {
   it('says "about" for a guessed route', () => {
     expect(onTheWayText(3, true)).toBe('On the way – about 3 turns');
     expect(onTheWayText(3)).toBe('On the way – arrives in 3 turns');
+  });
+});
+
+describe('attackLegend', () => {
+  const p = (damage: number, counter = 0, defenderDies = false, attackerDies = false) => ({
+    damage,
+    counter,
+    defenderDies,
+    attackerDies,
+  });
+  it('is null without labels', () => {
+    expect(attackLegend([])).toBeNull();
+  });
+  it('names only the symbols that appear', () => {
+    expect(attackLegend([p(4)])).toBe('\u22124 damage');
+    expect(attackLegend([p(4, 3)])).toBe('\u22124 damage \u00B7 \u21A93 counterattack');
+    expect(attackLegend([p(4, 3, false, true), p(5, 0, true)])).toBe(
+      '\u22124 damage \u00B7 \u21A93 counterattack \u00B7 \u2716 your unit dies \u00B7 \u2620 enemy dies',
+    );
   });
 });

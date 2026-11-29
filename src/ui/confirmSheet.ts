@@ -8,6 +8,8 @@ export interface ConfirmOptions {
   confirmLabel: string;
   /** Danger style (wine) for destructive actions. */
   danger?: boolean;
+  /** Hide the Cancel button (a plain notice with one OK button). */
+  hideCancel?: boolean;
   /** If set, the confirm button is disabled and this reason is shown. */
   disabledReason?: string;
   /**
@@ -91,6 +93,7 @@ export function createConfirmSheet(root: HTMLElement): {
       const reasonText = o.disabledReason ?? o.alt?.disabledReason ?? '';
       reason.textContent = reasonText;
       reason.hidden = !reasonText;
+      cancelBtn.hidden = Boolean(o.hideCancel);
       confirmBtn.textContent = o.confirmLabel;
       confirmBtn.className = `btn ${o.alt ? 'btn--secondary' : o.danger ? 'btn--danger' : 'btn--primary'}`;
       confirmBtn.disabled = Boolean(o.disabledReason);

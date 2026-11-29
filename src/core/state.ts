@@ -131,6 +131,11 @@ export interface Unit {
    * shares the ship's hex and moves with it.
    */
   aboard: number | null;
+  /**
+   * Settlers only: full turns the settler has stood idle (no order, did not move or act).
+   * Counted when its owner ends the turn. Missing = 0, so old saves need no migration.
+   */
+  idleTurns?: number;
 }
 
 /** A unit ordered in a barracks; it appears at the start of the owner's next turn. */

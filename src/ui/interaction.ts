@@ -48,7 +48,8 @@ import {
   type BuildingStatus,
   type OrderPlan,
 } from '../core/rules';
-import type { Building, GameState, Unit } from '../core/state';
+import type { CombatPreview } from '../core/rules/combat';
+import type { Building, GameEvent, GameState, Unit } from '../core/state';
 import { militaryConfig } from '../data';
 import { healthText } from './buildingText';
 import {
@@ -108,6 +109,7 @@ import {
   createTileInfoPanel,
   createToast,
   attackLabel,
+  attackLegend,
   civName,
   eventLines,
   formatSaveError,
@@ -206,6 +208,7 @@ export async function createGame(
     },
   });
   const warningSheet = createWarningSheet(uiContainer, {
+    civName: (id) => civName(state, id),
     onPick: (w) => {
       if (state.result) return;
       const action = warningAction(w);
@@ -229,6 +232,9 @@ export async function createGame(
         } else if (canAfford(stockOf(state), buildingCost(state, PLAYER, id)))
           startPlacing(id, spots);
         else toggleBuildMenu();
+      } else if (action.kind === 'unit') {
+        const unit = state.units.find((u) => u.id === action.unitId && u.owner === PLAYER);
+        if (unit) enterUnitMode(unit);
       } else if (action.kind === 'overview') {
         closeSheets();
         economySheet.open(economyOverview(state, PLAYER));
@@ -406,6 +412,7 @@ export async function createGame(
       for (const c of state.cities) cityNames[c.id] = cityName(c.nameIndex);
       lines.push(...turnSummary(report, { canAdvance, spawnedUnits, cityNames }));
     }
+    showLostCities();
     if (lines.length === 0) return;
     const isError = lines.some((l) => l.kind === 'error');
     toast.show(
@@ -413,6 +420,37 @@ export async function createGame(
       isError ? 'error' : 'info',
       3000 + 1000 * (lines.length - 1),
     );
+  }
+
+  /**
+   * Own cities captured during the rivals' turns: a notice that must be dismissed, one after
+   * the other. Not after the game is over (the end screen handles that).
+   */
+  function showLostCities(): void {
+    if (state.result) return;
+    const lost = state.events.filter(
+      (e): e is Extract<GameEvent, { type: 'cityCaptured' }> =>
+        e.type === 'cityCaptured' && e.from === PLAYER,
+    );
+    const next = (i: number): void => {
+      const e = lost[i];
+      if (!e) return;
+      const city = state.cities.find((c) => c.id === e.cityId);
+      const values = {
+        civ: civName(state, e.by),
+        city: city ? cityName(city.nameIndex) : en.cityPanel.fallbackName,
+      };
+      panel.hide();
+      confirm.show({
+        title: fill(en.events.cityLostTitle, values),
+        lines: [fill(en.events.cityLostDetail, values)],
+        confirmLabel: en.events.cityLostOk,
+        hideCancel: true,
+        onConfirm: () => next(i + 1),
+        onCancel: () => next(i + 1),
+      });
+    };
+    next(0);
   }
 
   let autosaveFailureShown = false;
@@ -809,6 +847,10 @@ export async function createGame(
     const cap = UNITS[unit.type].capacity;
     const ship = unit.aboard === null ? null : state.units.find((u) => u.id === unit.aboard);
     panel.showUnit({
+      legend:
+        own && mode.kind === 'unit' && mode.unitId === unit.id
+          ? (attackLegend(attackPreviews(unit).map((t) => t.preview)) ?? undefined)
+          : undefined,
       hex: unit.hex,
       terrain,
       unit,
@@ -1305,22 +1347,21 @@ export async function createGame(
       reach.filter((r) => r.kind === 'board').map((r) => r.hex),
     );
     renderer.setAttackTargets(
-      visibleTargets(unit)
-        .map((t) => ({
-          hex: t.hex,
-          label: attackLabel(combatPreview(state, unit.id, t.id)),
-        }))
-        .concat(
-          visibleTowerTargets(unit)
-            .filter((b) => towerTargetAt(unit, b.hex))
-            .map((b) => ({
-              hex: b.hex,
-              label: attackLabel(towerCombatPreview(state, unit.id, b.id)),
-            })),
-        ),
+      attackPreviews(unit).map((t) => ({ hex: t.hex, label: attackLabel(t.preview) })),
     );
     showUnitPanel(unit);
     showOrderPaths();
+  }
+
+  /** The attack targets that carry a label (units and towers in reach) with their predictions. */
+  function attackPreviews(unit: Unit): { hex: Hex; preview: CombatPreview }[] {
+    return visibleTargets(unit)
+      .map((t) => ({ hex: t.hex, preview: combatPreview(state, unit.id, t.id) }))
+      .concat(
+        visibleTowerTargets(unit)
+          .filter((b) => towerTargetAt(unit, b.hex))
+          .map((b) => ({ hex: b.hex, preview: towerCombatPreview(state, unit.id, b.id) })),
+      );
   }
 
   /** Enemy watchtowers in reach on tiles the player currently sees. */

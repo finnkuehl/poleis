@@ -135,6 +135,8 @@ export interface UnitInfo {
   own: boolean;
   /** Own units: is there an attack target in reach (for the status line)? */
   hasTargets?: boolean;
+  /** Own selected unit with attack labels on the map: the one-line legend of those labels. */
+  legend?: string;
   /**
    * Own units walking on a move order: `turns` = estimated turns until arrival (null = unknown),
    * `onStop` cancels the order. Shown instead of the usual status, plus a "Stop" button.
@@ -474,6 +476,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       const row = el('p', `tile-info__status is-${tone}`);
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
       nodes.push(row);
+      if (o.legend) nodes.push(el('p', 'tile-info__legend', o.legend));
       if (o.order) {
         const stop = button('btn btn--secondary unit-stop', en.orders.stop);
         stop.addEventListener('click', o.order.onStop);
