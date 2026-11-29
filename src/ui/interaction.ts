@@ -37,6 +37,7 @@ import {
   runProduction,
   territoryGain,
   towerTotals,
+  placementStatus,
   validPlacements,
   workersNeeded,
   type BuildingStatus,
@@ -69,17 +70,21 @@ import {
   formatError,
   formatGoods,
   formatMissing,
+  formatNotConnected,
   formatRoadTiles,
   formatSold,
   formatTerritoryGain,
 } from '../i18n/format';
 import { createRenderer, type OrderPath } from '../render/app';
 import { browserStorage, listSaves, saveGame } from '../save';
-import { buildOptionsFor } from './buildOptions';
+import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
+import { levelReached } from './buildingText';
+import type { PlacementMap } from './buildMenu';
 import {
   createBottomBar,
   createBuildMenu,
   createConfirmSheet,
+  type ConfirmOptions,
   createEconomySheet,
   createEndScreen,
   createGameMenu,
@@ -237,7 +242,12 @@ export async function createGame(
       panel.hide();
       menuOpen = true;
       bottomBar.setMode('build');
-      menu.open(stockOf(state), highestLevel(state), towerTotals(state, PLAYER));
+      menu.open(
+        stockOf(state),
+        highestLevel(state),
+        towerTotals(state, PLAYER),
+        menuPlacement(highestLevel(state)),
+      );
     },
     onUndo: () => {
       economySheet.close();
@@ -576,13 +586,40 @@ export async function createGame(
     }
   }
 
+  /** Spot check for every unlocked building (the build menu greys out dead ends). */
+  function menuPlacement(level: CityLevel): PlacementMap {
+    const map: PlacementMap = {};
+    // Can a watchtower really be placed? Asked once, not per entry.
+    const towerCanHelp =
+      towerTotals(state, PLAYER).hasRoom && placementStatus(state, PLAYER, 'borderTower', false).ok;
+    for (const id of BUILDING_IDS) {
+      const def = BUILDINGS[id];
+      if (!def.playerCanBuild || !levelReached(level, def.minLevel)) continue;
+      map[id] = placementStatus(state, PLAYER, id, towerCanHelp);
+    }
+    return map;
+  }
+
+  /** The connected tile where a new road from `hex` would end (null: connected already or no way). */
+  function roadTargetFrom(hex: Hex): Hex | null {
+    return roadConnection(state, roadField(state, PLAYER), hex)?.target ?? null;
+  }
+
+  /** Builds a building, then the cheapest road from it to the network. */
+  function buildWithRoad(id: BuildingId, hex: Hex): boolean {
+    if (!commit({ type: 'build', building: id, hex })) return false;
+    const target = roadTargetFrom(hex);
+    if (target && !commit({ type: 'buildRoad', from: hex, to: target })) return true;
+    toast.show(fill(en.flow.builtWithRoad, { building: en.buildings[id] }));
+    return true;
+  }
+
   /** "Connect with road": the cheapest road from an unconnected building to the network. */
   function connectInfo(
     building: GameState['buildings'][number],
   ): { cost: Goods; ok: boolean; reason?: string; onConnect(): void } | undefined {
     if (statuses[building.id]?.kind !== 'notConnected') return undefined;
-    const info = roadConnection(state, roadField(state, PLAYER), building.hex);
-    const target = info?.target;
+    const target = roadTargetFrom(building.hex);
     if (!target) return undefined;
     const planned = planRoad(state, PLAYER, building.hex, target);
     if (!planned.ok || planned.plan.newTiles.length === 0) return undefined;
@@ -1153,8 +1190,10 @@ export async function createGame(
       build: {
         options,
         stock: stockOf(state),
-        onBuild: (id) => {
-          if (commit({ type: 'build', building: id, hex })) {
+        onBuild: (id, withRoad) => {
+          if (withRoad) {
+            buildWithRoad(id, hex);
+          } else if (commit({ type: 'build', building: id, hex })) {
             toast.show(fill(en.flow.built, { building: en.buildings[id] }));
           }
         },
@@ -1324,10 +1363,37 @@ export async function createGame(
       renderer.setHighlights(gain);
       lines.push(formatTerritoryGain(gain.length));
     }
+    // Connection: a building that works only with a road link may need new road tiles.
+    const info = needsConnection(id)
+      ? roadConnection(state, roadField(state, PLAYER), hex)
+      : { cost: 0, target: null };
+    let alt: ConfirmOptions['alt'];
+    if (info === null) {
+      lines.push(en.flow.noRoadReach);
+    } else if (info.cost > 0) {
+      lines.push(formatNotConnected(info.cost));
+      const total = costWithRoad(def.cost, info.cost);
+      const stock = stockOf(state);
+      alt = {
+        label: fill(en.flow.buildWithRoad, { cost: formatGoods(costWithRoad({}, info.cost)) }),
+        disabledReason: canAfford(stock, total)
+          ? undefined
+          : formatMissing(missingGoods(stock, total)),
+        onConfirm: () => {
+          if (buildWithRoad(id, hex)) resetToIdle();
+          else {
+            selected = null;
+            renderer.selectTile(null);
+            restoreHighlights();
+          }
+        },
+      };
+    }
     confirm.show({
       title: fill(en.flow.buildConfirmTitle, { building: en.buildings[id] }),
       lines,
       confirmLabel: en.ui.build,
+      alt,
       onConfirm: () => {
         if (commit({ type: 'build', building: id, hex })) {
           toast.show(fill(en.flow.built, { building: en.buildings[id] }));

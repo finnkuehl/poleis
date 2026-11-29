@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addBuilding, addCity, at, makeTestState } from '../core/testing';
-import { buildOptionsFor } from './buildOptions';
+import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
+import { economyConfig } from '../data';
 
 const rich = { wood: 50, stone: 50, planks: 50, grain: 50 };
 
@@ -34,7 +35,7 @@ describe('buildOptionsFor', () => {
     const s = makeTestState(['ppp'], { goods: rich });
     addCity(s, at(0, 0));
     const options = buildOptionsFor(s, 0, at(2, 0));
-    const market = options.find((o) => o.id === 'marketplace');
+    const market = options.find((o) => o.id === 'temple');
     expect(market).toMatchObject({ state: 'locked', level: 'polis' });
   });
 
@@ -84,5 +85,34 @@ describe('buildOptionsFor', () => {
     for (const x of [1, 2, 3]) addBuilding(s, 'borderTower', at(x, 0));
     const tower = buildOptionsFor(s, 0, at(4, 0)).find((o) => o.id === 'borderTower');
     expect(tower).toMatchObject({ state: 'limit', used: 3, max: 3 });
+  });
+
+  it('reports the road tiles an unconnected building needs, once per tile', () => {
+    const s = makeTestState(['pppppp'], { goods: rich });
+    addCity(s, at(0, 0));
+    const far = buildOptionsFor(s, 0, at(5, 0));
+    expect(far.find((o) => o.id === 'sawmill')?.roadTiles).toBeGreaterThan(0);
+    // Storage buildings and houses need no link.
+    expect(far.find((o) => o.id === 'storehouse')?.roadTiles).toBeUndefined();
+    expect(far.find((o) => o.id === 'house')?.roadTiles).toBeUndefined();
+    const near = buildOptionsFor(s, 0, at(1, 0));
+    expect(near.find((o) => o.id === 'sawmill')?.roadTiles).toBeUndefined();
+  });
+
+  it('adds the road cost to the building cost', () => {
+    const total = costWithRoad({ wood: 2 }, 3);
+    expect(total.wood).toBe(2 + (economyConfig.roadCost.wood ?? 0) * 3);
+    expect(needsConnection('storehouse')).toBe(false);
+  });
+
+  it('flags a building no road can reach', () => {
+    // Plains at (5,0) are cut off from the city by an own-less gap.
+    const s = makeTestState(['pppppp'], { goods: rich, ownAll: false });
+    addCity(s, at(0, 0), { radius: 1 });
+    for (const x of [4, 5]) s.territory[x] = 0;
+    const opts = buildOptionsFor(s, 0, at(5, 0));
+    const sawmill = opts.find((o) => o.id === 'sawmill');
+    expect(sawmill?.noRoad).toBe(true);
+    expect(sawmill?.roadTiles).toBeUndefined();
   });
 });

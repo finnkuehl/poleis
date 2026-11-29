@@ -90,7 +90,13 @@ export const BUILDING_IDS: readonly BuildingId[] = [
   'wonder',
 ];
 
+// "Nature rule": raw-material buildings need their own terrain. Every other building (storage,
+// housing, workshops, barracks, market, temple, wonder, watchtower) fits on open land = plains
+// OR hills. Forest and mountains stay reserved for the raw-material building that needs them.
 const onPlains: readonly PlacementOption[] = [{ on: ['plains'] }];
+const onOpenLand: readonly PlacementOption[] = [{ on: ['plains', 'hills'] }];
+// Open land next to coastal water (fishery, harbor).
+const onCoast: readonly PlacementOption[] = [{ on: ['plains', 'hills'], nextTo: ['coast'] }];
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // Start building: storage, +4 housing, claims radius 2. Cannot be built by the player.
@@ -112,7 +118,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // Extra connection point for roads.
   storehouse: {
     category: 'city',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { wood: 4, stone: 2 },
     workers: 0,
     inputs: {},
@@ -127,7 +133,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // Claims radius 2 around itself (only unclaimed tiles), so the city can grow outwards.
   borderTower: {
     category: 'city',
-    placement: [{ on: ['plains', 'hills'] }],
+    placement: onOpenLand,
     cost: { wood: 2, stone: 4 },
     workers: 0,
     inputs: {},
@@ -142,7 +148,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // Trains land units (also settlers); the unit appears next turn.
   barracks: {
     category: 'city',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { planks: 6, stone: 4 },
     workers: 0,
     inputs: {},
@@ -158,7 +164,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // next to the harbor. Also a road connection point, like a storehouse.
   harbor: {
     category: 'city',
-    placement: [{ on: ['plains'], nextTo: ['coast'] }],
+    placement: onCoast,
     cost: { planks: 8, stone: 4 },
     workers: 1,
     inputs: {},
@@ -173,7 +179,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // +6 housing.
   house: {
     category: 'city',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { wood: 3 },
     workers: 0,
     inputs: {},
@@ -230,10 +236,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🚜',
   },
-  // Plains next to coastal water: +2 fish per turn.
+  // Plains or hills next to coastal water: +2 fish per turn.
   fishery: {
     category: 'food',
-    placement: [{ on: ['plains'], nextTo: ['coast'] }],
+    placement: onCoast,
     cost: { wood: 3 },
     workers: 1,
     inputs: {},
@@ -248,7 +254,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // 2 wood -> 2 planks per turn.
   sawmill: {
     category: 'processing',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { wood: 4, stone: 2 },
     workers: 1,
     inputs: { wood: 2 },
@@ -278,7 +284,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // 2 olives -> 2 oil per turn.
   oilPress: {
     category: 'processing',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { planks: 4, stone: 3 },
     workers: 1,
     inputs: { olives: 2 },
@@ -308,7 +314,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // 2 ore + 1 wood -> 1 bronze per turn.
   smelter: {
     category: 'processing',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { planks: 2, stone: 4 },
     workers: 1,
     inputs: { ore: 2, wood: 1 },
@@ -338,7 +344,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // Polis: 2 grapes -> 2 wine per turn.
   winery: {
     category: 'processing',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { planks: 4, stone: 4 },
     workers: 1,
     inputs: { grapes: 2 },
@@ -350,10 +356,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🛢️',
   },
-  // Polis: no production; while connected and staffed, goods can be traded for drachmas.
+  // From the start: no production; while connected and staffed, goods can be traded for drachmas.
   marketplace: {
     category: 'city',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { planks: 6, stone: 6 },
     workers: 1,
     inputs: {},
@@ -361,14 +367,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
-    minLevel: 'polis',
+    minLevel: 'settlement',
     playerCanBuild: true,
     icon: '⚖️',
   },
   // Polis: no workers, no production (victory points come in M5).
   temple: {
     category: 'city',
-    placement: [{ on: ['plains', 'hills'] }],
+    placement: onOpenLand,
     cost: { stone: 10, oil: 4 },
     workers: 0,
     inputs: {},
@@ -385,7 +391,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // for each of them. A completed wonder needs no workers any more.
   wonder: {
     category: 'city',
-    placement: onPlains,
+    placement: onOpenLand,
     cost: { stone: 40, planks: 20, bronze: 20, wine: 10 },
     workers: 4,
     inputs: {},

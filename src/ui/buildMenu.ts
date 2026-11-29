@@ -9,13 +9,18 @@ import {
   type Stock,
 } from '../data';
 import { canAfford, missingGoods } from '../core/rules/goods';
+import type { PlacementStatus } from '../core/rules/placement';
 import { en } from '../i18n/en';
-import { fill, formatGoods, formatMissing } from '../i18n/format';
+import { fill, formatGoods, formatMissing, formatNoSpot, placementLine } from '../i18n/format';
 import { costParts, levelReached, perTurnText, workersText } from './buildingText';
 import { buildingIcon, goodText } from './art';
 import { button, el } from './dom';
 
-const CATEGORY_ORDER: readonly BuildingCategory[] = ['city', 'food', 'raw', 'processing'];
+/** Menu order: what a beginner needs first. (The worker priority is set in core and unchanged.) */
+export const CATEGORY_ORDER: readonly BuildingCategory[] = ['food', 'raw', 'processing', 'city'];
+
+/** Per building: does the player have a spot for it? (Computed by the caller, the menu has no state.) */
+export type PlacementMap = Partial<Record<BuildingId, PlacementStatus>>;
 
 export function createBuildMenu(
   root: HTMLElement,
@@ -25,6 +30,7 @@ export function createBuildMenu(
     stock: Stock,
     cityLevel: CityLevel,
     towers?: { used: number; max: number; hasRoom: boolean },
+    placement?: PlacementMap,
   ): void;
   close(): void;
 } {
@@ -71,6 +77,7 @@ export function createBuildMenu(
     const body = el('span', 'build-item__body');
     body.appendChild(el('span', 'build-item__name', en.buildings[id]));
     body.appendChild(el('span', 'build-item__effect', perTurnText(id)));
+    body.appendChild(el('span', 'build-item__where', placementLine(id)));
     body.appendChild(
       el('span', 'build-item__level', fill(en.ui.fromLevel, { level: en.levels[def.minLevel] })),
     );
@@ -82,10 +89,14 @@ export function createBuildMenu(
     id: BuildingId,
     stock: Stock,
     towers?: { used: number; max: number; hasRoom: boolean },
+    spot?: PlacementStatus,
   ): HTMLButtonElement {
     const def = BUILDINGS[id];
     const full = id === 'borderTower' && towers !== undefined && !towers.hasRoom;
-    const affordable = canAfford(stock, def.cost) && !full;
+    // A watchtower limit has its own line (and `full`); everything else blocks with a reason.
+    const noSpot =
+      spot !== undefined && !spot.ok && !(spot.reason === 'limit' && id === 'borderTower');
+    const affordable = canAfford(stock, def.cost) && !full && !noSpot;
     const item = button(`build-item${affordable ? '' : ' is-muted'}`, '');
     item.disabled = !affordable;
     const icon = el('span', 'build-item__icon');
@@ -94,6 +105,7 @@ export function createBuildMenu(
     const body = el('span', 'build-item__body');
     body.appendChild(el('span', 'build-item__name', en.buildings[id]));
     body.appendChild(el('span', 'build-item__effect', perTurnText(id)));
+    body.appendChild(el('span', 'build-item__where', placementLine(id)));
 
     const cost = el('span', 'build-item__cost');
     cost.appendChild(document.createTextNode(`${en.ui.cost}: `));
@@ -122,7 +134,9 @@ export function createBuildMenu(
         ),
       );
     }
-    if (!full && !canAfford(stock, def.cost)) {
+    if (noSpot && spot) {
+      body.appendChild(el('span', 'build-item__missing', formatNoSpot(id, spot)));
+    } else if (!full && !canAfford(stock, def.cost)) {
       body.appendChild(
         el('span', 'build-item__missing', formatMissing(missingGoods(stock, def.cost))),
       );
@@ -164,7 +178,7 @@ export function createBuildMenu(
   }
 
   return {
-    open(stock, cityLevel, towers) {
+    open(stock, cityLevel, towers, placement) {
       const scrollTop = list.scrollTop;
       list.replaceChildren();
       for (const category of CATEGORY_ORDER) {
@@ -177,7 +191,7 @@ export function createBuildMenu(
         for (const id of ids) {
           group.appendChild(
             levelReached(cityLevel, BUILDINGS[id].minLevel)
-              ? entry(id, stock, towers)
+              ? entry(id, stock, towers, placement?.[id])
               : lockedEntry(id),
           );
         }

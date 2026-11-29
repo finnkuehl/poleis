@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { at, addBuilding, addCity, addRoad, makeTestState } from '../testing';
-import { checkPlacement, towerTotals, towerUsage, validPlacements } from './placement';
+import {
+  checkPlacement,
+  placementStatus,
+  towerTotals,
+  towerUsage,
+  validPlacements,
+} from './placement';
 
 const rich = { wood: 50, stone: 50, planks: 50 };
 
@@ -35,6 +41,10 @@ describe('placement', () => {
   it('wrongTerrain lists allowed terrains', () => {
     const s = makeTestState(['pf'], { goods: rich });
     expect(checkPlacement(s, 0, 'house', at(1, 0))).toEqual({
+      code: 'wrongTerrain',
+      terrains: ['plains', 'hills'],
+    });
+    expect(checkPlacement(s, 0, 'farm', at(1, 0))).toEqual({
       code: 'wrongTerrain',
       terrains: ['plains'],
     });
@@ -74,6 +84,124 @@ describe('placement', () => {
     const s = makeTestState(['pfp'], { goods: rich });
     const valid = validPlacements(s, 0, 'house');
     expect(valid).toHaveLength(2);
+  });
+});
+
+describe('nature rule', () => {
+  const open = [
+    'storehouse',
+    'barracks',
+    'house',
+    'sawmill',
+    'oilPress',
+    'smelter',
+    'winery',
+  ] as const;
+  /** One city (Metropolis, so no level lock) at the far left; the rows are tested to its right. */
+  function cityState(rows: string[]) {
+    const s = makeTestState(
+      rows.map((r) => `p${r}`),
+      { goods: rich, ownAll: false },
+    );
+    addCity(s, at(0, 0), { radius: 12, level: 'metropolis' });
+    return s;
+  }
+  it('everything but raw-material buildings fits on plains and hills, not on forest or mountains', () => {
+    const s = cityState(['phfm']);
+    for (const t of [...open, 'marketplace', 'wonder'] as const) {
+      const ig = { ignoreCost: true };
+      expect(checkPlacement(s, 0, t, at(1, 0), ig), `${t} plains`).toBeNull();
+      expect(checkPlacement(s, 0, t, at(2, 0), ig), `${t} hills`).toBeNull();
+      expect(checkPlacement(s, 0, t, at(3, 0), ig)?.code, `${t} forest`).toBe('wrongTerrain');
+      expect(checkPlacement(s, 0, t, at(4, 0), ig)?.code, `${t} mountains`).toBe('wrongTerrain');
+    }
+  });
+  it('marketplace is available in a settlement', () => {
+    const s = makeTestState(['ppp'], { goods: rich, ownAll: false });
+    addCity(s, at(0, 0), { radius: 3 });
+    expect(checkPlacement(s, 0, 'marketplace', at(1, 0))).toBeNull();
+  });
+  it('farm stays plains only', () => {
+    const s = cityState(['ph']);
+    expect(checkPlacement(s, 0, 'farm', at(1, 0))).toBeNull();
+    expect(checkPlacement(s, 0, 'farm', at(2, 0))?.code).toBe('wrongTerrain');
+  });
+  it('fishery and harbor fit on a coastal hill, but not on an inland one', () => {
+    const s = cityState(['hcpp', 'ppph', 'pppp']);
+    for (const t of ['fishery', 'harbor'] as const) {
+      expect(checkPlacement(s, 0, t, at(1, 0), { ignoreCost: true }), t).toBeNull();
+      expect(checkPlacement(s, 0, t, at(4, 1), { ignoreCost: true })?.code).toBe('needsNeighbor');
+    }
+  });
+});
+
+describe('placementStatus', () => {
+  it('ok when a tile exists, even without goods', () => {
+    const s = makeTestState(['pp'], { goods: {} });
+    expect(placementStatus(s, 0, 'house')).toEqual({ ok: true });
+  });
+  it('noTerrain when the terrain is missing in own land', () => {
+    const s = makeTestState(['pp'], { goods: rich });
+    expect(placementStatus(s, 0, 'mine')).toMatchObject({
+      ok: false,
+      reason: 'noTerrain',
+      terrains: ['mountains'],
+    });
+  });
+  it('fishery: noTerrain without coast, noFreeSpot when the coastal tiles are taken', () => {
+    const inland = makeTestState(['pp'], { goods: rich });
+    expect(placementStatus(inland, 0, 'fishery')).toMatchObject({ ok: false, reason: 'noTerrain' });
+    const s = makeTestState(['pc'], { goods: rich });
+    expect(placementStatus(s, 0, 'fishery')).toEqual({ ok: true });
+    addBuilding(s, 'house', at(0, 0));
+    expect(placementStatus(s, 0, 'fishery')).toMatchObject({ ok: false, reason: 'noFreeSpot' });
+  });
+  it('noFreeSpot when every fitting tile is taken; towerCanHelp follows the tower room', () => {
+    const s = makeTestState(['pp'], { goods: rich });
+    addCity(s, at(0, 0));
+    addBuilding(s, 'house', at(1, 0));
+    const st = placementStatus(s, 0, 'farm');
+    expect(st).toMatchObject({ ok: false, reason: 'noFreeSpot', terrains: ['plains'] });
+    expect(st.ok === false && st.towerCanHelp).toBe(false);
+  });
+});
+
+describe('placementStatus limits', () => {
+  it('watchtower at its limit reports a tower limit, not a missing spot', () => {
+    const s = makeTestState(['ppppppppp'], { goods: rich });
+    const city = addCity(s, at(0, 0), { radius: 8 });
+    s.tileCity.fill(city);
+    for (const x of [2, 3, 4]) addBuilding(s, 'borderTower', at(x, 0));
+    expect(placementStatus(s, 0, 'borderTower')).toMatchObject({
+      ok: false,
+      reason: 'limit',
+      limit: 'tower',
+      towerCanHelp: false,
+    });
+  });
+  it('a second world wonder reports the wonder limit', () => {
+    const s = makeTestState(['pppppp'], { goods: rich });
+    addCity(s, at(0, 0), { radius: 5, level: 'metropolis' });
+    expect(placementStatus(s, 0, 'wonder')).toEqual({ ok: true });
+    addBuilding(s, 'wonder', at(2, 0));
+    expect(placementStatus(s, 0, 'wonder')).toMatchObject({
+      ok: false,
+      reason: 'limit',
+      limit: 'wonder',
+      towerCanHelp: false,
+    });
+  });
+  it('towerCanHelp is false when tower room exists but no tile can take a tower', () => {
+    const s = makeTestState(['pp'], { goods: rich });
+    addCity(s, at(0, 0));
+    addBuilding(s, 'house', at(1, 0));
+    expect(towerTotals(s, 0).hasRoom).toBe(true);
+    expect(placementStatus(s, 0, 'farm')).toMatchObject({
+      reason: 'noFreeSpot',
+      towerCanHelp: false,
+    });
+    // A passed hint wins (the menu computes it once).
+    expect(placementStatus(s, 0, 'farm', true)).toMatchObject({ towerCanHelp: true });
   });
 });
 

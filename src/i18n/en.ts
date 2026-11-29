@@ -13,9 +13,9 @@ export const en = {
   terrainNote: {
     ocean: 'Open sea – ships only',
     coast: 'Fishery and harbor are built next to it',
-    plains: 'Standard for most buildings',
+    plains: 'Open land – farms and most other buildings',
     forest: 'Wood source – a woodcutter can stand on it or next to it',
-    hills: 'For quarry, vineyard and olive grove',
+    hills: 'Open land – most buildings, plus quarry, vineyard and olive grove (no farms)',
     mountains: 'Impassable – a mine stands on it, a quarry on or next to it',
   },
   tileInfo: {
@@ -39,6 +39,10 @@ export const en = {
     enemyTower: "{civ}'s watchtower",
     outsideNote: 'Outside your territory – build a watchtower nearby to claim this land.',
     nothingToBuild: 'Nothing can be built here.',
+    /** Extra line on a "Build here" row: the building plus the road it needs. {cost} = road goods. */
+    plusRoad: '+ road: {cost}',
+    /** Extra line on a "Build here" row when the building and the road together are too expensive. */
+    notConnectedShort: 'not connected',
   },
   seedLabel: 'Seed',
   seedLabelTestMode: 'Seed: {seed} (test mode)',
@@ -69,6 +73,23 @@ export const en = {
     resume: 'Resume',
     fromLevel: 'From {level}',
     towerCount: 'Watchtowers {used} / {max}',
+    /** Placement line under every build-menu entry (built from the placement data). */
+    placement: {
+      /** "{terrains}" stand-alone, e.g. "Plains or hills". */
+      atCoast: '{terrains} at the coast',
+      nextTo: '{terrains} next to {neighbors}',
+      nextToThem: '{terrains} next to them',
+      /** Joins the alternatives of one building: "Forest, or plains/hills next to forest". */
+      alternative: ', or ',
+      /** Joins terrains inside one alternative. */
+      or: ' or ',
+    },
+    /** Why a building cannot be built anywhere right now. */
+    noTerrainInLand: 'No {terrains} in your land',
+    noSuitableSpot: 'No suitable spot in your land',
+    noFreeSpot: 'No free spot in your land',
+    wonderLimit: 'Only one world wonder per civilization',
+    towerCanHelp: ' \u2013 a watchtower can claim more land',
     towerLimitReached: 'Watchtowers {used} / {max} – advance the city for more',
     residentsHousing: 'Residents / housing',
     workersLabel: 'Working · free · missing workers',
@@ -255,6 +276,12 @@ export const en = {
     roadStartPrompt: 'Tap where the road starts.',
     roadEndPrompt: 'Tap where the road ends.',
     buildConfirmTitle: 'Build {building} here?',
+    notConnectedOne: 'Not connected \u2013 needs 1 road tile',
+    notConnectedMany: 'Not connected \u2013 needs {n} road tiles',
+    noRoadReach: 'No road can reach this tile',
+    /** Primary button of the build sheet. {cost} = the road goods. */
+    buildWithRoad: 'Build + road ({cost})',
+    builtWithRoad: '{building} and road built.',
     roadConfirmTitle: 'Build this road?',
     roadTileOne: '{n} new road tile',
     roadTileMany: '{n} new road tiles',

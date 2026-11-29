@@ -76,14 +76,22 @@ export function settlerCount(ctx: AiContext): number {
   );
 }
 
-/** Free plains (no building, no road) in the territory of the city's owner around this city. */
+/**
+ * Free open land (plains or hills, no building, no road) in the territory of the city's owner
+ * around this city: the room for everything that is not a raw-material building.
+ */
 export function freePlainsOf(ctx: AiContext, city: City): number {
   const map = ctx.state.map;
   const built = new Set(ctx.state.buildings.map((b) => tileIndex(map, b.hex)));
   let n = 0;
   for (let i = 0; i < map.tiles.length; i++) {
     if (ctx.state.tileCity[i] !== city.id || ctx.state.territory[i] !== ctx.player) continue;
-    if (map.tiles[i] === 'plains' && !ctx.state.roads[i] && !built.has(i)) n += 1;
+    if (
+      (map.tiles[i] === 'plains' || map.tiles[i] === 'hills') &&
+      !ctx.state.roads[i] &&
+      !built.has(i)
+    )
+      n += 1;
   }
   return n;
 }

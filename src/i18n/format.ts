@@ -11,7 +11,8 @@ import {
 import type { RuleError } from '../core/rules/errors';
 import type { BuildingStatus } from '../core/rules/production';
 import type { GoodFlow, WorkerSummary } from '../core/rules/economy';
-import type { BuildingId } from '../data';
+import { BUILDINGS, type BuildingId, type PlacementOption } from '../data';
+import type { PlacementStatus } from '../core/rules/placement';
 import { en } from './en';
 
 /** "2 Wood, 1 Stone" in display order; zero amounts are skipped. */
@@ -236,4 +237,66 @@ export function formatWorkerLine(w: WorkerSummary): string {
     `${en.economy.missing} ${w.missing}`,
   ];
   return parts.join(' · ');
+}
+
+function terrainNames(list: readonly TerrainId[], joiner: string): string {
+  return list.map((t) => en.terrain[t].toLowerCase()).join(joiner);
+}
+
+/**
+ * Where a building fits, built from its placement data (so it follows edits of the data):
+ * "Plains or hills", "Forest, or plains/hills next to forest", "Plains or hills at the coast".
+ */
+export function formatPlacement(options: readonly PlacementOption[]): string {
+  const parts = options.map((o, i) => {
+    if (!o.nextTo) return terrainNames(o.on, en.ui.placement.or);
+    if (o.nextTo.length === 1 && o.nextTo[0] === 'coast') {
+      return fill(en.ui.placement.atCoast, { terrains: terrainNames(o.on, en.ui.placement.or) });
+    }
+    const prev = options[i - 1];
+    const sameAsPrev =
+      prev !== undefined &&
+      prev.on.length > 1 &&
+      prev.on.length === o.nextTo.length &&
+      prev.on.every((t) => o.nextTo?.includes(t));
+    const terrains = terrainNames(o.on, '/');
+    return sameAsPrev
+      ? fill(en.ui.placement.nextToThem, { terrains })
+      : fill(en.ui.placement.nextTo, {
+          terrains,
+          neighbors: terrainNames(o.nextTo, en.ui.placement.or),
+        });
+  });
+  const text = parts.join(en.ui.placement.alternative);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The placement line of a building type. */
+export function placementLine(id: BuildingId): string {
+  return formatPlacement(BUILDINGS[id].placement);
+}
+
+/**
+ * Why a building has no spot at all ("No mountains in your land \u2013 a watchtower can claim more
+ * land"). Empty string when a spot exists.
+ */
+export function formatNoSpot(id: BuildingId, status: PlacementStatus): string {
+  if (status.ok) return '';
+  // The watchtower shows its own "Watchtowers 3 / 3" line; only the wonder needs a text here.
+  if (status.reason === 'limit') return status.limit === 'wonder' ? en.ui.wonderLimit : '';
+  const needsNeighbor = BUILDINGS[id].placement.some((o) => o.nextTo !== undefined);
+  const base =
+    status.reason === 'noFreeSpot'
+      ? en.ui.noFreeSpot
+      : needsNeighbor
+        ? en.ui.noSuitableSpot
+        : fill(en.ui.noTerrainInLand, {
+            terrains: terrainNames(status.terrains, en.ui.placement.or),
+          });
+  return base + (status.towerCanHelp ? en.ui.towerCanHelp : '');
+}
+
+/** "Not connected \u2013 needs 3 road tiles" */
+export function formatNotConnected(n: number): string {
+  return n === 1 ? en.flow.notConnectedOne : fill(en.flow.notConnectedMany, { n });
 }

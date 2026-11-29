@@ -168,3 +168,11 @@ export function roadConnection(
   while (field.parent[at] >= 0 && !field.connected[at]) at = field.parent[at];
   return { cost: field.dist[best], target: hexAtIndex(map, at) };
 }
+
+/**
+ * How many NEW road tiles a building placed on `hex` would need to be connected to a storage
+ * building or the city center: 0 = connected at once (it touches the network), null = no way.
+ */
+export function connectionCost(state: GameState, player: PlayerId, hex: Hex): number | null {
+  return roadConnection(state, roadField(state, player), hex)?.cost ?? null;
+}

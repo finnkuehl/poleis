@@ -28,7 +28,12 @@ import {
   formatMade,
   formatUsed,
   formatWorkerLine,
+  formatPlacement,
+  formatNoSpot,
+  formatNotConnected,
+  placementLine,
 } from './format';
+import { BUILDING_IDS, BUILDINGS } from '../data';
 import type { GoodFlow } from '../core/rules/economy';
 
 describe('i18n/format', () => {
@@ -140,5 +145,64 @@ describe('i18n/format', () => {
     expect(formatWorkerLine({ residents: 8, housing: 12, working: 6, free: 2, missing: 1 })).toBe(
       'Residents 8 / 12 · Working 6 · Free 2 · Missing 1',
     );
+  });
+
+  it('describes where every buildable building fits, never empty', () => {
+    for (const id of BUILDING_IDS) {
+      if (!BUILDINGS[id].playerCanBuild) continue;
+      const line = placementLine(id);
+      expect(line.length, id).toBeGreaterThan(0);
+      expect(line.charAt(0), id).toBe(line.charAt(0).toUpperCase());
+      expect(line, id).not.toMatch(/[{}]/);
+    }
+  });
+  it('formats placement options', () => {
+    expect(formatPlacement([{ on: ['plains', 'hills'] }])).toBe('Plains or hills');
+    expect(formatPlacement([{ on: ['mountains'] }])).toBe('Mountains');
+    expect(formatPlacement([{ on: ['plains', 'hills'], nextTo: ['coast'] }])).toBe(
+      'Plains or hills at the coast',
+    );
+    expect(
+      formatPlacement([{ on: ['forest'] }, { on: ['plains', 'hills'], nextTo: ['forest'] }]),
+    ).toBe('Forest, or plains/hills next to forest');
+    expect(
+      formatPlacement([
+        { on: ['hills', 'mountains'] },
+        { on: ['plains'], nextTo: ['hills', 'mountains'] },
+      ]),
+    ).toBe('Hills or mountains, or plains next to them');
+  });
+  it('formats why a building has no spot', () => {
+    expect(
+      formatNoSpot('mine', {
+        ok: false,
+        reason: 'noTerrain',
+        terrains: ['mountains'],
+        towerCanHelp: true,
+      }),
+    ).toBe('No mountains in your land \u2013 a watchtower can claim more land');
+    expect(
+      formatNoSpot('farm', {
+        ok: false,
+        reason: 'noFreeSpot',
+        terrains: ['plains'],
+        towerCanHelp: false,
+      }),
+    ).toBe('No free spot in your land');
+    expect(formatNoSpot('farm', { ok: true })).toBe('');
+    const limit = {
+      ok: false as const,
+      reason: 'limit' as const,
+      terrains: [] as never[],
+      towerCanHelp: false,
+    };
+    expect(formatNoSpot('borderTower', { ...limit, limit: 'tower' })).toBe('');
+    expect(formatNoSpot('wonder', { ...limit, limit: 'wonder' })).toBe(
+      'Only one world wonder per civilization',
+    );
+  });
+  it('formats the missing road link', () => {
+    expect(formatNotConnected(1)).toBe('Not connected \u2013 needs 1 road tile');
+    expect(formatNotConnected(3)).toBe('Not connected \u2013 needs 3 road tiles');
   });
 });

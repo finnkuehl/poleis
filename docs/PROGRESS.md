@@ -3,7 +3,8 @@
 ## Next
 
 1. **Gameplay pass** (plan agreed with the user): PR 1 "Simpler economy" (done, `v0.6.1`) → PR 2 "Armies cost money, cities shoot back" (done, `v0.6.2`) → PR 3 "One-tap controls" (done, `v0.6.3`) → attackable watchtowers, limit 3 / 6 / 9 (done, `v0.6.4`). The gameplay pass is complete.
-2. **Rest of M7**: sound, animations, tutorial hints, PWA; seafaring AI later. Check phone smoothness first.
+2. **UX & gameflow pass** (after a Chrome playtest, plan agreed with the user): PR A "Clear building rules" (`v0.6.5`) → PR B "Useful Overview" → PR C "Exploring and fights" → PR D "Misty fog".
+3. **Rest of M7**: sound, animations, tutorial hints, PWA; seafaring AI later. Check phone smoothness first.
 
 **Handover for a new session:** see `docs/HANDOVER.md`.
 
@@ -32,6 +33,8 @@
 - **Gameplay pass, PR 3 – One-tap controls** (`v0.6.3`, PR #15): a tap moves a unit, gives a long move order or attacks right away (no pop-ups); attackable enemies show the expected result ("−3", "−3 ☠", "−3 ↩2"); Undo (bottom bar) takes back the last move if it revealed nothing new; the next unit is selected automatically; the Road button is gone – roads are in the build menu and the Build-here list, and an unconnected building offers "Connect with road".
 
 - **Attackable watchtowers** (`v0.6.4`, user request): the watchtower limit per city is now 3 / 6 / 9 (Settlement / Polis / Metropolis); units attack enemy watchtowers with one tap like a unit (10 health, defense 2 plus terrain, no counterattack, label "−4" / "−5 ☠"); at 0 health the tower collapses and its land stays with the city; a damaged tower repairs 2 health per turn and shows a health bar and "Health 6 / 10" in its panel. The AI attacks visible enemy towers and keeps its old tower pace (1 / 3 / 6 per city, `aiConfig.towersPerCity`).
+
+- **Clear building rules** (`v0.6.5`, UX pass PR A): nature rule – raw-material buildings need their terrain, every other building fits on plains or hills (farms stay on plains; fishery and harbor on coastal plains or hills); the marketplace is open from the start; every build-menu entry says where it fits; entries without any free tile are greyed out with the reason ("No mountains in your land – a watchtower can claim more land"); menu order Food → Raw materials → Workshops → City; a spot that is not connected offers "Build + road (N wood)" in the confirm sheet and "+ road: N wood" in the Build-here list (one tap builds both).
 
 ## Known limitations
 

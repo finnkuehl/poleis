@@ -444,6 +444,9 @@ function armyCandidates(view: View, roles: Roles): Candidate[] {
         if (stage.length === 0) return;
         const to = stage[k % stage.length];
         if (hexEquals(to, u.hex)) return;
+        // No way there (e.g. a city on another island): do not order a march that must fail.
+        const planned = planMoveOrder(state, u.id, to);
+        if (!planned.ok && planned.error.code === 'noPath') return;
         out.push(
           cmd(
             u,
