@@ -5,6 +5,17 @@ import { createGameState, type GameState, type PlayerId } from '../core/state';
 import { playAiTurns } from './play';
 import { takeAiTurn, type AiTurnStats } from './turn';
 
+/**
+ * CPU time of this test process in ms, so the speed check measures the AI's own work and not
+ * the time the machine spends on other programs. Falls back to wall time outside Node.
+ */
+function cpuMs(): number {
+  const proc = (globalThis as { process?: { cpuUsage?: () => { user: number; system: number } } })
+    .process;
+  const usage = proc?.cpuUsage?.();
+  return usage ? (usage.user + usage.system) / 1000 : performance.now();
+}
+
 export interface SimulationResult {
   state: GameState;
   /** First round (1-based) in which each AI player owned a building of the type. */
@@ -13,6 +24,7 @@ export interface SimulationResult {
   failed: number;
   /** Number of AI turns played and the time they took in milliseconds. */
   aiTurns: number;
+  /** CPU time spent in the AI turns, in ms. */
   ms: number;
 }
 
@@ -45,9 +57,9 @@ export function simulate(
   for (let round = 1; round <= rounds && !state.result; round++) {
     const ended = applyAction(state, { type: 'endTurn' });
     if (!ended.ok) throw new Error('the human could not end the turn');
-    const started = performance.now();
+    const started = cpuMs();
     state = playAiTurns(ended.state, (s, player) => takeAiTurn(s, player, { onStats: stats }));
-    ms += performance.now() - started;
+    ms += cpuMs() - started;
     for (const b of state.buildings) {
       const k = `${b.owner}:${b.type}`;
       if (!first.has(k)) first.set(k, round);
