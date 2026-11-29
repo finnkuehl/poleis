@@ -801,18 +801,26 @@ export const theme = {
     backColor: 0xffffff,
     backAlpha: 0.85,
   },
-  /** Fog of war: unexplored tiles opaque dark sea-blue; explored but not visible tiles dimmed */
-  fogHiddenColor: 0x15384f,
+  /** Fog of war: unexplored tiles are opaque soft mist (light warm grey); explored but not visible tiles are dimmed */
+  fogHiddenColor: 0xcdd2d5,
   fogDimColor: 0x0f2638,
   fogDimAlpha: 0.5,
-  /** Unexplored tiles vary a little in brightness (+-) and carry faint wave strokes */
-  fogVariation: 0.07,
-  fogTextureColor: 0x2b5774,
-  fogTextureAlpha: 0.5,
-  fogTextureChance: 0.5,
+  /** Cloud banks: big soft puffs on a world-space grid (ignores the hex grid), lighter than the base */
+  fogPuffColor: 0xe6e8e6,
+  /** Grid spacing, random jitter (both in hex sizes) and puff radius range (hex sizes) */
+  fogPuffSpacing: 1.4,
+  fogPuffJitter: 0.6,
+  fogPuffRadius: [1.2, 2.2],
+  /** Stacked circles per puff (shrinking) and the low opacity of each, so edges are invisible */
+  fogPuffLayers: 5,
+  fogPuffAlpha: 0.07,
+  /** A puff is drawn only where the cloud noise (0..1) is above this; fewer = more gaps between banks */
+  fogPuffMinShade: 0.42,
+  /** Puffs stay this many hex sizes away from known land (the feather covers the border) */
+  fogPuffMargin: 0.9,
   /** Feathered edge: bands on explored tiles next to unexplored ones (depths = fractions of the hex size) */
-  fogFeatherDepths: [0.14, 0.27, 0.4],
-  fogFeatherAlpha: 0.26,
+  fogFeatherDepths: [0.1, 0.2, 0.3, 0.42, 0.55],
+  fogFeatherAlpha: 0.2,
   /** Softer edge where visible tiles meet dimmed ones (two stacked bands) */
   fogDimFeatherDepths: [0.1, 0.2],
   fogDimFeatherAlpha: 0.13,

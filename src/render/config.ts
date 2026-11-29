@@ -11,6 +11,8 @@ export const cameraConfig = {
   panMarginPx: 80,
   /** Mouse wheel sensitivity (larger = faster zooming) */
   wheelZoomSpeed: 0.0015,
+  /** After an attack the camera stays on the fight this long before it glides to the next unit */
+  attackHoldMs: 1000,
 } as const;
 
 /** Start zoom: a hex has this radius (center to corner) on the screen, in CSS pixels */

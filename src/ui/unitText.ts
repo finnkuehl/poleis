@@ -15,7 +15,7 @@ import {
   type UnitId,
 } from '../data';
 import { en } from '../i18n/en';
-import { fill, formatTurns } from '../i18n/format';
+import { fill, formatDrachmas, formatTurns } from '../i18n/format';
 
 /** Compact stats of a unit type, e.g. "Attack 2 · Defense 2 · Range 1 · Moves 1". */
 export function unitStatLine(id: UnitId): string {
@@ -123,11 +123,24 @@ export function trainOptions(facts: {
   return options.sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 }
 
+/** "Upkeep: 1 food + 1 drachma per unit per turn" (every unit, settlers too, pays this). */
+export function upkeepText(): string {
+  return fill(en.unitText.upkeep, {
+    food: militaryConfig.upkeepFood,
+    pay: formatDrachmas(militaryConfig.upkeepDrachmas),
+  });
+}
+
+/** "Barracks busy – one order per turn" for a training building that already has an order. */
+export function trainBusyText(building: TrainingBuildingId): string {
+  return fill(en.unitText.trainBusy, { building: en.buildings[building] });
+}
+
 /** Status line of a unit that is walking on a move order ("On the way – arrives in 3 turns"). */
-export function onTheWayText(turns: number | null): string {
-  return turns === null
-    ? en.orders.onTheWayUnknown
-    : fill(en.orders.onTheWay, { turns: formatTurns(turns) });
+export function onTheWayText(turns: number | null, guess = false): string {
+  if (turns === null) return en.orders.onTheWayUnknown;
+  // A route through unexplored land is only an estimate ("about 3 turns").
+  return fill(guess ? en.orders.onTheWayGuess : en.orders.onTheWay, { turns: formatTurns(turns) });
 }
 
 /** Toast text for an order that ended at the start of the turn (arrived = info, stopped = error). */

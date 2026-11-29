@@ -5,6 +5,7 @@ import { tileIndex } from '../map';
 import type { GameState } from '../state';
 import { addCity, addUnit, at, makeTestState } from '../testing';
 import { planMoveOrder } from './orders';
+import { updateExplored } from './vision';
 
 const ROW = 'pppppppppp';
 
@@ -88,7 +89,7 @@ describe('planMoveOrder', () => {
     expect(code(at(3, 0))).toBe('noPath'); // water
     expect(code(at(20, 0))).toBe('noPath'); // out of bounds
     s.players[0].explored[tileIndex(s.map, at(2, 0))] = false;
-    expect(code(at(2, 0))).toBe('noPath'); // not explored
+    expect(code(at(2, 0))).toBe('ok'); // not explored: allowed, the route is a guess
     s.players[0].explored[tileIndex(s.map, at(2, 0))] = true;
     addUnit(s, 'spearman', at(2, 0), { owner: 1 });
     expect(code(at(2, 0))).toBe('destinationOccupied');
@@ -198,6 +199,87 @@ describe('fog of war', () => {
     // It sees the enemy from col 4 (distance 2), long before it could bump into it.
     expect(unitOf(s, id).hex).toEqual(at(4, 0));
     expect(s.lastReport?.orders[0].outcome).toBe('enemySpotted');
+  });
+});
+
+/** A state where the player has explored only what the units see right now. */
+function foggyState(rows: string[]): GameState {
+  const s = makeTestState(rows, { explored: false });
+  const goods = {} as Stock;
+  for (const id of GOOD_IDS) goods[id] = 1000;
+  s.players[0].goods = goods;
+  return s;
+}
+
+describe('orders into unexplored land', () => {
+  it('accepts an unexplored target, plans over assumed tiles and flags the turns as a guess', () => {
+    const s = foggyState(['pppppppppppp']);
+    const id = addUnit(s, 'scout', at(0, 0));
+    updateExplored(s, 0);
+    const r = planMoveOrder(s, id, at(9, 0));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.plan.guess).toBe(true);
+    expect(r.plan.turns).toBe(2); // 9 assumed steps of cost 1, 3 per turn
+    // An order within known land is not a guess.
+    const known = planMoveOrder(s, id, at(2, 0));
+    expect(known.ok && known.plan.guess).toBe(false);
+  });
+
+  it('walks into the fog and arrives', () => {
+    let s = foggyState(['pppppppppppp']);
+    const id = addUnit(s, 'scout', at(0, 0));
+    updateExplored(s, 0);
+    s = act(s, { type: 'setOrder', unitId: id, to: at(9, 0) });
+    for (let i = 0; i < 4 && unitOf(s, id).order; i++) s = act(s, { type: 'endTurn' });
+    expect(unitOf(s, id).hex).toEqual(at(9, 0));
+    expect(unitOf(s, id).order).toBeNull();
+  });
+
+  it('re-plans around a mountain that is revealed on the way', () => {
+    let s = foggyState(['pppmpppp', 'pppppppp', 'pppppppp']);
+    const id = addUnit(s, 'scout', at(0, 0));
+    updateExplored(s, 0);
+    s = act(s, { type: 'setOrder', unitId: id, to: at(7, 0) });
+    for (let i = 0; i < 6 && unitOf(s, id).order; i++) {
+      expect(unitOf(s, id).hex).not.toEqual(at(3, 0));
+      s = act(s, { type: 'endTurn' });
+    }
+    expect(unitOf(s, id).hex).toEqual(at(7, 0));
+  });
+
+  it('stops with "blocked" when a revealed wall leaves no way', () => {
+    let s = foggyState(['pppmpppp', 'pppmpppp', 'pppmpppp']);
+    const id = addUnit(s, 'scout', at(0, 1));
+    updateExplored(s, 0);
+    s = act(s, { type: 'setOrder', unitId: id, to: at(6, 1) });
+    const unit = unitOf(s, id);
+    expect(unit.order).toBeNull();
+    expect(unit.hex.q).toBeLessThan(at(3, 1).q);
+  });
+
+  it('stops when the unexplored target itself turns out impassable', () => {
+    let s = foggyState(['ppppppmp']);
+    const id = addUnit(s, 'scout', at(0, 0));
+    updateExplored(s, 0);
+    s = act(s, { type: 'setOrder', unitId: id, to: at(6, 0) });
+    s = act(s, { type: 'endTurn' });
+    expect(unitOf(s, id).order).toBeNull();
+    expect(unitOf(s, id).hex).not.toEqual(at(6, 0));
+    expect(s.lastReport?.orders[0].outcome).toBe('blocked');
+  });
+
+  it('never uses hidden terrain: states differing in an unexplored tile plan the same', () => {
+    const open = foggyState(['pppppppppp', 'pppppppppp']);
+    const walled = foggyState(['pppppppmpp', 'pppppppppp']);
+    const a = addUnit(open, 'scout', at(0, 0));
+    const b = addUnit(walled, 'scout', at(0, 0));
+    updateExplored(open, 0);
+    updateExplored(walled, 0);
+    const pa = planMoveOrder(open, a, at(9, 0));
+    const pb = planMoveOrder(walled, b, at(9, 0));
+    expect(pa.ok && pb.ok).toBe(true);
+    if (pa.ok && pb.ok) expect(pb.plan).toEqual(pa.plan);
   });
 });
 

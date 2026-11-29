@@ -140,7 +140,9 @@ describe('AI economy after 50 rounds (3 AIs)', () => {
 });
 
 describe('determinism', () => {
-  it('same seed + same rounds give identical states', () => {
+  // Two 30-round simulations: slow on a busy CI machine, so it gets more time than the default
+  // 5 s (it checks determinism, not speed – the AI speed has its own test).
+  it('same seed + same rounds give identical states', { timeout: 20000 }, () => {
     const a = simulate('2', 30).state;
     const b = simulate('2', 30).state;
     expect(a).toEqual(b);

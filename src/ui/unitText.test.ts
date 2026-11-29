@@ -10,9 +10,11 @@ import {
   inUnitCycle,
   onTheWayText,
   orderOutcomeText,
+  trainBusyText,
   trainOptions,
   unitStatLine,
   unitStatus,
+  upkeepText,
 } from './unitText';
 
 function unit(over: Partial<Unit>): Unit {
@@ -181,5 +183,21 @@ describe('passenger state', () => {
     expect(aboardState(p, 0)).toBe('noTile');
     expect(aboardState({ ...p, movesLeft: 0 } as Unit, 2)).toBe('noMoves');
     expect(aboardText('noMoves')).toMatch(/next turn/);
+  });
+});
+
+describe('training texts', () => {
+  it('shows the upkeep once, per unit and turn', () => {
+    expect(upkeepText()).toBe('Upkeep: 1 food + 1 drachma per unit per turn');
+  });
+
+  it('names the busy building', () => {
+    expect(trainBusyText('barracks')).toBe('Barracks busy – one order per turn');
+    expect(trainBusyText('cityCenter')).toBe('City center busy – one order per turn');
+  });
+
+  it('says "about" for a guessed route', () => {
+    expect(onTheWayText(3, true)).toBe('On the way – about 3 turns');
+    expect(onTheWayText(3)).toBe('On the way – arrives in 3 turns');
   });
 });

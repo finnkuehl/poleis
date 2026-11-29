@@ -1,9 +1,9 @@
 // Unit figures/tokens, fog of war and attack-target outlines.
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { hexCorners, hexToPixel, type Hex } from '../core/hex';
-import { hexAtIndex, tileIndex } from '../core/map';
+import { hexCorners, hexToPixel, neighbors, pixelToHex, type Hex } from '../core/hex';
+import { hexAtIndex, inBounds, tileIndex } from '../core/map';
 import { visibleTiles } from '../core/rules/vision';
-import type { GameState, PlayerId } from '../core/state';
+import type { GameState, MapState, PlayerId } from '../core/state';
 import { militaryConfig, UNITS, type UnitId } from '../data';
 import { createArtObject, NO_ART, setArtLayer, type ArtSet } from './art';
 import { ART_CANVAS, artModeOf, depthKey, drawsOwnerDisc, type ArtMode } from './artLayout';
@@ -20,7 +20,7 @@ import {
 import { cargoBadgeCount, unitsShownTo } from './groundworks';
 import { insetBands } from './geometry';
 import { playerColorOf } from './playerColor';
-import { scaleColor, taperedStroke, tileRng } from './terrain';
+import { tileRng } from './terrain';
 import { theme } from './theme';
 
 /** An attackable enemy tile with the expected result shown on it (e.g. "-3 skull"). */
@@ -48,9 +48,6 @@ function flatCorners(h: Hex, size = hexSize): number[] {
   return hexCorners(hexToPixel(h, hexSize), size).flatMap((p) => [p.x, p.y]);
 }
 
-/** Unexplored tiles use this many slightly different shades of the fog color (soft patches). */
-const FOG_SHADES = 5;
-
 /**
  * Lowest top edge of an HP bar (below the tile center, world px) that keeps the whole bar inside
  * the tile: its lower corners must stay clear of the two lower hex edges.
@@ -64,6 +61,81 @@ export function hpBarLowest(barW: number, barH: number, size = hexSize): number 
 function fillAll(g: Graphics, polys: readonly number[][], color: number, alpha: number): void {
   if (polys.length === 0) return;
   for (const p of polys) g.poly(p);
+  g.fill({ color, alpha });
+}
+
+/**
+ * Cloud puffs for the unexplored mist as stacked circles [x, y, r]. Candidates sit on a jittered
+ * world-space grid (independent of the hex grid); each radius is capped by the distance to the
+ * nearest explored tile so a puff never reaches over known land.
+ */
+function cloudPuffs(map: MapState, states: readonly FogState[]): number[][] {
+  const n = states.length;
+  // Hex distance of every tile to the nearest non-hidden tile (multi-source BFS, capped)
+  const depth = new Array<number>(n).fill(99);
+  let queue: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (states[i] !== 'hidden') {
+      depth[i] = 0;
+      queue.push(i);
+    }
+  }
+  while (queue.length > 0) {
+    const next: number[] = [];
+    for (const i of queue) {
+      for (const nb of neighbors(hexAtIndex(map, i))) {
+        if (!inBounds(map, nb)) continue;
+        const j = tileIndex(map, nb);
+        if (depth[j] <= depth[i] + 1) continue;
+        depth[j] = depth[i] + 1;
+        next.push(j);
+      }
+    }
+    queue = next;
+  }
+  const out: number[][] = [];
+  const step = theme.fogPuffSpacing * hexSize;
+  const [r0, r1] = theme.fogPuffRadius;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const c = hexToPixel(hexAtIndex(map, i), hexSize);
+    x0 = Math.min(x0, c.x);
+    y0 = Math.min(y0, c.y);
+    x1 = Math.max(x1, c.x);
+    y1 = Math.max(y1, c.y);
+  }
+  for (let gy = Math.floor(y0 / step); gy <= Math.ceil(y1 / step); gy++) {
+    for (let gx = Math.floor(x0 / step); gx <= Math.ceil(x1 / step); gx++) {
+      const rng = tileRng(gx, gy, 77);
+      const x = (gx + (rng() - 0.5) * theme.fogPuffJitter) * step;
+      const y = (gy + (rng() - 0.5) * theme.fogPuffJitter) * step;
+      const radius = (r0 + rng() * (r1 - r0)) * hexSize;
+      if (fogShade(x, y) < theme.fogPuffMinShade) continue;
+      const h = pixelToHex({ x, y }, hexSize);
+      if (!inBounds(map, h)) continue;
+      const d = depth[tileIndex(map, h)];
+      if (d === 0 || d === 99) continue;
+      // Distance from this tile center to the explored hex edge is about (d * 1.73 - 0.87) sizes
+      const room = (d * Math.sqrt(3) - 0.87 - theme.fogPuffMargin) * hexSize;
+      const r = Math.min(radius, room);
+      if (r < 0.5 * hexSize) continue;
+      for (let k = 0; k < theme.fogPuffLayers; k++) out.push([x, y, r * (1 - k * 0.17)]);
+    }
+  }
+  return out;
+}
+
+function fillCircles(
+  g: Graphics,
+  circles: readonly number[][],
+  color: number,
+  alpha: number,
+): void {
+  if (circles.length === 0) return;
+  for (const [x, y, r] of circles) g.circle(x, y, r);
   g.fill({ color, alpha });
 }
 
@@ -254,10 +326,9 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
     const states: FogState[] = [];
     for (let i = 0; i < visible.length; i++) states.push(fogState(explored, visible, i));
 
-    // Unexplored: opaque dark sea-blue in a few soft, cloud-like shades plus faint wave strokes.
-    // Drawn a little larger than the tile so no seams show between neighbors.
-    const shades: number[][][] = Array.from({ length: FOG_SHADES }, () => []);
-    const waves: number[][] = [];
+    // Unexplored: one uniform opaque mist color, drawn a little larger than the tile so no seams
+    // show; large soft cloud banks (puffs) on a world grid are added on top.
+    const mist: number[][] = [];
     const dim: number[][] = [];
     const feather: number[][] = [];
     const dimFeather: number[][] = [];
@@ -266,23 +337,7 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
       const c = hexToPixel(h, hexSize);
       const f = states[i];
       if (f === 'hidden') {
-        const shade = Math.min(FOG_SHADES - 1, Math.floor(fogShade(c.x, c.y) * FOG_SHADES));
-        shades[shade].push(flatCorners(h, hexSize + 0.5));
-        const rng = tileRng(h.q, h.r, 91);
-        if (rng() < theme.fogTextureChance) {
-          const x0 = c.x + (rng() - 0.5) * 0.6 * hexSize;
-          const y0 = c.y + (rng() - 0.5) * 0.6 * hexSize;
-          const w = (0.14 + rng() * 0.06) * hexSize;
-          const line = [];
-          for (let s = 0; s <= 8; s++) {
-            const u = s / 8;
-            line.push({
-              x: x0 - w + 2 * w * u,
-              y: y0 - 0.06 * hexSize * Math.sin(Math.PI * 2 * u),
-            });
-          }
-          waves.push(taperedStroke(line, 1.4));
-        }
+        mist.push(flatCorners(h, hexSize + 0.5));
         continue;
       }
       if (f === 'dim') dim.push(flatCorners(h, hexSize));
@@ -308,13 +363,8 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
         }
       }
     }
-    shades.forEach((polys, k) => {
-      if (polys.length === 0) return;
-      for (const p of polys) fog.poly(p);
-      const f = 1 + (k / (FOG_SHADES - 1) - 0.5) * 2 * theme.fogVariation;
-      fog.fill(scaleColor(theme.fogHiddenColor, f));
-    });
-    fillAll(fog, waves, theme.fogTextureColor, theme.fogTextureAlpha);
+    fillAll(fog, mist, theme.fogHiddenColor, 1);
+    fillCircles(fog, cloudPuffs(map, states), theme.fogPuffColor, theme.fogPuffAlpha);
     fillAll(fog, dim, theme.fogDimColor, theme.fogDimAlpha);
     fillAll(fog, dimFeather, theme.fogDimColor, theme.fogDimFeatherAlpha);
     fillAll(fog, feather, theme.fogHiddenColor, theme.fogFeatherAlpha);

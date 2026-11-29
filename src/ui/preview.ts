@@ -593,6 +593,7 @@ function showBarracks(pending: UnitId | null): void {
     train: {
       options: trainOptions({ cityLevel: 'settlement', residents: 2, stock: trainStock }),
       pending,
+      building: 'barracks',
       onTrain: (id) => {
         toast.show(en.flow.trainOrdered.replace('{unit}', en.units[id]));
         showBarracks(id);

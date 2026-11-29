@@ -34,9 +34,6 @@ export const en = {
     connectRoad: 'Connect with road ({cost})',
     gainOne: '+1 tile',
     gainMany: '+{n} tiles',
-    enemyCity: 'City of {civ}',
-    /** Note on an enemy watchtower. {civ} = owner; health is added when the tile is in sight. */
-    enemyTower: "{civ}'s watchtower",
     outsideNote: 'Outside your territory – build a watchtower nearby to claim this land.',
     nothingToBuild: 'Nothing can be built here.',
     /** Extra line on a "Build here" row: the building plus the road it needs. {cost} = road goods. */
@@ -232,6 +229,10 @@ export const en = {
     train: 'Train',
     training: 'Training: {unit} – ready next turn',
     readyNextTurn: 'Ready next turn',
+    /** Shown instead of "Ready next turn" while the training building already has an order. */
+    trainBusy: '{building} busy – one order per turn',
+    /** Once per training list. {food} = food units, {pay} = drachmas (with unit word). */
+    upkeep: 'Upkeep: {food} food + {pay} per unit per turn',
     needsResidents: 'The city needs at least {n} residents',
     needsResidentsShort: '{n} residents',
     unexplored: 'Unexplored – send a unit to look.',
@@ -246,6 +247,7 @@ export const en = {
   },
   orders: {
     onTheWay: 'On the way – arrives in {turns}',
+    onTheWayGuess: 'On the way – about {turns}',
     onTheWayUnknown: 'On the way',
     stop: 'Stop',
     stopped: 'Order cancelled',
