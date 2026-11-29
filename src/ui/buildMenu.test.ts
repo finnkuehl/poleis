@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, type BuildingCategory } from '../data';
-import { activeGroupIndex, CATEGORY_ORDER } from './buildMenu';
+import { activeGroupIndex, CATEGORY_ORDER, isScrolledToEnd } from './buildMenu';
 
 describe('build menu order', () => {
   it('starts with food, then raw materials, processing and city', () => {
@@ -25,5 +25,26 @@ describe('activeGroupIndex', () => {
   });
   it('handles an empty list', () => {
     expect(activeGroupIndex([], false)).toBe(0);
+  });
+});
+
+describe('isScrolledToEnd', () => {
+  it('is false for a list that does not overflow (tall screen)', () => {
+    expect(isScrolledToEnd(0, 800, 700)).toBe(false);
+    expect(isScrolledToEnd(0, 800, 801)).toBe(false);
+  });
+  it('is false for an overflowing list that is not scrolled yet', () => {
+    expect(isScrolledToEnd(0, 400, 900)).toBe(false);
+  });
+  it('is true once an overflowing list is scrolled to the bottom', () => {
+    expect(isScrolledToEnd(500, 400, 900)).toBe(true);
+    expect(isScrolledToEnd(499, 400, 900)).toBe(true);
+    expect(isScrolledToEnd(300, 400, 900)).toBe(false);
+  });
+});
+
+describe('activeGroupIndex on a tall screen', () => {
+  it('keeps the first group active when nothing scrolls', () => {
+    expect(activeGroupIndex([0, 300, 600, 800], isScrolledToEnd(0, 1000, 900))).toBe(0);
   });
 });

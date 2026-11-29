@@ -35,8 +35,15 @@ export function needsCentering(
   );
 }
 
-/** Media query for short landscape screens (phones), where sheets are a full-height right panel. */
-export const SIDE_PANEL_QUERY = '(orientation: landscape) and (max-height: 500px)';
+/** Screens at most this tall (px), in landscape, are "short landscape" phones. Must match the
+ *  `max-height: 500px` media queries in ui.css. */
+export const SHORT_SCREEN_MAX_HEIGHT_PX = 500;
+/** From this width (px) sheets are a card at the bottom left, not a full-width bottom sheet.
+ *  Must match the `min-width: 700px` media queries in ui.css. */
+export const WIDE_SCREEN_MIN_WIDTH_PX = 700;
+/** Media query for short landscape screens (phones), where sheets are a full-height right panel.
+ *  Must match the `(orientation: landscape) and (max-height: 500px)` block in ui.css. */
+export const SIDE_PANEL_QUERY = `(orientation: landscape) and (max-height: ${SHORT_SCREEN_MAX_HEIGHT_PX}px)`;
 
 /**
  * Screen point to put a hex on when a full-height panel covers the right part of the screen:

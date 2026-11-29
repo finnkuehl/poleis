@@ -60,7 +60,10 @@ export function createResourceBar(
   const workersAmount = el('span', 'resource-chip__amount');
   const workersFree = el('span', 'resource-chip__delta is-free');
   const workersMissing = el('span', 'resource-chip__delta is-missing');
-  workersChip.append(workersIcon, workersAmount, workersFree, workersMissing);
+  // Free and missing workers stack under each other, so the chip stays narrow on small phones.
+  const workersStack = el('span', 'resource-chip__stack');
+  workersStack.append(workersFree, workersMissing);
+  workersChip.append(workersIcon, workersAmount, workersStack);
   // Icon-only Overview button (44 px square).
   const overviewBtn = button('resource-bar__overview', '\u{1F4CA}');
   overviewBtn.setAttribute('aria-label', en.economy.button);
@@ -117,10 +120,9 @@ export function createResourceBar(
         `${en.ui.residentsHousing} ${people.residents} / ${people.housing}`,
       );
       workersAmount.textContent = String(workers.working);
-      workersFree.textContent =
-        workers.free > 0 ? `\u00B7 ${workers.free} ${en.economy.freeShort}` : '';
+      workersFree.textContent = workers.free > 0 ? `${workers.free} ${en.economy.freeShort}` : '';
       workersMissing.textContent =
-        workers.missing > 0 ? `\u00B7 ${workers.missing} ${en.economy.missingShort}` : '';
+        workers.missing > 0 ? `${workers.missing} ${en.economy.missingShort}` : '';
       workersChip.setAttribute(
         'aria-label',
         `${en.ui.workersLabel}: ${workers.working}, ${workers.free}, ${workers.missing}`,

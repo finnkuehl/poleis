@@ -90,6 +90,7 @@ import {
   needsCentering,
   SIDE_PANEL_QUERY,
   sidePanelFreeCenter,
+  WIDE_SCREEN_MIN_WIDTH_PX,
   type Rect,
 } from './mapView';
 import { foundSpotVerdict } from './settlerSpot';
@@ -1333,7 +1334,7 @@ export async function createGame(
     const panelRect = rect && !rect.hidden ? rect.getBoundingClientRect() : null;
     if (!panelRect) {
       renderer.centerOn(hex);
-    } else if (w >= 700) {
+    } else if (w >= WIDE_SCREEN_MIN_WIDTH_PX) {
       // Card at the bottom left: use the area to its right.
       renderer.centerOnScreenPoint(hex, (panelRect.right + w) / 2, h / 2);
     } else {
@@ -1633,7 +1634,7 @@ export async function createGame(
       .map(rectOf)
       .filter((r): r is Rect => r !== null);
     const short = window.matchMedia(SIDE_PANEL_QUERY).matches;
-    const layout = short ? 'side' : w >= 700 ? 'card' : 'bottom';
+    const layout = short ? 'side' : w >= WIDE_SCREEN_MIN_WIDTH_PX ? 'card' : 'bottom';
     let area: Rect;
     if (short) {
       // Short landscape: the bottom bar is only a button group in each corner, the middle of the
@@ -1787,6 +1788,8 @@ export async function createGame(
         restoreHighlights();
       },
     });
+    // The confirm sheet may cover the tapped spot (side panel): move the camera only if it does.
+    centerAbovePanel(hex);
   }
 
   function tapRoadStart(hex: Hex): void {
@@ -1832,6 +1835,8 @@ export async function createGame(
       },
       onCancel: () => renderer.setPathPreview(null),
     });
+    // The confirm sheet may cover the road's end tile: move the camera only if it does.
+    centerAbovePanel(to);
   }
 
   refresh();

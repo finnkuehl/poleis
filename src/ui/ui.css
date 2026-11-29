@@ -94,18 +94,40 @@
   flex: 0 1 auto;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
 .resource-bar__status .resource-chip {
+  flex: 0 1 auto;
   min-width: 0;
-  padding: 0 9px;
-  gap: 4px;
+  padding: 0 6px;
+  gap: 3px;
+  font-size: 14px;
+  overflow: hidden;
+}
+.resource-bar__status .resource-chip__icon {
+  width: 18px;
   font-size: 15px;
 }
-.resource-bar__status .resource-chip__delta {
-  font-size: 12px;
+.resource-bar__status .resource-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Menu and Overview buttons never shrink: always fully visible, 44 px. */
+.resource-bar__status > .resource-bar__menu,
+.resource-bar__status > .resource-bar__overview {
+  flex: none;
+}
+/* Free / missing workers: two small lines next to the amount. */
+.resource-chip__stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+.resource-chip__stack .resource-chip__delta {
+  font-size: 11px;
 }
 /* Goods: ONE button (opens the Overview). One line when status and goods fit together (desktop);
    otherwise the goods drop to a second row and their chips wrap onto more lines. Never scrolls. */
@@ -174,25 +196,6 @@
 .resource-chip--good.is-shrinking {
   box-shadow: inset 0 0 0 2px var(--wine);
 }
-.resource-chip--good .resource-chip__icon {
-  width: 16px;
-  height: 16px;
-  font-size: 13px;
-  line-height: 16px;
-}
-.resource-chip--good .resource-chip__delta {
-  font-size: 11px;
-  line-height: 1;
-}
-.resource-chip__icon {
-  width: 18px;
-  height: 18px;
-  font-size: 15px;
-  line-height: 18px;
-}
-.resource-chip--good .resource-chip__delta {
-  font-size: 12px;
-}
 .resource-chip__icon {
   flex: none;
   width: 22px;
@@ -207,6 +210,17 @@
 .resource-chip__delta {
   font-size: 13px;
   font-weight: 600;
+}
+/* Goods chips are smaller (two selectors deep, so they win over the general sizes above). */
+.resource-chip--good .resource-chip__icon {
+  width: 16px;
+  height: 16px;
+  font-size: 13px;
+  line-height: 16px;
+}
+.resource-chip--good .resource-chip__delta {
+  font-size: 11px;
+  line-height: 1;
 }
 .resource-bar__overview {
   flex: none;
@@ -2320,8 +2334,16 @@
   #ui:has(.sheet:not([hidden])) .bottom-bar {
     right: min(380px, 46vw);
   }
-  .toast {
+  /* Toast and mode banner are centered in the free map area left of the open panel. */
+  #ui:has(.sheet:not([hidden])) .toast,
+  #ui:has(.sheet:not([hidden])) .mode-banner {
+    left: calc((100% - min(380px, 46vw)) / 2);
+  }
+  #ui:has(.sheet:not([hidden])) .toast {
     max-width: min(440px, calc(100% - min(380px, 46vw) - 32px));
+  }
+  #ui:has(.sheet:not([hidden])) .mode-banner {
+    width: calc(100% - min(380px, 46vw) - 20px - var(--safe-left));
   }
 }
 @keyframes sheet-in-right {

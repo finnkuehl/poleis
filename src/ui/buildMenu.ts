@@ -21,12 +21,36 @@ import { button, el } from './dom';
 export const CATEGORY_ORDER: readonly BuildingCategory[] = ['food', 'raw', 'processing', 'city'];
 
 /** Per building: does the player have a spot for it? (Computed by the caller, the menu has no state.) */
+/** A group counts as "at the top" when its top edge is within this many px of the list's top. */
+const GROUP_TOP_TOLERANCE_PX = 8;
+/** Slack (px) when deciding that the list is scrolled to its very end (sub-pixel rounding). */
+const SCROLL_END_SLACK_PX = 2;
+
+/**
+ * Is a scrolling list scrolled to its very end? False when it does not overflow or has not been
+ * scrolled at all (on a tall screen nothing can scroll, so nothing counts as "the end").
+ */
+export function isScrolledToEnd(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+): boolean {
+  const overflows = scrollHeight > clientHeight + SCROLL_END_SLACK_PX;
+  return (
+    overflows && scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - SCROLL_END_SLACK_PX
+  );
+}
+
 /**
  * Which group is "current" while the list scrolls: the last group whose top edge has reached the
  * top of the list (or the last one when the list is scrolled to its end). Pure, so it is testable.
  * `tops` are the group tops relative to the list's top edge, in menu order.
  */
-export function activeGroupIndex(tops: readonly number[], atEnd: boolean, tolerancePx = 8): number {
+export function activeGroupIndex(
+  tops: readonly number[],
+  atEnd: boolean,
+  tolerancePx = GROUP_TOP_TOLERANCE_PX,
+): number {
   if (tops.length === 0) return 0;
   if (atEnd) return tops.length - 1;
   let active = 0;
@@ -70,14 +94,18 @@ export function createBuildMenu(
   sheet.append(header, tabs, list);
   let groups: HTMLElement[] = [];
   let tabButtons: HTMLButtonElement[] = [];
+  /** Tab the user just tapped; stays active until the user scrolls by hand. */
+  let pinnedTab: number | null = null;
 
   /** Highlights the tab of the group at the top of the list. */
   function updateActiveTab(): void {
     if (groups.length === 0) return;
     const top = list.getBoundingClientRect().top;
     const tops = groups.map((g) => g.getBoundingClientRect().top - top);
-    const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
-    const active = activeGroupIndex(tops, atEnd);
+    // "At the end" only counts when the list really overflows and was scrolled; on a tall screen
+    // the last tab must not light up just because nothing can scroll.
+    const atEnd = isScrolledToEnd(list.scrollTop, list.clientHeight, list.scrollHeight);
+    const active = pinnedTab ?? activeGroupIndex(tops, atEnd);
     tabButtons.forEach((b, i) => {
       b.classList.toggle('is-active', i === active);
       b.setAttribute('aria-selected', i === active ? 'true' : 'false');
@@ -92,6 +120,15 @@ export function createBuildMenu(
     }
   }
   list.addEventListener('scroll', updateActiveTab, { passive: true });
+  const releasePin = (): void => {
+    if (pinnedTab === null) return;
+    pinnedTab = null;
+    updateActiveTab();
+  };
+  // Hand scrolling (touch, wheel, keys) releases the tapped tab.
+  list.addEventListener('touchstart', releasePin, { passive: true });
+  list.addEventListener('wheel', releasePin, { passive: true });
+  list.addEventListener('keydown', releasePin);
   root.appendChild(sheet);
 
   const close = (): void => {
@@ -230,6 +267,7 @@ export function createBuildMenu(
   return {
     open(stock, cityLevel, towers, placement, costs) {
       const scrollTop = list.scrollTop;
+      pinnedTab = null;
       list.replaceChildren();
       groups = [];
       tabButtons = [];
@@ -240,6 +278,8 @@ export function createBuildMenu(
         tab.setAttribute('role', 'tab');
         tab.addEventListener('click', () => {
           const offset = group.getBoundingClientRect().top - list.getBoundingClientRect().top;
+          pinnedTab = groups.indexOf(group);
+          updateActiveTab();
           list.scrollTo({ top: list.scrollTop + offset, behavior: 'smooth' });
         });
         tabButtons.push(tab);
