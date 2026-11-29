@@ -85,7 +85,7 @@ import {
 } from '../i18n/format';
 import { createRenderer, type OrderPath } from '../render/app';
 import { cameraConfig } from '../render/config';
-import { needsCentering, type Rect } from './mapView';
+import { needsCentering, SIDE_PANEL_QUERY, sidePanelFreeCenter, type Rect } from './mapView';
 import { foundSpotVerdict } from './settlerSpot';
 import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
 import { browserStorage, listSaves, saveGame } from '../save';
@@ -1278,6 +1278,8 @@ export async function createGame(
    * Moves the camera only when needed: the hex is outside the free map area (between the top and
    * bottom bar) or hidden under / right next to an open panel. Otherwise the map stays still.
    * If it has to move, the hex goes to the free area above (or, on wide screens, beside) the panel.
+   * On short landscape screens the panel is a full-height strip on the right: the hex goes to the
+   * free area to its left.
    */
   function centerAbovePanel(hex: Hex): void {
     const w = window.innerWidth;
@@ -1298,6 +1300,12 @@ export async function createGame(
     if (
       !needsCentering(renderer.hexToScreen(hex), free, sheets, cameraConfig.keepVisibleMarginPx)
     ) {
+      return;
+    }
+    if (window.matchMedia(SIDE_PANEL_QUERY).matches && sheets.length > 0) {
+      const side = sheets.reduce((a, b) => (b.left < a.left ? b : a));
+      const target = sidePanelFreeCenter(free, side);
+      renderer.centerOnScreenPoint(hex, target.x, target.y);
       return;
     }
     const rect = document.querySelector<HTMLElement>('.tile-info');

@@ -34,3 +34,14 @@ export function needsCentering(
       pos.y < r.bottom + margin,
   );
 }
+
+/** Media query for short landscape screens (phones), where sheets are a full-height right panel. */
+export const SIDE_PANEL_QUERY = '(orientation: landscape) and (max-height: 500px)';
+
+/**
+ * Screen point to put a hex on when a full-height panel covers the right part of the screen:
+ * the middle of the free map area to the left of the panel (not above it).
+ */
+export function sidePanelFreeCenter(free: Rect, panel: Rect): { x: number; y: number } {
+  return { x: (free.left + panel.left) / 2, y: (free.top + free.bottom) / 2 };
+}

@@ -1,7 +1,9 @@
-// Top bar in two rows (they share one row when there is room): status (menu, residents,
-// workers, Overview) and goods (one compact chip each: icon + amount + change per turn).
-// Goods chips wrap onto more lines instead of scrolling. The bar publishes its real height as
-// the CSS variable --bar-h-live, which everything below the bar uses.
+// Top bar in two parts (they share one row when there is room): status (menu, residents,
+// workers, Overview; never wraps) and goods (one compact chip each: icon + amount, the change per
+// turn small under it). All goods stay visible; the chips wrap onto more lines instead of
+// scrolling. The whole goods area is ONE button that opens the Overview (the chips are too small
+// to be touch targets). The bar publishes its real height as the CSS variable --bar-h-live,
+// which everything below the bar uses.
 import { GOOD_IDS, type Goods, type GoodId, type Stock } from '../data';
 import { en } from '../i18n/en';
 import { fill, formatGoodLabel, formatTurnOf } from '../i18n/format';
@@ -12,11 +14,11 @@ import { createMenuButton } from './gameMenu';
 
 /** Goods that are always shown, even at 0. */
 const ALWAYS_SHOWN: readonly GoodId[] = ['wood', 'stone'];
-/** How long the name label stays after tapping a chip (ms). */
+/** How long the explanation stays after tapping the residents or workers chip (ms). */
 const LABEL_MS = 2000;
 
 interface Chip {
-  root: HTMLButtonElement;
+  root: HTMLElement;
   amount: HTMLElement;
   delta: HTMLElement;
 }
@@ -38,8 +40,10 @@ export function createResourceBar(
   const rows = el('div', 'resource-bar__rows');
   const status = el('div', 'resource-bar__status');
   const turnChip = el('span', 'resource-bar__turn');
-  const goods = el('div', 'resource-bar__goods');
-  goods.setAttribute('role', 'list');
+  // One button for the whole goods area: tapping it opens the Overview (per-good details there).
+  const goods = el('button', 'resource-bar__goods');
+  goods.type = 'button';
+  goods.addEventListener('click', h.onOverview);
   const label = el('div', 'resource-bar__label');
   label.hidden = true;
   label.setAttribute('role', 'status');
@@ -76,18 +80,15 @@ export function createResourceBar(
   };
 
   for (const id of GOOD_IDS) {
-    const chip = el('button', 'resource-chip resource-chip--good');
-    chip.type = 'button';
-    chip.setAttribute('role', 'listitem');
+    const chip = el('span', 'resource-chip resource-chip--good');
     const icon = el('span', 'resource-chip__icon');
     icon.setAttribute('aria-hidden', 'true');
     icon.appendChild(goodIcon(id));
     const amount = el('span', 'resource-chip__amount');
     const delta = el('span', 'resource-chip__delta');
-    chip.append(icon, amount, delta);
-    chip.addEventListener('click', () =>
-      showLabel(chip.getAttribute('aria-label') ?? en.goods[id]),
-    );
+    const figures = el('span', 'resource-chip__figures');
+    figures.append(amount, delta);
+    chip.append(icon, figures);
     goods.appendChild(chip);
     chips.set(id, { root: chip, amount, delta });
   }
