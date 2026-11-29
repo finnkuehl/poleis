@@ -3,6 +3,7 @@ import {
   centeredCamera,
   clampCamera,
   fitCamera,
+  fitPointsCamera,
   screenToWorld,
   worldToScreen,
   zoomAt,
@@ -108,5 +109,71 @@ describe('centeredCamera', () => {
     const s = worldToScreen(c, 300, 400);
     expect(s.x).toBeCloseTo(viewport.width / 2);
     expect(s.y).toBeCloseTo(viewport.height / 2);
+  });
+});
+
+describe('fitPointsCamera', () => {
+  const limits = { min: 0.5, max: 3 };
+  const free = { left: 0, top: 100, right: 400, bottom: 600 };
+  const cam = { x: 0, y: 0, zoom: 1 };
+  const fit = (points: { x: number; y: number }[], c = cam, anchors = [{ x: 0, y: 0 }]) =>
+    fitPointsCamera(c, points, free, limits, anchors, 10, 20);
+
+  it('does nothing when every point is already in the free area', () => {
+    expect(
+      fit([
+        { x: 200, y: 300 },
+        { x: 300, y: 400 },
+      ]),
+    ).toBeNull();
+  });
+  it('pans without zooming when the points fit at the current zoom', () => {
+    // Points far left/up of the view: pan only
+    const result = fit([
+      { x: -300, y: -200 },
+      { x: -200, y: -100 },
+    ]);
+    expect(result?.zoom).toBe(1);
+    // The middle of the points lands on the middle of the free area
+    expect((result?.x ?? 0) + -250).toBeCloseTo(200);
+    expect((result?.y ?? 0) + -150).toBeCloseTo(350);
+  });
+  it('zooms out so that all points fit, with the point size and margin', () => {
+    const result = fit([
+      { x: 0, y: 300 },
+      { x: 600, y: 300 },
+    ]);
+    // Width 600 + 2 * 10 radius must fit into 400 - 2 * 20 margin
+    expect(result?.zoom).toBeCloseTo(360 / 620);
+    for (const p of [
+      { x: 0, y: 300 },
+      { x: 600, y: 300 },
+    ]) {
+      const s = worldToScreen(result!, p.x, p.y);
+      expect(s.x).toBeGreaterThanOrEqual(0);
+      expect(s.x).toBeLessThanOrEqual(400);
+    }
+  });
+  it('never zooms in', () => {
+    const zoomedOut = { x: 0, y: 0, zoom: 0.8 };
+    const result = fit(
+      [
+        { x: -100, y: -100 },
+        { x: -90, y: -90 },
+      ],
+      zoomedOut,
+    );
+    expect(result?.zoom).toBe(0.8);
+  });
+  it('stops at the zoom limit and shows the points nearest to the city', () => {
+    const near = { x: 10, y: 10 };
+    const nearer = { x: 20, y: 0 };
+    const far = { x: 5000, y: 0 };
+    const result = fit([far, near, nearer], cam, [{ x: 0, y: 0 }]);
+    expect(result?.zoom).toBe(limits.min);
+    // The far point is left out; the view is centered on the two near ones
+    const s = worldToScreen(result!, 15, 5);
+    expect(s.x).toBeCloseTo(200);
+    expect(s.y).toBeCloseTo(350);
   });
 });

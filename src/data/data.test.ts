@@ -88,7 +88,12 @@ describe('polis buildings', () => {
       workers: 0,
       minLevel: 'polis',
     });
-    expect(economyConfig.market).toEqual({ sellAmount: 2, sellPrice: 1, buyPrice: 3 });
+    expect(economyConfig.market).toEqual({
+      sellAmount: 2,
+      sellPrice: 1,
+      buyPrice: 3,
+      bulkLots: 5,
+    });
   });
   it('every building has a valid minLevel', () => {
     for (const id of BUILDING_IDS) expect(CITY_LEVELS).toContain(BUILDINGS[id].minLevel);

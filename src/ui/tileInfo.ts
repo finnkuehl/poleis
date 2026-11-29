@@ -144,6 +144,8 @@ export interface UnitInfo {
   order?: { turns: number | null; guess?: boolean; onStop(): void } | null;
   /** Own units that still wait for an order: the "Skip" button (wait this turn). */
   onSkip?: () => void;
+  /** An own unit standing on an own building: the "Open {building}" button shows its panel. */
+  openBuilding?: { name: string; onOpen(): void };
   /** Settlers only: the "Found city here" button. */
   found?: { ok: boolean; reason?: string; onFound(): void };
   /** Own transport ships: the passengers (each a button that selects it). */
@@ -156,8 +158,9 @@ export interface TradeInfo {
   /** false = the marketplace is not connected or staffed: buttons are disabled and a hint is shown. */
   enabled: boolean;
   stock: Stock;
-  onSell(good: GoodId): void;
-  onBuy(good: GoodId): void;
+  /** `lots` = how many lots at once (1 = a single tap, `bulkLots` = the bulk button). */
+  onSell(good: GoodId, lots: number): void;
+  onBuy(good: GoodId, lots: number): void;
 }
 
 export interface CityInfo {
@@ -289,7 +292,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
   let showAllGoods = false;
 
   function tradeSection(t: TradeInfo, rerender: () => void): HTMLElement {
-    const { sellAmount, sellPrice, buyPrice } = economyConfig.market;
+    const { sellAmount, sellPrice, buyPrice, bulkLots } = economyConfig.market;
     const wrap = el('div', 'trade');
     wrap.appendChild(
       el(
@@ -328,7 +331,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
           price: formatDrachmas(sellPrice),
         }),
       );
-      sell.addEventListener('click', () => t.onSell(r.good));
+      sell.addEventListener('click', () => t.onSell(r.good, 1));
       const buy = button('btn btn--secondary trade__button', fill(en.market.buy, { n: 1 }));
       buy.disabled = !r.canBuy;
       buy.setAttribute(
@@ -339,8 +342,39 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
           price: formatDrachmas(buyPrice),
         }),
       );
-      buy.addEventListener('click', () => t.onBuy(r.good));
-      li.append(icon, body, sell, buy);
+      buy.addEventListener('click', () => t.onBuy(r.good, 1));
+      const sellBulk = button(
+        'btn btn--secondary trade__button',
+        fill(en.market.sellBulk, { n: bulkLots }),
+      );
+      sellBulk.disabled = !r.canSellBulk;
+      sellBulk.setAttribute(
+        'aria-label',
+        fill(en.market.sellBulkLabel, {
+          n: sellAmount * bulkLots,
+          good: en.goods[r.good],
+          price: formatDrachmas(sellPrice * bulkLots),
+        }),
+      );
+      sellBulk.addEventListener('click', () => t.onSell(r.good, bulkLots));
+      const buyBulk = button(
+        'btn btn--secondary trade__button',
+        fill(en.market.buyBulk, { n: bulkLots }),
+      );
+      buyBulk.disabled = !r.canBuyBulk;
+      buyBulk.setAttribute(
+        'aria-label',
+        fill(en.market.buyBulkLabel, {
+          n: bulkLots,
+          good: en.goods[r.good],
+          price: formatDrachmas(buyPrice * bulkLots),
+        }),
+      );
+      buyBulk.addEventListener('click', () => t.onBuy(r.good, bulkLots));
+      // 2 x 2 grid: single trade on top, bulk trade below.
+      const buttons = el('span', 'trade__buttons');
+      buttons.append(sell, buy, sellBulk, buyBulk);
+      li.append(icon, body, buttons);
       list.appendChild(li);
     }
     if (rows.length === 0) wrap.appendChild(el('p', 'trade__hint', en.market.nothing));
@@ -496,6 +530,14 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       const skip = button('btn btn--secondary unit-stop', en.unitText.skip);
       skip.addEventListener('click', o.onSkip);
       nodes.push(skip);
+    }
+    if (o.own && o.openBuilding) {
+      const open = button(
+        'btn btn--secondary unit-stop unit-open-building',
+        fill(en.unitText.openBuilding, { building: o.openBuilding.name.toLowerCase() }),
+      );
+      open.addEventListener('click', o.openBuilding.onOpen);
+      nodes.push(open);
     }
     if (o.own && o.found) {
       const found = o.found;

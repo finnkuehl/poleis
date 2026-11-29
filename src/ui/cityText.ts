@@ -101,6 +101,9 @@ export interface TradeRow {
   amount: number;
   canSell: boolean;
   canBuy: boolean;
+  /** The bulk buttons (`bulkLots` lots at once). */
+  canSellBulk: boolean;
+  canBuyBulk: boolean;
 }
 
 /** Goods that can be traded: all except drachmas. */
@@ -111,12 +114,14 @@ export const TRADABLE_GOODS: readonly GoodId[] = GOOD_IDS.filter((g) => g !== 'd
  * Buttons are never enabled while trading is not possible (`enabled` = false).
  */
 export function tradeRows(stock: Stock, enabled: boolean, showAll: boolean): TradeRow[] {
-  const { sellAmount, buyPrice } = economyConfig.market;
+  const { sellAmount, buyPrice, bulkLots } = economyConfig.market;
   return TRADABLE_GOODS.filter((g) => showAll || stock[g] > 0).map((good) => ({
     good,
     amount: stock[good],
     canSell: enabled && stock[good] >= sellAmount,
     canBuy: enabled && stock.drachmas >= buyPrice,
+    canSellBulk: enabled && stock[good] >= sellAmount * bulkLots,
+    canBuyBulk: enabled && stock.drachmas >= buyPrice * bulkLots,
   }));
 }
 

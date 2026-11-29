@@ -95,6 +95,83 @@ export function centeredCamera(
   return { zoom: z, x: viewport.width / 2 - wx * z, y: viewport.height / 2 - wy * z };
 }
 
+/** Screen rectangle in CSS pixels. */
+export interface ScreenRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Camera that shows all `points` (world coordinates, e.g. hex centers) inside `free` (the part of
+ * the screen not covered by bars and panels). Returns null when they are all in view already.
+ *
+ * - Only moves: the zoom stays unless the points do not fit, then it zooms out (never in).
+ * - The zoom never goes below `limits.min`. If the points still do not fit at that zoom, the view
+ *   shows those nearest to `anchors` (e.g. the player's cities) that fit.
+ * - `radius` (world pixels) is the size of one point (the hex radius) and `margin` (screen
+ *   pixels) the gap kept to the edges of `free`.
+ */
+export function fitPointsCamera(
+  cam: CameraState,
+  points: readonly { x: number; y: number }[],
+  free: ScreenRect,
+  limits: ZoomLimits,
+  anchors: readonly { x: number; y: number }[],
+  radius: number,
+  margin: number,
+): CameraState | null {
+  if (points.length === 0) return null;
+  const freeW = Math.max(1, free.right - free.left - 2 * margin);
+  const freeH = Math.max(1, free.bottom - free.top - 2 * margin);
+  const visible = (p: { x: number; y: number }): boolean => {
+    const s = worldToScreen(cam, p.x, p.y);
+    const r = radius * cam.zoom;
+    return (
+      s.x - r >= free.left + margin &&
+      s.x + r <= free.right - margin &&
+      s.y - r >= free.top + margin &&
+      s.y + r <= free.bottom - margin
+    );
+  };
+  if (points.every(visible)) return null;
+
+  const boundsOf = (pts: readonly { x: number; y: number }[]): Rect => {
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const x = Math.min(...xs) - radius;
+    const y = Math.min(...ys) - radius;
+    return { x, y, width: Math.max(...xs) + radius - x, height: Math.max(...ys) + radius - y };
+  };
+  const fitZoom = (b: Rect): number => Math.min(freeW / b.width, freeH / b.height);
+
+  let bounds = boundsOf(points);
+  // Never zoom in; zoom out as far as needed, but not past the limit.
+  let zoom = Math.max(limits.min, Math.min(cam.zoom, limits.max, fitZoom(bounds)));
+  if (fitZoom(bounds) < zoom) {
+    // Does not fit even at the limit: stay at the limit and take the points nearest to a city,
+    // as many as fit.
+    zoom = limits.min;
+    const dist = (p: { x: number; y: number }): number =>
+      anchors.length === 0 ? 0 : Math.min(...anchors.map((a) => Math.hypot(a.x - p.x, a.y - p.y)));
+    const sorted = [...points].sort((a, b) => dist(a) - dist(b));
+    let shown = [sorted[0] as { x: number; y: number }];
+    for (const p of sorted.slice(1)) {
+      if (fitZoom(boundsOf([...shown, p])) < zoom) break;
+      shown = [...shown, p];
+    }
+    bounds = boundsOf(shown);
+  }
+  const cx = bounds.x + bounds.width / 2;
+  const cy = bounds.y + bounds.height / 2;
+  return {
+    zoom,
+    x: (free.left + free.right) / 2 - cx * zoom,
+    y: (free.top + free.bottom) / 2 - cy * zoom,
+  };
+}
+
 export interface CameraOptions {
   /** World bounds of the map */
   world: Rect;
@@ -178,6 +255,29 @@ export class CameraController {
   /** Centers the view on a world point at the given zoom (clamped like everything else). */
   centerOn(worldX: number, worldY: number, zoom: number): void {
     this.set(centeredCamera(worldX, worldY, zoom, this.viewport, this.limits));
+  }
+
+  /**
+   * Moves (and if needed zooms out) so that all `points` (world coordinates) are inside `free`
+   * (screen rectangle); does nothing when they are in view already. See `fitPointsCamera`.
+   */
+  fitPoints(
+    points: readonly { x: number; y: number }[],
+    free: ScreenRect,
+    anchors: readonly { x: number; y: number }[],
+  ): void {
+    const target = fitPointsCamera(
+      this.cam,
+      points,
+      free,
+      this.limits,
+      anchors,
+      this.options.hexSize,
+      cameraConfig.fitMarginPx,
+    );
+    if (!target) return;
+    const c = screenToWorld(target, this.viewport.width / 2, this.viewport.height / 2);
+    this.set(centeredCamera(c.x, c.y, target.zoom, this.viewport, this.limits));
   }
 
   /** Sets the camera exactly as given (no limits); for the director mode. */

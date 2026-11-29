@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdvanceCheck } from '../core/rules/advance';
 import type { CityStats } from '../core/rules/population';
 import { emptyStock } from '../core/rules/goods';
+import { economyConfig } from '../data';
 import {
   advanceBlockReason,
   advanceRows,
@@ -142,7 +143,31 @@ describe('tradeRows', () => {
   });
   it('disables everything when trading is not enabled', () => {
     const stock = { ...emptyStock(), wood: 5, drachmas: 10 };
-    expect(tradeRows(stock, false, false)[0]).toMatchObject({ canSell: false, canBuy: false });
+    expect(tradeRows(stock, false, false)[0]).toMatchObject({
+      canSell: false,
+      canBuy: false,
+      canSellBulk: false,
+      canBuyBulk: false,
+    });
+  });
+  it('enables the bulk buttons only when the whole bulk trade is affordable', () => {
+    const { sellAmount, buyPrice, bulkLots } = economyConfig.market;
+    const enough = { ...emptyStock(), wood: sellAmount * bulkLots, drachmas: buyPrice * bulkLots };
+    expect(tradeRows(enough, true, false)[0]).toMatchObject({
+      canSellBulk: true,
+      canBuyBulk: true,
+    });
+    const short = {
+      ...emptyStock(),
+      wood: sellAmount * bulkLots - 1,
+      drachmas: buyPrice * bulkLots - 1,
+    };
+    expect(tradeRows(short, true, false)[0]).toMatchObject({
+      canSell: true,
+      canBuy: true,
+      canSellBulk: false,
+      canBuyBulk: false,
+    });
   });
 });
 

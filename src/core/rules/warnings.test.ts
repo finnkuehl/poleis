@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addBuilding, addCity, addRoad, addUnit, at, makeTestState } from '../testing';
 import { economyConfig } from '../../data';
+import { endTurn } from '../turn';
 import { housing } from './workers';
 import { warnings } from './warnings';
 
@@ -123,5 +124,30 @@ describe('warnings', () => {
     unit.order = null;
     unit.hasMoved = true;
     expect(kinds(s)).not.toContain('settlerWaiting');
+  });
+});
+
+describe('foodRunsOut with several cities sharing one stock', () => {
+  /** Two cities (6 residents each = 3 food each); every city center makes 2 grain itself. */
+  function twoCities(grain: number) {
+    const s = makeTestState(rows, { goods: { grain } });
+    addCity(s, at(1, 1), { radius: 1, residents: 6 });
+    addCity(s, at(3, 3), { radius: 1, residents: 6 });
+    return s;
+  }
+
+  it('warns (0 turns) exactly when the newest city would starve this turn', () => {
+    // Need 6, production 4: stock 0 and 1 leave the second city hungry, stock 2 feeds both.
+    for (const grain of [0, 1, 2, 3]) {
+      const s = twoCities(grain);
+      const warned = warnings(s, 0).some((w) => w.kind === 'foodRunsOut' && w.turns === 0);
+      const reports = endTurn(s).lastReport?.cities ?? [];
+      const hungry = reports.some((c) => !c.fed);
+      // Hunger reaches only the city that eats last (the newest one).
+      if (hungry)
+        expect(reports.filter((c) => !c.fed).map((c) => c.cityId)).toEqual([s.cities[1].id]);
+      expect(hungry).toBe(grain < 2);
+      expect(warned).toBe(hungry);
+    }
   });
 });
