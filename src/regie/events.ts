@@ -332,7 +332,10 @@ function battleOf(cluster: Cluster, state: GameState): Mapped {
         civs: joinedNames(players.map((p) => regieCivName(state, p))),
         near,
         fights,
-        losses,
+        losses:
+          losses === 1
+            ? regieMessages.battleLossOne
+            : fill(regieMessages.battleLossMany, { n: losses }),
       }),
       gewicht: Math.min(
         EVENT_WEIGHTS.battleMax,

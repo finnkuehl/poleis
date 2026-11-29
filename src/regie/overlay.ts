@@ -21,8 +21,9 @@ const OVERLAY = {
   ringInset: 0.94,
 };
 
-function flat(hex: Hex, size: number): number[] {
-  return hexCorners(hexToPixel(hex, size), size).flatMap((p) => [p.x, p.y]);
+/** Corners of the tile's hexagon; `scale` shrinks the hexagon around the tile center. */
+function flat(hex: Hex, size: number, scale = 1): number[] {
+  return hexCorners(hexToPixel(hex, size), size * scale).flatMap((p) => [p.x, p.y]);
 }
 
 export function createOverlay(size: number): Overlay {
@@ -43,7 +44,7 @@ export function createOverlay(size: number): Overlay {
       }
       for (const ring of frame.rings) {
         if (ring.alpha <= 0) continue;
-        const points = flat(ring.hex, size * OVERLAY.ringInset);
+        const points = flat(ring.hex, size, OVERLAY.ringInset);
         g.poly(points).stroke({
           color: OVERLAY.rimColor,
           width: OVERLAY.rimWidth,
