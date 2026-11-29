@@ -24,6 +24,9 @@ export const cameraConfig = {
    * area of a phone in landscape is not big.
    */
   fitMarginPx: 12,
+  // After the phone is rotated (or the browser bar shows/hides), the canvas is fitted to the
+  // window again after this many ms (some phones report the new size a little late).
+  resizeSettleMs: 250,
 } as const;
 
 /** Start zoom: a hex has this radius (center to corner) on the screen, in CSS pixels */

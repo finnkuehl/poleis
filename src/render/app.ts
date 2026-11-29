@@ -14,7 +14,7 @@ import {
   type ScreenRect,
   type Size,
 } from './camera';
-import { hexSize, startHexScreenRadiusPx } from './config';
+import { cameraConfig, hexSize, startHexScreenRadiusPx } from './config';
 import { createMapView } from './map';
 import type { OrderPath } from './orderLayers';
 import { theme } from './theme';
@@ -119,6 +119,13 @@ export async function createRenderer(
     ...(options.autoStart !== undefined && { autoStart: options.autoStart }),
   });
   container.appendChild(app.canvas);
+  // `resizeTo: window` only listens to the window's resize event; on phones the size after a
+  // rotation (or the browser bar showing/hiding) can arrive late, so fit again once it settled.
+  const refit = (): void => {
+    window.setTimeout(() => app.resize(), cameraConfig.resizeSettleMs);
+  };
+  window.addEventListener('orientationchange', refit);
+  window.visualViewport?.addEventListener('resize', refit);
   const art = await artLoading;
 
   // The camera moves and scales this container; as its own render group, panning and zooming
