@@ -1202,17 +1202,12 @@ export async function createGame(
   /** Panel for a tile without building and road: build list in own territory, else a hint. */
   function showEmptyTile(hex: Hex, terrain: TerrainId): void {
     if (ownerAt(state, hex) !== PLAYER) {
-      const rival = state.buildings.find(
-        (b) => b.type === 'cityCenter' && b.owner !== PLAYER && hexEquals(b.hex, hex),
-      );
-      const tower = state.buildings.find(
-        (b) => b.type === 'borderTower' && b.owner !== PLAYER && hexEquals(b.hex, hex),
-      );
-      const enemy = rival ?? tower;
+      // Any enemy building on an explored tile (the tile is explored, or it could not be tapped).
+      const enemy = state.buildings.find((b) => b.owner !== PLAYER && hexEquals(b.hex, hex));
       // The current health of an enemy tower is only known while the tile is in sight
       const health =
-        tower && isVisible(state, PLAYER, hex)
-          ? healthText(towerHp(tower), militaryConfig.defense.towerHp)
+        enemy?.type === 'borderTower' && isVisible(state, PLAYER, hex)
+          ? healthText(towerHp(enemy), militaryConfig.defense.towerHp)
           : undefined;
       panel.showTerrain(hex, terrain, {
         enemyBuilding: enemy

@@ -808,12 +808,12 @@ export const theme = {
   /** Cloud banks: big soft puffs on a world-space grid (ignores the hex grid), lighter than the base */
   fogPuffColor: 0xe6e8e6,
   /** Grid spacing, random jitter (both in hex sizes) and puff radius range (hex sizes) */
-  fogPuffSpacing: 1.4,
+  fogPuffSpacing: 2.2,
   fogPuffJitter: 0.6,
-  fogPuffRadius: [1.2, 2.2],
-  /** Stacked circles per puff (shrinking) and the low opacity of each, so edges are invisible */
-  fogPuffLayers: 5,
-  fogPuffAlpha: 0.07,
+  fogPuffRadius: [1.3, 2.2],
+  /** One puff = one sprite of a soft gradient blob (texture size in px) with this opacity */
+  fogPuffTextureSize: 128,
+  fogPuffAlpha: 0.3,
   /** A puff is drawn only where the cloud noise (0..1) is above this; fewer = more gaps between banks */
   fogPuffMinShade: 0.42,
   /** Puffs stay this many hex sizes away from known land (the feather covers the border) */

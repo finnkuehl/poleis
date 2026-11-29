@@ -72,10 +72,11 @@ function planningCost(
   from: Hex,
   to: Hex,
   hidden: ReadonlySet<number>,
+  knownOnly = false,
 ): number | null {
   if (!inBounds(state.map, to)) return null;
   if (!state.players[unit.owner]?.explored[tileIndex(state.map, to)]) {
-    return militaryConfig.fogStepCost;
+    return knownOnly ? null : militaryConfig.fogStepCost;
   }
   return stepCost(state, unit, from, to, hidden);
 }
@@ -86,11 +87,14 @@ function findOrderPath(
   unit: Unit,
   to: Hex,
   hidden: ReadonlySet<number>,
+  knownOnly = false,
 ): { ok: true; path: Hex[] } | { ok: false; error: RuleError } {
   const noPath = { ok: false as const, error: { code: 'noPath' as const } };
   if (hexEquals(unit.hex, to) || !inBounds(state.map, to)) return noPath;
   // Only an explored destination can be checked; an unexplored one is assumed fine.
-  if (state.players[unit.owner]?.explored[tileIndex(state.map, to)]) {
+  const targetKnown = state.players[unit.owner]?.explored[tileIndex(state.map, to)];
+  if (knownOnly && !targetKnown) return noPath;
+  if (targetKnown) {
     const terrain = terrainAt(state.map, to);
     // Ships sail to water tiles, land units walk to walkable land tiles.
     if (!terrain) return noPath;
@@ -105,31 +109,40 @@ function findOrderPath(
       return { ok: false, error: { code: 'destinationOccupied' } };
     }
   }
-  const found = findPath(unit.hex, to, (a, b) => planningCost(state, unit, a, b, hidden), {
-    minStepCost: militaryConfig.minStepCost,
-  });
+  const found = findPath(
+    unit.hex,
+    to,
+    (a, b) => planningCost(state, unit, a, b, hidden, knownOnly),
+    {
+      minStepCost: militaryConfig.minStepCost,
+    },
+  );
   return found ? { ok: true, path: found.path } : noPath;
 }
 
-/** Plans the walk to `to` without changing anything. */
+/**
+ * Plans the walk to `to` without changing anything. With `knownOnly` unexplored tiles do not
+ * count as passable (the route must lead over explored tiles only; AI reachability checks).
+ */
 export function planMoveOrder(
   state: GameState,
   unitId: number,
   to: Hex,
+  options: { knownOnly?: boolean } = {},
 ): { ok: true; plan: OrderPlan } | { ok: false; error: RuleError } {
   const unit = state.units.find((u) => u.id === unitId);
   if (!unit) return { ok: false, error: { code: 'notOwnUnit' } };
   // Passengers have no move orders (they land first).
   if (unit.aboard !== null) return { ok: false, error: { code: 'passengerCannotAct' } };
   const hidden = hiddenEnemyIds(state, unit);
-  const found = findOrderPath(state, unit, to, hidden);
+  const found = findOrderPath(state, unit, to, hidden, options.knownOnly);
   if (!found.ok) return found;
   const path = found.path;
   const explored = state.players[unit.owner]?.explored;
   const guess = path.slice(1).some((h) => !explored?.[tileIndex(state.map, h)]);
   const costs: number[] = [];
   for (let i = 0; i + 1 < path.length; i++) {
-    costs.push(planningCost(state, unit, path[i], path[i + 1], hidden) ?? 0);
+    costs.push(planningCost(state, unit, path[i], path[i + 1], hidden, options.knownOnly) ?? 0);
   }
   const stops: OrderStop[] = [];
   let idx = 0;

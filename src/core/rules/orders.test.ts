@@ -220,10 +220,11 @@ describe('orders into unexplored land', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.plan.guess).toBe(true);
-    expect(r.plan.turns).toBe(2); // 9 assumed steps of cost 1, 3 per turn
+    expect(r.plan.turns).toBe(2); // 9 steps (2 known, 7 assumed at cost 1), 3 per turn
     // An order within known land is not a guess.
     const known = planMoveOrder(s, id, at(2, 0));
-    expect(known.ok && known.plan.guess).toBe(false);
+    expect(known.ok).toBe(true);
+    if (known.ok) expect(known.plan.guess).toBe(false);
   });
 
   it('walks into the fog and arrives', () => {
@@ -240,12 +241,20 @@ describe('orders into unexplored land', () => {
     let s = foggyState(['pppmpppp', 'pppppppp', 'pppppppp']);
     const id = addUnit(s, 'scout', at(0, 0));
     updateExplored(s, 0);
+    // The first guess runs straight through the (still hidden) mountain.
+    const first = planMoveOrder(s, id, at(7, 0));
+    expect(first.ok && first.plan.path.some((h) => h.q === at(3, 0).q && h.r === at(3, 0).r)).toBe(
+      true,
+    );
     s = act(s, { type: 'setOrder', unitId: id, to: at(7, 0) });
+    let outcome: string | undefined;
     for (let i = 0; i < 6 && unitOf(s, id).order; i++) {
-      expect(unitOf(s, id).hex).not.toEqual(at(3, 0));
       s = act(s, { type: 'endTurn' });
+      outcome = s.lastReport?.orders.find((o) => o.unitId === id)?.outcome;
     }
+    // The walk went around it and arrived instead of stopping.
     expect(unitOf(s, id).hex).toEqual(at(7, 0));
+    expect(outcome).toBe('arrived');
   });
 
   it('stops with "blocked" when a revealed wall leaves no way', () => {
@@ -343,5 +352,22 @@ describe('determinism and capture', () => {
     for (let i = 0; i < 6 && unitOf(s, id).order; i++) s = act(s, { type: 'endTurn' });
     expect(unitOf(s, id).hex).toEqual(at(5, 0));
     expect(unitOf(s, id).capturing).toBe(city);
+  });
+});
+
+describe('knownOnly planning (AI reachability)', () => {
+  it('finds no way over an unexplored gap, while the normal plan guesses one', () => {
+    const s = foggyState(['pppppppp']);
+    const id = addUnit(s, 'scout', at(0, 0));
+    updateExplored(s, 0);
+    // Make the far shore known but leave the tiles between unexplored.
+    s.players[0].explored[tileIndex(s.map, at(7, 0))] = true;
+    expect(planMoveOrder(s, id, at(7, 0)).ok).toBe(true);
+    const known = planMoveOrder(s, id, at(7, 0), { knownOnly: true });
+    expect(known).toEqual({ ok: false, error: { code: 'noPath' } });
+    // An unexplored target is not known either.
+    expect(planMoveOrder(s, id, at(6, 0), { knownOnly: true }).ok).toBe(false);
+    // Over explored tiles it works.
+    expect(planMoveOrder(s, id, at(2, 0), { knownOnly: true }).ok).toBe(true);
   });
 });

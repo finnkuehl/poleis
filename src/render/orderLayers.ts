@@ -136,10 +136,13 @@ export function createOrderLayers(): OrderLayers {
         flag(sp.x - shift, sp.y + r * 0.6, 1);
         flagDrawn = true;
       }
-      g.circle(bx, sp.y, r)
+      const text = isDest && p.guess ? `~${stop.turn}` : String(stop.turn);
+      // A longer label ("~12") gets a pill instead of a circle so the text stays inside.
+      const half = Math.max(r, text.length * r * 0.62);
+      g.roundRect(bx - half, sp.y - r, half * 2, r * 2, r)
         .fill(theme.orderDarkColor)
         .stroke({ color: theme.orderMarbleColor, width: theme.orderBadgeRimWidth });
-      label(isDest && p.guess ? `~${stop.turn}` : stop.turn, bx, sp.y);
+      label(text, bx, sp.y);
     }
     if (!flagDrawn) flag(dp.x, dp.y, 1);
   }
