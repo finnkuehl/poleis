@@ -5,6 +5,7 @@
 export * from './errors';
 export * from './goods';
 export * from './territory';
+export * from './costs';
 export * from './placement';
 export * from './connection';
 export * from './workers';

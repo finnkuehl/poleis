@@ -25,6 +25,7 @@ import {
   playersSeeing,
   foundCity,
   updateCapturing,
+  buildingCost,
   canAfford,
   checkPlacement,
   claimTerritory,
@@ -89,7 +90,7 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       const error = checkPlacement(next, player, action.building, action.hex);
       if (error) return fail(error);
       const def = BUILDINGS[action.building];
-      pay(stock, def.cost);
+      pay(stock, buildingCost(next, player, action.building));
       next.buildings.push({
         id: next.nextId++,
         type: action.building,

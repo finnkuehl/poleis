@@ -39,7 +39,7 @@ import { fill, formatAdvanced, formatBought, formatSold } from '../i18n/format';
 import { turnSummary } from './turnSummary';
 import type { BuildOption } from './buildOptions';
 import type { Unit } from '../core/state';
-import { BUILDING_IDS, GOOD_IDS, UNIT_IDS, UNITS, type UnitId } from '../data';
+import { BUILDING_IDS, BUILDINGS, GOOD_IDS, UNIT_IDS, UNITS, type UnitId } from '../data';
 import { el, button } from './dom';
 import { PLAYER_COLOR_COUNT, playerCssColor } from './playerColors';
 import { trainOptions } from './unitText';
@@ -450,12 +450,12 @@ addControl('Road panel', () =>
 );
 addControl('Terrain panel', () => panel.showTerrain(hex, 'hills'));
 const mixedOptions: BuildOption[] = [
-  { id: 'borderTower', state: 'ok', gain: 11 },
-  { id: 'house', state: 'ok' },
-  { id: 'farm', state: 'ok' },
-  { id: 'sawmill', state: 'unaffordable', missing: { wood: 2 } },
-  { id: 'vineyard', state: 'locked', level: 'polis' },
-  { id: 'marketplace', state: 'locked', level: 'polis' },
+  { id: 'borderTower', cost: BUILDINGS.borderTower.cost, state: 'ok', gain: 11 },
+  { id: 'house', cost: BUILDINGS.house.cost, state: 'ok' },
+  { id: 'farm', cost: BUILDINGS.farm.cost, state: 'ok' },
+  { id: 'sawmill', cost: BUILDINGS.sawmill.cost, state: 'unaffordable', missing: { wood: 2 } },
+  { id: 'vineyard', cost: BUILDINGS.vineyard.cost, state: 'locked', level: 'polis' },
+  { id: 'marketplace', cost: BUILDINGS.marketplace.cost, state: 'locked', level: 'polis' },
 ];
 const buildHandlers = {
   onBuild: (id: BuildingId) => toast.show(en.flow.built.replace('{building}', en.buildings[id])),
@@ -468,7 +468,11 @@ addControl('Empty plains: build list', () =>
 );
 addControl('Empty forest: only woodcutter', () =>
   panel.showTerrain(hex, 'forest', {
-    build: { options: [{ id: 'woodcutter', state: 'ok' }], stock, ...buildHandlers },
+    build: {
+      options: [{ id: 'woodcutter', cost: BUILDINGS.woodcutter.cost, state: 'ok' }],
+      stock,
+      ...buildHandlers,
+    },
     onRoadFrom: () => toast.show(en.flow.roadEndPrompt),
   }),
 );

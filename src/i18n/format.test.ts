@@ -192,6 +192,19 @@ describe('i18n/format', () => {
       }),
     ).toBe('No free spot in your land');
     expect(formatNoSpot('farm', { ok: true })).toBe('');
+    const locked = {
+      ok: false as const,
+      reason: 'levelLocked' as const,
+      level: 'polis' as const,
+      terrains: ['plains' as const],
+      towerCanHelp: false,
+    };
+    expect(formatNoSpot('temple', locked)).toBe(
+      'Free spots only in cities below Polis \u2013 a Temple needs Polis land',
+    );
+    expect(formatNoSpot('temple', { ...locked, towerCanHelp: true })).toBe(
+      'Free spots only in cities below Polis \u2013 a Temple needs Polis land \u2013 or claim more land with a watchtower in a Polis',
+    );
     const limit = {
       ok: false as const,
       reason: 'limit' as const,

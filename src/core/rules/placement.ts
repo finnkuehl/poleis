@@ -6,12 +6,14 @@ import {
   CITY_LEVEL_DEFS,
   wonderConfig,
   type BuildingId,
+  type CityLevel,
   type TerrainId,
 } from '../../data';
 import { hexEquals, neighbors, type Hex } from '../hex';
 import { allHexes, inBounds, tileIndex, terrainAt } from '../map';
 import type { GameState, PlayerId } from '../state';
 import type { RuleError } from './errors';
+import { buildingCost } from './costs';
 import { canAfford, missingGoods } from './goods';
 import { ownerAt } from './territory';
 
@@ -110,8 +112,9 @@ export function checkPlacement(
   }
   if (!opts.ignoreCost) {
     const stock = state.players.find((p) => p.id === player)?.goods;
-    if (stock && !canAfford(stock, def.cost)) {
-      return { code: 'notAffordable', missing: missingGoods(stock, def.cost) };
+    const cost = buildingCost(state, player, type);
+    if (stock && !canAfford(stock, cost)) {
+      return { code: 'notAffordable', missing: missingGoods(stock, cost) };
     }
   }
   return null;
@@ -134,9 +137,13 @@ export type PlacementStatus =
       ok: false;
       /**
        * noTerrain: no own tile has the terrain it needs (counting taken tiles, too).
-       * noFreeSpot: such tiles exist, but all are taken (or a limit / level lock blocks them).
+       * noFreeSpot: such tiles exist, but all are taken.
+       * levelLocked: free tiles of the right terrain exist, but only in cities below the level
+       *   the building needs (`level`).
        */
-      reason: 'noTerrain' | 'noFreeSpot' | 'limit';
+      reason: 'noTerrain' | 'noFreeSpot' | 'levelLocked' | 'limit';
+      /** levelLocked: the city level the building needs. */
+      level?: CityLevel;
       /** limit: which limit blocks (the UI shows its own limit text). */
       limit?: 'tower' | 'wonder';
       /** Terrains the building can stand on (for the text). */
@@ -146,9 +153,9 @@ export type PlacementStatus =
     };
 
 /**
- * Does the player have ANY valid tile for the building (cost ignored)? The level lock is shown
- * separately by the UI: a tile in a city below the level does not count, but such a city alone
- * does not produce an error here either (it counts as `noFreeSpot`).
+ * Does the player have ANY valid tile for the building (cost ignored)? A tile in a city below
+ * the needed level does not count; if such tiles are the only free ones, the reason is
+ * `levelLocked` (not `noFreeSpot`).
  */
 export function placementStatus(
   state: GameState,
@@ -168,6 +175,7 @@ export function placementStatus(
       (towerTotals(state, player).hasRoom &&
         placementStatus(state, player, 'borderTower', false).ok));
   let terrainExists = false;
+  let levelLocked = false;
   let limitHit: 'tower' | 'wonder' | null = null;
   for (const h of allHexes(map)) {
     const err = checkPlacement(state, player, type, h, { ignoreCost: true });
@@ -176,6 +184,18 @@ export function placementStatus(
       return { ok: false, reason: 'limit', limit: 'wonder', terrains, towerCanHelp: false };
     }
     if (err.code === 'towerLimit') limitHit = 'tower';
+    if (
+      err.code === 'levelTooLow' &&
+      !levelLocked &&
+      !state.buildings.some((b) => hexEquals(b.hex, h)) &&
+      !state.roads[tileIndex(map, h)]
+    ) {
+      // Would the tile fit if the city were high enough? (Level is checked before terrain.)
+      const t = terrainAt(map, h) as TerrainId;
+      levelLocked = def.placement.some(
+        (o) => o.on.includes(t) && (!o.nextTo || hasNeighborTerrain(state, h, o.nextTo)),
+      );
+    }
     if (!terrainExists && ownerAt(state, h) === player) {
       const t = terrainAt(map, h) as TerrainId;
       if (
@@ -189,6 +209,25 @@ export function placementStatus(
   }
   if (limitHit) {
     return { ok: false, reason: 'limit', limit: limitHit, terrains, towerCanHelp: false };
+  }
+  if (levelLocked) {
+    // A watchtower helps only in a city that already has the level and room for a tower.
+    const helps =
+      type !== 'borderTower' &&
+      state.cities.some(
+        (c) =>
+          c.owner === player &&
+          CITY_LEVELS.indexOf(c.level) >= CITY_LEVELS.indexOf(def.minLevel) &&
+          towerUsage(state, player, c.id).used < towerUsage(state, player, c.id).max,
+      ) &&
+      towerCanHelp();
+    return {
+      ok: false,
+      reason: 'levelLocked',
+      level: def.minLevel,
+      terrains,
+      towerCanHelp: helps,
+    };
   }
   return {
     ok: false,

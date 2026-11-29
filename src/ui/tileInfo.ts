@@ -654,11 +654,10 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     stock: Stock,
     onBuild: (id: BuildingId, withRoad: boolean) => void,
   ): HTMLElement {
-    const def = BUILDINGS[o.id];
     const ok = o.state === 'ok';
     // Unconnected building: one tap builds it AND the road, if both are affordable together.
     const roadTiles = ok ? (o.roadTiles ?? 0) : 0;
-    const withRoad = roadTiles > 0 && canAfford(stock, costWithRoad(def.cost, roadTiles));
+    const withRoad = roadTiles > 0 && canAfford(stock, costWithRoad(o.cost, roadTiles));
     const item = button(`build-item build-item--here${ok ? '' : ' is-muted'}`, '');
     item.disabled = !ok;
     const icon = el('span', 'build-item__icon');
@@ -675,7 +674,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       sub.className = 'build-item__missing';
       sub.textContent = formatMissing(o.missing);
     } else {
-      costParts(def.cost, stock).forEach((part, i) => {
+      costParts(o.cost, stock).forEach((part, i) => {
         if (i > 0) sub.appendChild(document.createTextNode(', '));
         sub.appendChild(goodText(part.good, `${part.amount} ${en.goods[part.good]}`));
       });

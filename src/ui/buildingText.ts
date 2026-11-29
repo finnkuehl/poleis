@@ -3,6 +3,7 @@ import {
   BUILDINGS,
   CITY_LEVELS,
   GOOD_IDS,
+  scoreConfig,
   type BuildingId,
   type CityLevel,
   type Goods,
@@ -26,6 +27,8 @@ export function perTurnText(id: BuildingId): string {
   }
   if (def.housing > 0) parts.push(fill(en.buildingText.houses, { n: def.housing }));
   if (def.isStorage) parts.push(en.buildingText.connectionPoint);
+  // The temple makes nothing, but it is worth victory points (see data/victory.ts).
+  if (id === 'temple') parts.push(fill(en.ui.victoryPoints, { n: scoreConfig.temple }));
   return parts.join('. ');
 }
 

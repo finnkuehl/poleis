@@ -9,6 +9,7 @@ import { neighbors, type Hex } from '../core/hex';
 import { terrainAt, tileIndex } from '../core/map';
 import {
   advanceCheck,
+  buildingCost,
   canAfford,
   foodIn,
   missingGoods,
@@ -185,7 +186,7 @@ function wishBuilding(
     const site = sites.get(ci.city.id);
     if (!site) continue;
     any = true;
-    const cost = addGoodsTo(BUILDINGS[type].cost, roadGoods(site.roadCost));
+    const cost = addGoodsTo(buildingCost(ctx.state, ctx.player, type), roadGoods(site.roadCost));
     const candidate: Candidate = {
       action: { type: 'build', building: type, hex: site.hex },
       utility: base * w * workerFactor(ctx, type),
@@ -413,7 +414,7 @@ function optionalWishes(g: Gen): void {
   if (ctx.count.marketplace === 0 && sitesFor(g, 'marketplace').size > 0) {
     wishBuilding(g, 'marketplace', U.marketplace, 'marketplace', { wish: 'marketplace' });
   }
-  const templeDef = BUILDINGS.temple.cost;
+  const templeDef = buildingCost(ctx.state, ctx.player, 'temple');
   if (
     ctx.count.temple < cfg.maxTemples[ctx.personality] &&
     stock.stone >= (templeDef.stone ?? 0) + cfg.templeKeepStone &&

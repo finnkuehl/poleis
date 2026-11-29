@@ -166,6 +166,31 @@ describe('placementStatus', () => {
   });
 });
 
+describe('placementStatus level lock', () => {
+  /** A full Polis on the left and a Settlement with free land on the right. */
+  function twoCities() {
+    const s = makeTestState(['ppppppp'], { goods: rich, ownAll: false });
+    addCity(s, at(0, 0), { level: 'polis', radius: 1 });
+    addCity(s, at(6, 0), { level: 'settlement', radius: 2 });
+    addBuilding(s, 'house', at(1, 0));
+    return s;
+  }
+  it('levelLocked when the only free tiles are in a city below the needed level', () => {
+    const s = twoCities();
+    expect(placementStatus(s, 0, 'temple')).toMatchObject({
+      ok: false,
+      reason: 'levelLocked',
+      level: 'polis',
+    });
+  });
+  it('noFreeSpot when the Settlement tiles are taken, too', () => {
+    const s = twoCities();
+    addBuilding(s, 'house', at(5, 0));
+    addBuilding(s, 'house', at(4, 0));
+    expect(placementStatus(s, 0, 'temple')).toMatchObject({ ok: false, reason: 'noFreeSpot' });
+  });
+});
+
 describe('placementStatus limits', () => {
   it('watchtower at its limit reports a tower limit, not a missing spot', () => {
     const s = makeTestState(['ppppppppp'], { goods: rich });

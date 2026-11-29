@@ -104,3 +104,9 @@ describe('healthText', () => {
     expect(healthText(6, 10)).toBe('Health 6 / 10');
   });
 });
+
+describe('perTurnText temple', () => {
+  it('shows the victory points of a temple', () => {
+    expect(perTurnText('temple')).toBe('+15 victory points');
+  });
+});

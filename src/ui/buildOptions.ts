@@ -2,6 +2,7 @@
 import type { Hex } from '../core/hex';
 import { tileIndex } from '../core/map';
 import {
+  buildingCost,
   checkPlacement,
   roadConnection,
   roadField,
@@ -21,6 +22,8 @@ import {
 
 export interface BuildOption {
   id: BuildingId;
+  /** What the next building of this type costs the player (`buildingCost`). */
+  cost: Goods;
   state: 'ok' | 'unaffordable' | 'locked' | 'limit';
   /** unaffordable: the goods that are missing. */
   missing?: Goods;
@@ -86,21 +89,28 @@ export function buildOptionsFor(state: GameState, player: PlayerId, hex: Hex): B
     const def = BUILDINGS[id];
     if (!def.playerCanBuild) continue;
     const err = checkPlacement(state, player, id, hex);
+    const cost = buildingCost(state, player, id);
     let option: BuildOption;
     if (err === null) {
-      option = { id, state: 'ok' };
+      option = { id, cost, state: 'ok' };
       const tiles = needsConnection(id) ? roadTilesFor() : 0;
       if (needsConnection(id)) {
         if (tiles === null) option.noRoad = true;
         else if (tiles > 0) option.roadTiles = tiles;
       }
     } else if (err.code === 'notAffordable') {
-      option = { id, state: 'unaffordable', missing: err.missing };
+      option = { id, cost, state: 'unaffordable', missing: err.missing };
     } else if (err.code === 'levelTooLow' && fitsIgnoringLevel(id)) {
-      option = { id, state: 'locked', level: err.level };
+      option = { id, cost, state: 'locked', level: err.level };
     } else if (err.code === 'towerLimit') {
       const cityId = state.tileCity[tileIndex(state.map, hex)];
-      option = { id, state: 'limit', used: towerUsage(state, player, cityId).used, max: err.max };
+      option = {
+        id,
+        cost,
+        state: 'limit',
+        used: towerUsage(state, player, cityId).used,
+        max: err.max,
+      };
     } else continue;
     if (def.territoryRadius > 0)
       option.gain = territoryGain(state, hex, def.territoryRadius).length;
