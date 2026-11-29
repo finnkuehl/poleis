@@ -42,7 +42,6 @@ import {
   setMoveOrder,
   updateAllExplored,
   workersNeeded,
-  canPrioritizeGood,
   type RuleError,
 } from './rules';
 import type { GameState } from './state';
@@ -53,7 +52,7 @@ export type Action =
   | { type: 'buildRoad'; from: Hex; to: Hex }
   | { type: 'demolish'; hex: Hex }
   | { type: 'togglePause'; hex: Hex }
-  | { type: 'setGoodPriority'; good: GoodId; low: boolean }
+  | { type: 'adjustActive'; building: BuildingId; delta: 1 | -1 }
   | { type: 'advanceCity'; cityId: number }
   | { type: 'trade'; good: GoodId; direction: 'sell' | 'buy'; lots: number }
   | { type: 'move'; unitId: number; to: Hex }
@@ -133,12 +132,22 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       building.paused = !building.paused;
       return { ok: true, state: next };
     }
-    case 'setGoodPriority': {
-      if (!canPrioritizeGood(action.good)) return fail({ code: 'cannotPrioritizeGood' });
-      const me = next.players.find((p) => p.id === player);
-      if (!me) throw new Error(`Unknown player ${player}`);
-      const rest = me.lowPriorityGoods.filter((g) => g !== action.good);
-      me.lowPriorityGoods = action.low ? [...rest, action.good].sort() : rest;
+    case 'adjustActive': {
+      if (BUILDINGS[action.building].workers <= 0) return fail({ code: 'cannotPause' });
+      const own = next.buildings
+        .filter((b) => b.owner === player && b.type === action.building && workersNeeded(b) > 0)
+        .sort((x, y) => x.id - y.id);
+      if (action.delta === -1) {
+        // Pause the newest running one.
+        const target = [...own].reverse().find((b) => !b.paused);
+        if (!target) return fail({ code: 'nothingToPause' });
+        target.paused = true;
+      } else {
+        // Wake the oldest paused one.
+        const target = own.find((b) => b.paused);
+        if (!target) return fail({ code: 'nothingToWake' });
+        target.paused = false;
+      }
       return { ok: true, state: next };
     }
     case 'advanceCity': {

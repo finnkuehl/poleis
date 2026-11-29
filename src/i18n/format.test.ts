@@ -26,6 +26,10 @@ import {
   formatNet,
   formatRunsOut,
   formatMade,
+  formatCrew,
+  formatOnCount,
+  formatProblems,
+  formatRowFlow,
   formatUsed,
   formatWorkerLine,
   formatPlacement,
@@ -136,8 +140,6 @@ describe('i18n/format', () => {
       ],
       net: -2,
       turnsLeft: 2,
-      lowPriority: false,
-      canPrioritize: true,
     };
     expect(formatMade(flow)).toBe('Made: Woodcutter ×2 +4');
     expect(formatUsed(flow)).toBe('Used: Sawmill −2, residents −3, units −1');
@@ -204,5 +206,23 @@ describe('i18n/format', () => {
   it('formats the missing road link', () => {
     expect(formatNotConnected(1)).toBe('Not connected \u2013 needs 1 road tile');
     expect(formatNotConnected(3)).toBe('Not connected \u2013 needs 3 road tiles');
+  });
+});
+
+describe('building row formatters', () => {
+  it('formats counts, crews and flows', () => {
+    expect(formatOnCount(2, 3)).toBe('2 of 3 on');
+    expect(formatCrew(4, 6)).toBe('4/6 workers');
+    expect(formatRowFlow({ produced: { grain: 8 }, consumed: {} })).toBe('+8 grain');
+    expect(formatRowFlow({ produced: { planks: 2 }, consumed: { wood: 2 } })).toBe(
+      '2 wood \u2192 2 planks',
+    );
+    expect(formatRowFlow({ produced: {}, consumed: {} })).toBe('');
+  });
+  it('lists problems or returns null', () => {
+    expect(formatProblems({ notConnected: 0, missingWorkers: 0, missingInput: 0 })).toBeNull();
+    expect(formatProblems({ notConnected: 1, missingWorkers: 2, missingInput: 0 })).toBe(
+      '1 not connected, 2 without workers',
+    );
   });
 });

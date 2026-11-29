@@ -49,6 +49,50 @@ const stock = { ...emptyStock(), wood: 6, stone: 1, grain: 4, planks: 2 };
 
 const sampleOverview: EconomyOverview = {
   workers: { residents: 8, housing: 12, working: 6, free: 2, missing: 1 },
+  buildings: [
+    {
+      type: 'fishery',
+      category: 'food',
+      count: 1,
+      active: 1,
+      working: 1,
+      workersAssigned: 2,
+      workersNeeded: 2,
+      produced: { fish: 2 },
+      consumed: {},
+      problems: { notConnected: 0, missingWorkers: 0, missingInput: 0 },
+      canPause: true,
+      canWake: false,
+    },
+    {
+      type: 'woodcutter',
+      category: 'raw',
+      count: 3,
+      active: 2,
+      working: 1,
+      workersAssigned: 1,
+      workersNeeded: 2,
+      produced: { wood: 2 },
+      consumed: {},
+      problems: { notConnected: 0, missingWorkers: 1, missingInput: 0 },
+      canPause: true,
+      canWake: true,
+    },
+    {
+      type: 'sawmill',
+      category: 'processing',
+      count: 1,
+      active: 1,
+      working: 1,
+      workersAssigned: 2,
+      workersNeeded: 2,
+      produced: { planks: 2 },
+      consumed: { wood: 2 },
+      problems: { notConnected: 0, missingWorkers: 0, missingInput: 0 },
+      canPause: true,
+      canWake: false,
+    },
+  ],
   goods: [
     {
       good: 'wood',
@@ -57,8 +101,6 @@ const sampleOverview: EconomyOverview = {
       consumed: [{ source: 'building', detail: 'sawmill', amount: 2, count: 1 }],
       net: 2,
       turnsLeft: null,
-      lowPriority: true,
-      canPrioritize: true,
     },
     {
       good: 'fish',
@@ -70,8 +112,6 @@ const sampleOverview: EconomyOverview = {
       ],
       net: -3,
       turnsLeft: 2,
-      lowPriority: false,
-      canPrioritize: true,
     },
     {
       good: 'drachmas',
@@ -80,15 +120,17 @@ const sampleOverview: EconomyOverview = {
       consumed: [],
       net: 3,
       turnsLeft: null,
-      lowPriority: false,
-      canPrioritize: false,
     },
   ],
 };
 const economy = createEconomySheet(ui, {
-  onTogglePriority: (good, low) => {
-    const flow = sampleOverview.goods.find((g) => g.good === good);
-    if (flow) flow.lowPriority = low;
+  onAdjust: (building, delta) => {
+    const row = sampleOverview.buildings.find((r) => r.type === building);
+    if (row) {
+      row.active = Math.max(0, Math.min(row.count, row.active + delta));
+      row.canPause = row.active > 0;
+      row.canWake = row.active < row.count;
+    }
     economy.open(sampleOverview);
   },
 });

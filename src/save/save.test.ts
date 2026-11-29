@@ -122,7 +122,7 @@ describe('save/load', () => {
 });
 
 describe('migration 1 -> 2', () => {
-  it('adds lowPriorityGoods to players that lack it', () => {
+  it('ends with players without lowPriorityGoods', () => {
     const old = structuredClone(state) as unknown as Record<string, unknown>;
     for (const p of old.players as Record<string, unknown>[]) delete p.lowPriorityGoods;
     const res = migrateEnvelope({
@@ -135,7 +135,7 @@ describe('migration 1 -> 2', () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.envelope.version).toBe(SAVE_VERSION);
-      expect(res.envelope.state.players.every((p) => p.lowPriorityGoods.length === 0)).toBe(true);
+      expect(res.envelope.state.players.every((p) => !('lowPriorityGoods' in p))).toBe(true);
     }
   });
 });
@@ -161,7 +161,7 @@ describe('migration 2 -> 3', () => {
     const res = loadGame(s, 'auto');
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(SAVE_VERSION).toBe(4);
+      expect(SAVE_VERSION).toBe(5);
       expect(res.state.units).toHaveLength(2);
       expect(res.state.units.every((u) => u.aboard === null)).toBe(true);
     }
@@ -200,7 +200,7 @@ describe('migration 3 -> 4', () => {
     const p = res.state.players[0];
     expect(p.goods.grain).toBe(10);
     expect('bread' in p.goods).toBe(false);
-    expect(p.lowPriorityGoods).toEqual(['wood']);
+    expect('lowPriorityGoods' in p).toBe(false);
     expect(res.state.buildings.find((b) => b.id === 900)).toMatchObject({
       type: 'farm',
       owner: 0,
@@ -212,5 +212,28 @@ describe('migration 3 -> 4', () => {
     // Cities get their list position as name index.
     expect(res.state.cities.map((c) => c.nameIndex)).toEqual(res.state.cities.map((_, i) => i));
     expect(() => endTurn(res.state)).not.toThrow();
+  });
+});
+
+describe('migration 4 -> 5', () => {
+  it('a version 4 save loads and drops lowPriorityGoods', () => {
+    const old = structuredClone(state) as unknown as Record<string, unknown>;
+    for (const p of old.players as Record<string, unknown>[]) p.lowPriorityGoods = ['wood'];
+    const s = fakeStorage();
+    s.setItem(
+      'poleis.save.auto',
+      JSON.stringify({
+        format: 'poleis-save',
+        version: 4,
+        savedAt: t1.toISOString(),
+        summary: { turn: 1 },
+        state: old,
+      }),
+    );
+    const res = loadGame(s, 'auto');
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.state.players.every((p) => !('lowPriorityGoods' in p))).toBe(true);
+    }
   });
 });

@@ -1,6 +1,6 @@
 // Residents and worker assignment.
 
-import { BUILDINGS, wonderConfig, type BuildingCategory, type GoodId } from '../../data';
+import { BUILDINGS, wonderConfig, type BuildingCategory } from '../../data';
 import { tileIndex } from '../map';
 import type { Building, GameState, PlayerId } from '../state';
 
@@ -35,23 +35,10 @@ export function population(state: GameState, player: PlayerId): number {
   return state.cities.filter((c) => c.owner === player).reduce((sum, c) => sum + c.residents, 0);
 }
 
-/** True if a good has at least one building type that needs workers and produces it. */
-export function canPrioritizeGood(good: GoodId): boolean {
-  return Object.values(BUILDINGS).some((d) => d.workers > 0 && (d.outputs[good] ?? 0) > 0);
-}
-
-/** True if one of the building's outputs is marked low priority by its owner. */
-function isLowPriority(state: GameState, b: Building): boolean {
-  const low = state.players.find((p) => p.id === b.owner)?.lowPriorityGoods ?? [];
-  const outputs = BUILDINGS[b.type].outputs;
-  return low.some((g) => (outputs[g] ?? 0) > 0);
-}
-
 /**
  * Distributes residents as workers (building id -> assigned workers) from one shared pool:
  * all residents of the player staff any connected building of the player, in any city.
- * Only connected, unpaused buildings that need workers get any. Order: first all normal
- * buildings, then those producing a low-priority good of their owner; within each pass by
+ * Only connected, unpaused buildings that need workers get any. Order: by
  * category (food, raw, processing, city), then older building first across all cities. Crews
  * are all-or-nothing: a building gets its full crew only if enough residents remain, otherwise
  * it gets 0 and the next building (maybe with a smaller crew) is tried.
@@ -63,25 +50,22 @@ export function assignWorkers(
 ): Record<number, number> {
   const assigned: Record<number, number> = {};
   let remaining = population(state, player);
-  for (const lowPass of [false, true]) {
-    for (const category of CATEGORY_ORDER) {
-      const group = state.buildings
-        .filter(
-          (b) =>
-            b.owner === player &&
-            !b.paused &&
-            connected.has(b.id) &&
-            BUILDINGS[b.type].category === category &&
-            workersNeeded(b) > 0 &&
-            isLowPriority(state, b) === lowPass,
-        )
-        .sort((a, b) => a.id - b.id);
-      for (const b of group) {
-        const needed = workersNeeded(b);
-        const n = remaining >= needed ? needed : 0;
-        assigned[b.id] = n;
-        remaining -= n;
-      }
+  for (const category of CATEGORY_ORDER) {
+    const group = state.buildings
+      .filter(
+        (b) =>
+          b.owner === player &&
+          !b.paused &&
+          connected.has(b.id) &&
+          BUILDINGS[b.type].category === category &&
+          workersNeeded(b) > 0,
+      )
+      .sort((a, b) => a.id - b.id);
+    for (const b of group) {
+      const needed = workersNeeded(b);
+      const n = remaining >= needed ? needed : 0;
+      assigned[b.id] = n;
+      remaining -= n;
     }
   }
   return assigned;

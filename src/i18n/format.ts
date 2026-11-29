@@ -10,7 +10,7 @@ import {
 } from '../data';
 import type { RuleError } from '../core/rules/errors';
 import type { BuildingStatus } from '../core/rules/production';
-import type { GoodFlow, WorkerSummary } from '../core/rules/economy';
+import type { BuildingRow, GoodFlow, WorkerSummary } from '../core/rules/economy';
 import { BUILDINGS, type BuildingId, type PlacementOption } from '../data';
 import type { PlacementStatus } from '../core/rules/placement';
 import { en } from './en';
@@ -299,4 +299,43 @@ export function formatNoSpot(id: BuildingId, status: PlacementStatus): string {
 /** "Not connected \u2013 needs 3 road tiles" */
 export function formatNotConnected(n: number): string {
   return n === 1 ? en.flow.notConnectedOne : fill(en.flow.notConnectedMany, { n });
+}
+
+/** "2 of 3 on" (running buildings of one type) */
+export function formatOnCount(active: number, count: number): string {
+  return fill(en.economy.onOf, { active, count });
+}
+
+/** "4/6 workers" */
+export function formatCrew(assigned: number, needed: number): string {
+  return fill(en.economy.crew, { assigned, needed });
+}
+
+function goodsList(goods: Goods): string {
+  return GOOD_IDS.filter((id) => (goods[id] ?? 0) > 0)
+    .map((id) => `${goods[id]} ${en.goods[id].toLowerCase()}`)
+    .join(', ');
+}
+
+/** "+8 grain" (only made), "2 wood → 2 planks" (processing), "" when nothing flows. */
+export function formatRowFlow(row: Pick<BuildingRow, 'produced' | 'consumed'>): string {
+  const made = goodsList(row.produced);
+  const used = goodsList(row.consumed);
+  if (used && made) return `${used} \u2192 ${made}`;
+  if (made)
+    return GOOD_IDS.filter((id) => (row.produced[id] ?? 0) > 0)
+      .map((id) =>
+        fill(en.economy.makes, { amount: row.produced[id] ?? 0, good: en.goods[id].toLowerCase() }),
+      )
+      .join(', ');
+  return used ? `\u2212${used}` : '';
+}
+
+/** "1 not connected, 2 missing workers" (null = no problems) */
+export function formatProblems(p: BuildingRow['problems']): string | null {
+  const parts: string[] = [];
+  if (p.notConnected > 0) parts.push(fill(en.economy.notConnected, { n: p.notConnected }));
+  if (p.missingWorkers > 0) parts.push(fill(en.economy.missingWorkers, { n: p.missingWorkers }));
+  if (p.missingInput > 0) parts.push(fill(en.economy.missingInput, { n: p.missingInput }));
+  return parts.length > 0 ? parts.join(', ') : null;
 }

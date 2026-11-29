@@ -174,8 +174,8 @@ export async function createGame(
     },
   });
   const economySheet = createEconomySheet(uiContainer, {
-    onTogglePriority: (good, low) => {
-      commit({ type: 'setGoodPriority', good, low });
+    onAdjust: (building, delta) => {
+      commit({ type: 'adjustActive', building, delta });
     },
   });
   const scoresSheet = createScoresSheet(uiContainer);
@@ -409,9 +409,12 @@ export async function createGame(
     }
     renderer.setState(state, statuses, PLAYER);
     const overview = economyOverview(state, PLAYER);
+    // Forecast per good (the same numbers as the overview sheet).
+    const forecast: Goods = {};
+    for (const flow of overview.goods) forecast[flow.good] = flow.net;
     resourceBar.update(
       stockOf(state),
-      state.lastReport?.delta ?? null,
+      forecast,
       state.turn,
       state.settings.victory.points ? state.settings.turnLimit : null,
       people(),

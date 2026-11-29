@@ -89,27 +89,54 @@ describe('workerSummary', () => {
   });
 });
 
-describe('economyOverview priority flags', () => {
-  it('reports lowPriority and canPrioritize per good', () => {
-    const s = setup({ drachmas: 3 }, 8);
+describe('economyOverview building rows', () => {
+  it('has one row per type with counts, crews, flows and problems, grouped by category', () => {
+    const s = setup({}, 3);
+    addBuilding(s, 'house', at(0, 0));
+    addBuilding(s, 'sawmill', at(3, 2));
     addBuilding(s, 'woodcutter', at(1, 2));
-    s.players[0].lowPriorityGoods = ['wood'];
+    addBuilding(s, 'woodcutter', at(2, 2));
+    addBuilding(s, 'woodcutter', at(1, 3));
     const o = economyOverview(s, 0);
-    expect(flow(o, 'wood')).toMatchObject({ lowPriority: true, canPrioritize: true });
-    expect(flow(o, 'drachmas')).toMatchObject({ lowPriority: false, canPrioritize: false });
+    const types = o.buildings.map((r) => r.type);
+    expect(types).not.toContain('house');
+    expect(types.indexOf('woodcutter')).toBeLessThan(types.indexOf('sawmill'));
+    const wc = o.buildings.find((r) => r.type === 'woodcutter')!;
+    expect(wc).toMatchObject({
+      count: 3,
+      active: 3,
+      working: 3,
+      workersAssigned: 3,
+      workersNeeded: 3,
+      produced: { wood: 6 },
+      canPause: true,
+      canWake: false,
+    });
+    const saw = o.buildings.find((r) => r.type === 'sawmill')!;
+    expect(saw.problems.missingWorkers).toBe(1);
+    expect(saw.working).toBe(0);
+  });
+  it('a paused building is not active and the + button works', () => {
+    const s = setup({}, 4);
+    addBuilding(s, 'woodcutter', at(1, 2));
+    const id = addBuilding(s, 'woodcutter', at(2, 2));
+    s.buildings.find((b) => b.id === id)!.paused = true;
+    const wc = economyOverview(s, 0).buildings.find((r) => r.type === 'woodcutter')!;
+    expect(wc).toMatchObject({ count: 2, active: 1, workersNeeded: 1, canPause: true });
+    expect(wc.canWake).toBe(true);
+    expect(wc.produced).toEqual({ wood: 2 });
+  });
+  it('a building without a road does not count as needing workers', () => {
+    const s = setup({}, 6);
+    addBuilding(s, 'farm', at(1, 2));
+    addBuilding(s, 'farm', at(4, 4));
+    const farm = economyOverview(s, 0).buildings.find((r) => r.type === 'farm')!;
+    expect(farm).toMatchObject({ count: 2, active: 2, workersAssigned: 2, workersNeeded: 2 });
+    expect(farm.problems.notConnected).toBe(1);
   });
 });
 
-describe('economyOverview low priority row', () => {
-  it('keeps the row of a low-priority good even without stock or flows', () => {
-    const s = setup({}, 1);
-    addBuilding(s, 'woodcutter', at(1, 2));
-    addBuilding(s, 'quarry', at(2, 2));
-    s.players[0].lowPriorityGoods = ['wood'];
-    const wood = flow(economyOverview(s, 0), 'wood');
-    expect(wood).toMatchObject({ lowPriority: true, canPrioritize: true, stock: 0, net: 0 });
-  });
-
+describe('economyOverview unit pay', () => {
   it('books the full unit pay due (units plus queued ones), so a shortfall shows as a deficit', () => {
     const s = setup({ drachmas: 1 });
     const barracks = addBuilding(s, 'barracks', at(1, 2));
