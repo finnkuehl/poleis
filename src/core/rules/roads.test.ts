@@ -3,7 +3,7 @@ import { applyAction } from '../actions';
 import { addBuilding, addCity, addRoad, at, makeTestState } from '../testing';
 import { connectedBuildingIds } from './connection';
 import { tileIndex } from '../map';
-import { planRoad, roadConnection, roadField } from './roads';
+import { connectionCost, planRoad, roadConnection, roadField } from './roads';
 
 const OPEN = ['ppppppp', 'ppppppp', 'ppppppp'];
 
@@ -147,5 +147,23 @@ describe('roadField / roadConnection', () => {
     const s = makeTestState(['pppoppp', 'pppoppp', 'pppoppp']);
     addCity(s, at(0, 1), { radius: 6 });
     expect(roadConnection(s, roadField(s, 0), at(5, 1))).toBeNull();
+  });
+});
+
+describe('connectionCost', () => {
+  it('0 next to the network, counts new road tiles further away, reuses roads', () => {
+    const s = makeTestState(OPEN);
+    addCity(s, at(0, 1), { radius: 6 });
+    expect(connectionCost(s, 0, at(1, 1))).toBe(0);
+    expect(connectionCost(s, 0, at(4, 1))).toBe(3);
+    addRoad(s, at(1, 1));
+    addRoad(s, at(2, 1));
+    expect(connectionCost(s, 0, at(4, 1))).toBe(1);
+  });
+
+  it('null when there is no way', () => {
+    const s = makeTestState(['pppoppp', 'pppoppp', 'pppoppp']);
+    addCity(s, at(0, 1), { radius: 6 });
+    expect(connectionCost(s, 0, at(5, 1))).toBeNull();
   });
 });

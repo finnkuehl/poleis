@@ -66,7 +66,7 @@ describe('polis buildings', () => {
     });
     expect(BUILDINGS.winery).toMatchObject({
       category: 'processing',
-      placement: [{ on: ['plains'] }],
+      placement: [{ on: ['plains', 'hills'] }],
       cost: { planks: 4, stone: 4 },
       workers: 1,
       inputs: { grapes: 2 },
@@ -75,11 +75,11 @@ describe('polis buildings', () => {
     });
     expect(BUILDINGS.marketplace).toMatchObject({
       category: 'city',
-      placement: [{ on: ['plains'] }],
+      placement: [{ on: ['plains', 'hills'] }],
       cost: { planks: 6, stone: 6 },
       workers: 1,
       outputs: {},
-      minLevel: 'polis',
+      minLevel: 'settlement',
     });
     expect(BUILDINGS.temple).toMatchObject({
       category: 'city',

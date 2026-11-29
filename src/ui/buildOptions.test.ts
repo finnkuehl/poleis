@@ -34,7 +34,7 @@ describe('buildOptionsFor', () => {
     const s = makeTestState(['ppp'], { goods: rich });
     addCity(s, at(0, 0));
     const options = buildOptionsFor(s, 0, at(2, 0));
-    const market = options.find((o) => o.id === 'marketplace');
+    const market = options.find((o) => o.id === 'temple');
     expect(market).toMatchObject({ state: 'locked', level: 'polis' });
   });
 

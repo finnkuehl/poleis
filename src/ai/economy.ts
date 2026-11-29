@@ -594,14 +594,16 @@ function towerWishes(g: Gen): void {
   for (const s of g.stuck) {
     if (s.terrains.length > 0) push(s.terrains, s.utility, 'tower: terrain for a wish');
   }
-  // Free plains left (coastal ones are kept for fisheries).
+  // Free open land left (plains or hills; coastal ones are kept for fisheries).
   let freePlains = 0;
   for (const i of ctx.ownTiles) {
-    if (ctx.state.map.tiles[i] !== 'plains' || ctx.state.roads[i]) continue;
+    const t = ctx.state.map.tiles[i];
+    if ((t !== 'plains' && t !== 'hills') || ctx.state.roads[i]) continue;
     freePlains += 1;
   }
   for (const b of ctx.ownBuildings) {
-    if (terrainAt(ctx.state.map, b.hex) === 'plains') freePlains -= 1;
+    const t = terrainAt(ctx.state.map, b.hex);
+    if (t === 'plains' || t === 'hills') freePlains -= 1;
   }
   // Only once the first woodcutter works (the first wood goes to the first buildings).
   const basicsDone = ctx.count.woodcutter > 0;

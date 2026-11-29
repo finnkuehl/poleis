@@ -82,25 +82,27 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 | Building | Placement | Cost | Workers | Per turn | From level |
 |---|---|---|---|---|---|
 | City center | Plains | (start / settler) | – | Storehouse, territory radius 2, +4 housing, +2 grain (no workers) | Start |
-| Storehouse | Plains | 4 wood, 2 stone | 0 | additional road connection point | Settlement |
-| House | Plains | 3 wood | 0 | +6 housing | Settlement |
+| Storehouse | Plains or hills | 4 wood, 2 stone | 0 | additional road connection point | Settlement |
+| House | Plains or hills | 3 wood | 0 | +6 housing | Settlement |
 | Woodcutter | on forest, or plains/hills next to forest | 2 wood | 1 | +2 wood | Settlement |
 | Quarry | on hills or mountains, or plains next to them | 3 wood | 1 | +2 stone | Settlement |
 | Farm | Plains | 3 wood | 2 | +4 grain (feeds as well per worker as a fishery) | Settlement |
-| Fishery | Plains at coastal water | 3 wood | 1 | +2 fish | Settlement |
-| Sawmill | Plains | 4 wood, 2 stone | 1 | 2 wood → 2 planks | Settlement |
+| Fishery | Plains or hills at coastal water | 3 wood | 1 | +2 fish | Settlement |
+| Sawmill | Plains or hills | 4 wood, 2 stone | 1 | 2 wood → 2 planks | Settlement |
 | Olive grove | Plains or hills | 4 planks | 1 | +2 olives | Settlement |
-| Oil press | Plains | 4 planks, 3 stone | 1 | 2 olives → 2 oil | Settlement |
+| Oil press | Plains or hills | 4 planks, 3 stone | 1 | 2 olives → 2 oil | Settlement |
 | Mine | on mountains | 5 wood, 3 stone | 2 | +2 ore | Settlement |
-| Smelter | Plains | 2 planks, 4 stone | 1 | 2 ore + 1 wood → 1 bronze | Settlement |
-| Barracks | Plains | 6 planks, 4 stone | 0 | trains land units | Settlement |
+| Smelter | Plains or hills | 2 planks, 4 stone | 1 | 2 ore + 1 wood → 1 bronze | Settlement |
+| Barracks | Plains or hills | 6 planks, 4 stone | 0 | trains land units | Settlement |
 | Watchtower (id `borderTower`) | Plains or hills, inside own territory | 2 wood, 4 stone | 0 | claims territory radius 2 around the tower (only unclaimed tiles); sees 3 tiles and **shoots at enemy units within 2 tiles (2 damage per turn)**; the new land belongs to the tower's city; **limit per city: 3 as a Settlement, 6 as a Polis, 9 as a Metropolis**; has 10 health and can be attacked and destroyed (section 7) | Settlement |
 | Vineyard | Hills | 4 planks, 2 stone | 1 | +2 grapes | Polis |
-| Winery | Plains | 4 planks, 4 stone | 1 | 2 grapes → 2 wine | Polis |
-| Harbor | Plains at coastal water | 8 planks, 4 stone | 1 | builds ships; road connection point like a storehouse | Polis |
-| Marketplace | Plains | 6 planks, 6 stone | 1 | trade goods ↔ drachmas | Polis |
+| Winery | Plains or hills | 4 planks, 4 stone | 1 | 2 grapes → 2 wine | Polis |
+| Harbor | Plains or hills at coastal water | 8 planks, 4 stone | 1 | builds ships; road connection point like a storehouse | Polis |
+| Marketplace | Plains or hills | 6 planks, 6 stone | 1 | trade goods ↔ drachmas | Settlement |
 | Temple | Plains or hills | 10 stone, 4 oil | 0 | +points; later divine favor | Polis |
-| World wonder | Plains, 1 per civilization | 40 stone, 20 planks, 20 bronze, 10 wine | 4 | built over 5 turns; see victory | Metropolis |
+| World wonder | Plains or hills, 1 per civilization | 40 stone, 20 planks, 20 bronze, 10 wine | 4 | built over 5 turns; see victory | Metropolis |
+
+**Placement – the nature rule** (decided after v0.6.4, so land does not get stuck): raw-material buildings need their resource (farm: plains; woodcutter: forest or next to it; quarry: hills/mountains or next to them; mine: mountains; olive grove: plains or hills; vineyard: hills; fishery and harbor: at the coast). **Every other building fits on any open land – plains or hills.** Forest and mountains only take their raw-material building; there is no clearing of forest. Farms stay on plains (fields need flat land). The marketplace is available from the start (Settlement), so drachmas can buy missing goods early.
 
 **Production rules**
 - A building only produces if it (a) has all its workers, (b) is connected by road to a storehouse/city center of the same civilization and (c) has its input goods in stock.
@@ -111,7 +113,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 
 **Detailed rules (decided in M2)**
 - **Start:** stock of **20 wood and 10 stone**. The first city center is placed **automatically** on plains on the mainland; its territory (radius 2) is guaranteed to contain forest, hills or mountains and enough plains. The camera starts there.
-- **Resource placement (balance pass after M3):** resource buildings may stand on their resource. Woodcutter: on forest, or on plains/hills next to forest. Quarry: on hills or mountains, or on plains next to them. Mine: on mountains only (a city without mountains reaches them with a border tower). Fishery: plains next to coastal water.
+- **Resource placement (balance pass after M3):** resource buildings may stand on their resource. Woodcutter: on forest, or on plains/hills next to forest. Quarry: on hills or mountains, or on plains next to them. Mine: on mountains only (a city without mountains reaches them with a border tower). Fishery: plains or hills next to coastal water.
 - **Watchtower limit:** each city may have at most 3 watchtowers as a Settlement, 6 as a Polis and 9 as a Metropolis (counted on the tiles of that city). A city captured with more keeps them but cannot build new ones until it is below its limit.
 - **Territory grows with border towers (watchtowers)** (moved forward from M4): a city claims radius 2; border towers claim radius 2 around themselves. Ordinary buildings do not expand territory – expanding stays a deliberate, paid choice.
 - **One thing per tile:** a tile holds either one building or one road.
@@ -133,7 +135,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 | Level | Needs per turn | Level-up requires | Unlocks |
 |---|---|---|---|
 | Settlement | Food (never oil or wine) | – (start) | Basic buildings, scout, settler, spearman, archer |
-| Polis | Food + 1 oil per 10 residents | 20 residents, oil production per turn covers the need (see below), 20 planks, 20 stone, 30 drachmas | Vineyard, winery, harbor, marketplace, temple, hoplite, transport ship |
+| Polis | Food + 1 oil per 10 residents | 20 residents, oil production per turn covers the need (see below), 20 planks, 20 stone, 30 drachmas | Vineyard, winery, harbor, temple, hoplite, transport ship (the marketplace is open from the Settlement on) |
 | Metropolis | as Polis + 1 wine per 10 residents | 50 residents, wine production per turn covers the need (see below), 40 planks, 40 stone, 10 bronze, 80 drachmas | World wonder, horseman, trireme |
 
 Every city of a civilization has its own level; the stock is shared.

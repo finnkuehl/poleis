@@ -126,3 +126,56 @@ export function validPlacements(
 ): Hex[] {
   return allHexes(state.map).filter((h) => checkPlacement(state, player, type, h, opts) === null);
 }
+
+/** Why a building cannot be placed anywhere right now (cost ignored). */
+export type PlacementStatus =
+  | { ok: true }
+  | {
+      ok: false;
+      /**
+       * noTerrain: no own tile has the terrain it needs (counting taken tiles, too).
+       * noFreeSpot: such tiles exist, but all are taken (or a limit / level lock blocks them).
+       */
+      reason: 'noTerrain' | 'noFreeSpot';
+      /** Terrains the building can stand on (for the text). */
+      terrains: TerrainId[];
+      /** A watchtower could claim new land (some city still has tower room). */
+      towerCanHelp: boolean;
+    };
+
+/**
+ * Does the player have ANY valid tile for the building (cost ignored)? The level lock is shown
+ * separately by the UI: a tile in a city below the level does not count, but such a city alone
+ * does not produce an error here either (it counts as `noFreeSpot`).
+ */
+export function placementStatus(
+  state: GameState,
+  player: PlayerId,
+  type: BuildingId,
+): PlacementStatus {
+  const def = BUILDINGS[type];
+  const map = state.map;
+  const terrains: TerrainId[] = [];
+  for (const o of def.placement) for (const t of o.on) if (!terrains.includes(t)) terrains.push(t);
+
+  let terrainExists = false;
+  for (const h of allHexes(map)) {
+    if (checkPlacement(state, player, type, h, { ignoreCost: true }) === null) return { ok: true };
+    if (!terrainExists && ownerAt(state, h) === player) {
+      const t = terrainAt(map, h) as TerrainId;
+      if (
+        def.placement.some(
+          (o) => o.on.includes(t) && (!o.nextTo || hasNeighborTerrain(state, h, o.nextTo)),
+        )
+      ) {
+        terrainExists = true;
+      }
+    }
+  }
+  return {
+    ok: false,
+    reason: terrainExists ? 'noFreeSpot' : 'noTerrain',
+    terrains,
+    towerCanHelp: towerTotals(state, player).hasRoom,
+  };
+}
