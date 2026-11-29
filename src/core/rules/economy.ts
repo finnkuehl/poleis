@@ -180,7 +180,9 @@ export function economyOverview(state: GameState, player: PlayerId): EconomyOver
     if (needed > 0) row.canPause = true;
     const got = crews[b.id] ?? 0;
     row.workersAssigned += got;
-    row.workersNeeded += needed;
+    // Like the workers summary: a building without a road gets no workers and does not count
+    // as needing them (its problem line says "not connected" instead).
+    if (connected.has(b.id)) row.workersNeeded += needed;
     if (connected.has(b.id) && got >= needed) row.working += 1;
   }
   for (const br of report.buildings) {

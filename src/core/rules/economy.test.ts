@@ -126,6 +126,14 @@ describe('economyOverview building rows', () => {
     expect(wc.canWake).toBe(true);
     expect(wc.produced).toEqual({ wood: 2 });
   });
+  it('a building without a road does not count as needing workers', () => {
+    const s = setup({}, 6);
+    addBuilding(s, 'farm', at(1, 2));
+    addBuilding(s, 'farm', at(4, 4));
+    const farm = economyOverview(s, 0).buildings.find((r) => r.type === 'farm')!;
+    expect(farm).toMatchObject({ count: 2, active: 2, workersAssigned: 2, workersNeeded: 2 });
+    expect(farm.problems.notConnected).toBe(1);
+  });
 });
 
 describe('economyOverview unit pay', () => {
