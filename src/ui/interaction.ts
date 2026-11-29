@@ -81,7 +81,7 @@ import {
 import { createRenderer, type OrderPath } from '../render/app';
 import { cameraConfig } from '../render/config';
 import { needsCentering, type Rect } from './mapView';
-import { canFoundCityAt } from './settlerSpot';
+import { foundSpotVerdict } from './settlerSpot';
 import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
 import { browserStorage, listSaves, saveGame } from '../save';
 import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
@@ -891,9 +891,9 @@ export async function createGame(
     return planned.ok && (planned.plan.turns >= 1 || planned.plan.guess) ? planned.plan : null;
   }
 
-  /** A settler sent where no city can be founded: ask first (Go / Cancel). No markers. */
+  /** A settler sent on a far order to a known tile where no city can be founded: ask first. */
   function settlerNeedsWarning(unit: Unit, hex: Hex): boolean {
-    return unit.type === 'settler' && !canFoundCityAt(state, PLAYER, unit.id, hex);
+    return unit.type === 'settler' && foundSpotVerdict(state, PLAYER, unit.id, hex) === 'no';
   }
 
   function askSettlerGo(go: () => void): void {
@@ -936,14 +936,6 @@ export async function createGame(
     const step = reachableTiles(state, unit.id, { ignoreHiddenUnits: true }).find((r) =>
       hexEquals(r.hex, hex),
     );
-    if (step?.kind !== 'board' && settlerNeedsWarning(unit, hex)) {
-      askSettlerGo(() => doMoveUnit(unit, hex, step));
-      return;
-    }
-    doMoveUnit(unit, hex, step);
-  }
-
-  function doMoveUnit(unit: Unit, hex: Hex, step: { kind?: string } | undefined): void {
     const undoable = step !== undefined && step.kind === undefined && unit.aboard === null;
     if (commit({ type: 'move', unitId: unit.id, to: hex }, undoable ? unit.id : undefined)) {
       afterUnitAction(unit.id);
@@ -983,6 +975,12 @@ export async function createGame(
       }));
   }
 
+  /** "All done", or - if skipped units can still act - how many of them are left. */
+  function allDoneText(): string {
+    const skipped = waitingCandidates().filter((c) => c.skipped).length;
+    return skipped > 0 ? fill(en.unitText.skipped, { n: skipped }) : en.unitText.allDone;
+  }
+
   /** "Skip": the unit waits this turn; the next waiting unit (not skipped) is selected. */
   function skipUnit(unit: Unit): void {
     skippedUnits.add(unit.id);
@@ -997,7 +995,7 @@ export async function createGame(
     }
     if (mode.kind === 'unit') leaveUnitMode();
     showPanel();
-    toast.show(en.unitText.allDone);
+    toast.show(allDoneText());
   }
 
   /**
@@ -1044,7 +1042,8 @@ export async function createGame(
       leaveUnitMode();
       showPanel();
     }
-    toast.show(message ? `${message}\n${en.unitText.allDone}` : en.unitText.allDone, kind);
+    const done = allDoneText();
+    toast.show(message ? `${message}\n${done}` : done, kind);
   }
 
   function foundHere(unit: Unit): void {
@@ -1253,7 +1252,8 @@ export async function createGame(
     }
     selected = unit.hex;
     renderer.selectTile(unit.hex);
-    if (!canAct(unit) && !unit.order) {
+    // A settler on a city spot stays selected: it can still found its city.
+    if (!canAct(unit) && !unit.order && !isSettlerOnSpot(unit)) {
       // Nothing left to do: back to idle, the unit stays selected ("Done for this turn").
       leaveUnitMode();
       showPanel();
@@ -1350,6 +1350,7 @@ export async function createGame(
         leaveUnitMode();
         preferBuilding = true;
         showPanel();
+        centerAbovePanel(hex);
       }
       return;
     }
@@ -1524,6 +1525,7 @@ export async function createGame(
       // Second tap on a unit standing on a building: show the building instead.
       preferBuilding = true;
       showPanel();
+      centerAbovePanel(hex);
       return;
     }
     selected = hex && !same ? hex : null;
@@ -1534,6 +1536,8 @@ export async function createGame(
       return;
     }
     showPanel();
+    // Only moves the camera if the tile is hidden under its own panel.
+    if (selected) centerAbovePanel(selected);
   }
 
   function tapPlacing(id: BuildingId, hex: Hex): void {

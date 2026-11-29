@@ -8,16 +8,23 @@ export interface CycleCandidate {
   skipped: boolean;
 }
 
+/** `ids` starting right after `current` (wrapping, `current` last); unchanged if it is not in there. */
+function rotateAfter(ids: number[], current: number | undefined): number[] {
+  const at = current === undefined ? -1 : ids.indexOf(current);
+  return at < 0 ? ids : [...ids.slice(at + 1), ...ids.slice(0, at + 1)];
+}
+
 /**
  * Orders the units that still wait for an order (callers pass only those: they can act and have
- * no move order). Not skipped before skipped; inside each group settlers on a city spot first,
- * then everyone else by id. `exceptId` (the unit that is selected right now) goes to the very end
- * so the button moves on to a different unit.
+ * no move order). Ranked list: not skipped before skipped; inside each group settlers on a city
+ * spot first, then everyone else by id. `currentId` (the selected unit) makes the list continue
+ * AFTER that unit in this list (wrapping), so repeated presses visit every unit.
  */
-export function orderWaitingUnits(units: readonly CycleCandidate[], exceptId?: number): number[] {
-  const rank = (u: CycleCandidate): number => (u.skipped ? 2 : 0) + (u.onCitySpot ? 0 : 1);
-  const sorted = [...units].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
-  const ids = sorted.map((u) => u.id);
-  if (exceptId === undefined) return ids;
-  return [...ids.filter((id) => id !== exceptId), ...ids.filter((id) => id === exceptId)];
+export function orderWaitingUnits(units: readonly CycleCandidate[], currentId?: number): number[] {
+  const ranked = (skipped: boolean): number[] =>
+    units
+      .filter((u) => u.skipped === skipped)
+      .sort((a, b) => Number(b.onCitySpot) - Number(a.onCitySpot) || a.id - b.id)
+      .map((u) => u.id);
+  return rotateAfter([...ranked(false), ...ranked(true)], currentId);
 }

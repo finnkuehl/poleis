@@ -22,8 +22,22 @@ describe('orderWaitingUnits', () => {
     ]);
   });
 
-  it('moves the current unit to the end', () => {
+  it('continues after the current unit and wraps around', () => {
     expect(orderWaitingUnits([u(1), u(2), u(3)], 1)).toEqual([2, 3, 1]);
+    expect(orderWaitingUnits([u(1), u(2), u(3)], 3)).toEqual([1, 2, 3]);
+    expect(orderWaitingUnits([u(1), u(2, false, true)], 1)).toEqual([2, 1]);
     expect(orderWaitingUnits([u(1)], 1)).toEqual([1]);
+  });
+
+  it('repeated presses visit every waiting unit', () => {
+    const units = [u(1), u(2), u(3), u(7, true), u(9, false, true)];
+    const seen: number[] = [];
+    let current: number | undefined;
+    for (let i = 0; i < 5; i++) {
+      current = orderWaitingUnits(units, current)[0];
+      seen.push(current);
+    }
+    expect(new Set(seen).size).toBe(5);
+    expect(seen[0]).toBe(7); // settler on a city spot first
   });
 });

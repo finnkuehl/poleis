@@ -255,7 +255,7 @@ export const en = {
     statusDone: 'Done for this turn',
     foundCity: 'Found city here',
     skip: 'Skip',
-    skipped: '{unit} waits this turn.',
+    skipped: 'All other units are done – {n} skipped (Units shows them again).',
     settlerNoSpotTitle: 'No city can be founded there – go anyway?',
     settlerGo: 'Go',
     train: 'Train',
