@@ -36,7 +36,6 @@ function addEnemy(s: GameState): void {
     alive: true,
     goods: { ...s.players[0].goods },
     explored: s.map.tiles.map(() => true),
-    lowPriorityGoods: [],
   });
   // A player without a city is out of the game (its units would disappear).
   addCity(s, at(s.map.width - 1, 0), { owner: 1, radius: 0 });

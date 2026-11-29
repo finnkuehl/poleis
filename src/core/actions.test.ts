@@ -167,29 +167,48 @@ describe('togglePause', () => {
   });
 });
 
-describe('setGoodPriority', () => {
-  it('toggles a good on and off, keeping the list sorted and unique', () => {
-    const s = makeTestState(['ppp']);
-    const on = applyAction(s, { type: 'setGoodPriority', good: 'wood', low: true });
-    if (!on.ok) throw new Error('expected ok');
-    const on2 = applyAction(on.state, { type: 'setGoodPriority', good: 'stone', low: true });
-    if (!on2.ok) throw new Error('expected ok');
-    const again = applyAction(on2.state, { type: 'setGoodPriority', good: 'wood', low: true });
-    if (!again.ok) throw new Error('expected ok');
-    expect(again.state.players[0].lowPriorityGoods).toEqual(['stone', 'wood']);
-    const off = applyAction(again.state, { type: 'setGoodPriority', good: 'wood', low: false });
-    if (!off.ok) throw new Error('expected ok');
-    expect(off.state.players[0].lowPriorityGoods).toEqual(['stone']);
-    expect(s.players[0].lowPriorityGoods).toEqual([]);
+describe('adjustActive', () => {
+  const setup = () => {
+    const s = makeTestState(['pppp']);
+    const a = addBuilding(s, 'farm', at(0, 0));
+    const b = addBuilding(s, 'farm', at(1, 0));
+    const c = addBuilding(s, 'farm', at(2, 0));
+    return { s, ids: [a, b, c] };
+  };
+  const paused = (s: ReturnType<typeof setup>['s']) => s.buildings.map((b) => b.paused);
+
+  it('pauses the newest running building, wakes the oldest paused one', () => {
+    const { s } = setup();
+    const r1 = applyAction(s, { type: 'adjustActive', building: 'farm', delta: -1 });
+    if (!r1.ok) throw new Error('expected ok');
+    expect(paused(r1.state)).toEqual([false, false, true]);
+    const r2 = applyAction(r1.state, { type: 'adjustActive', building: 'farm', delta: -1 });
+    if (!r2.ok) throw new Error('expected ok');
+    expect(paused(r2.state)).toEqual([false, true, true]);
+    const r3 = applyAction(r2.state, { type: 'adjustActive', building: 'farm', delta: 1 });
+    if (!r3.ok) throw new Error('expected ok');
+    expect(paused(r3.state)).toEqual([false, false, true]);
+    expect(paused(s)).toEqual([false, false, false]);
   });
-  it('refuses goods no building with workers produces, and is deterministic', () => {
-    const s = makeTestState(['ppp']);
-    expect(applyAction(s, { type: 'setGoodPriority', good: 'drachmas', low: true })).toEqual({
+  it('refuses when there is nothing to pause or wake, or the type needs no workers', () => {
+    const { s } = setup();
+    expect(applyAction(s, { type: 'adjustActive', building: 'farm', delta: 1 })).toEqual({
       ok: false,
-      error: { code: 'cannotPrioritizeGood' },
+      error: { code: 'nothingToWake' },
     });
-    const a = applyAction(s, { type: 'setGoodPriority', good: 'wood', low: true });
-    const b = applyAction(s, { type: 'setGoodPriority', good: 'wood', low: true });
-    expect(a).toEqual(b);
+    expect(applyAction(s, { type: 'adjustActive', building: 'house', delta: -1 })).toEqual({
+      ok: false,
+      error: { code: 'cannotPause' },
+    });
+    let cur = s;
+    for (let i = 0; i < 3; i++) {
+      const r = applyAction(cur, { type: 'adjustActive', building: 'farm', delta: -1 });
+      if (!r.ok) throw new Error('expected ok');
+      cur = r.state;
+    }
+    expect(applyAction(cur, { type: 'adjustActive', building: 'farm', delta: -1 })).toEqual({
+      ok: false,
+      error: { code: 'nothingToPause' },
+    });
   });
 });

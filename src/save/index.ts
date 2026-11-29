@@ -4,7 +4,7 @@
 import type { GameState } from '../core/state';
 
 /** Current save format version. Bump it and add a step to MIGRATIONS when the state changes. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** Number of manual save slots (technical constant, not a balancing value). */
 export const SAVE_SLOT_COUNT = 3;
@@ -130,6 +130,16 @@ export const MIGRATIONS: Record<number, (env: Record<string, unknown>) => Record
       }
       // Training orders only store the unit type (the cost is paid when ordered): nothing to convert.
       state.lastReport = null;
+      return env;
+    },
+    // 4 -> 5: the "low priority per good" worker switch was removed.
+    4: (env) => {
+      const state = env.state;
+      if (isRecord(state) && Array.isArray(state.players)) {
+        for (const p of state.players) {
+          if (isRecord(p)) delete p.lowPriorityGoods;
+        }
+      }
       return env;
     },
   };
