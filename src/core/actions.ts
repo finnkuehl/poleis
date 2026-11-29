@@ -168,6 +168,14 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       if (!check.cost.ok) return fail({ code: 'notAffordable', missing: check.cost.missing });
       pay(stock, def.cost);
       city.level = def.to;
+      // The city's land grows: claim the free tiles of the new radius (first claim wins).
+      claimTerritory(
+        next,
+        city.center,
+        CITY_LEVEL_DEFS[def.to].territoryRadius,
+        city.owner,
+        city.id,
+      );
       return { ok: true, state: next };
     }
     case 'trade': {

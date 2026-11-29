@@ -2,6 +2,7 @@
 import type { AdvanceCheck } from '../core/rules/advance';
 import type { CityStats } from '../core/rules/population';
 import {
+  CITY_LEVEL_DEFS,
   GOOD_IDS,
   economyConfig,
   populationConfig,
@@ -117,4 +118,14 @@ export function tradeRows(stock: Stock, enabled: boolean, showAll: boolean): Tra
     canSell: enabled && stock[good] >= sellAmount,
     canBuy: enabled && stock.drachmas >= buyPrice,
   }));
+}
+
+/**
+ * What advancing to `to` gives in land: the new radius and how many free tiles it would claim
+ * (`gain` = `territoryGain` at the new radius; 0 = nothing free left).
+ */
+export function landGainText(to: CityLevel, gain: number): string {
+  const vars = { level: en.levels[to], radius: CITY_LEVEL_DEFS[to].territoryRadius, n: gain };
+  if (gain <= 0) return fill(en.cityPanel.landNoFree, vars);
+  return fill(gain === 1 ? en.cityPanel.landGrowsOne : en.cityPanel.landGrows, vars);
 }

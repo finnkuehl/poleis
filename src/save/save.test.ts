@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { endTurn } from '../core/turn';
 import { createGameState } from '../core/state';
+import { tileIndex } from '../core/map';
+import { range } from '../core/hex';
 import {
   browserStorage,
   deleteSave,
@@ -161,7 +163,7 @@ describe('migration 2 -> 3', () => {
     const res = loadGame(s, 'auto');
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(SAVE_VERSION).toBe(5);
+      expect(SAVE_VERSION).toBe(6);
       expect(res.state.units).toHaveLength(2);
       expect(res.state.units.every((u) => u.aboard === null)).toBe(true);
     }
@@ -235,5 +237,45 @@ describe('migration 4 -> 5', () => {
     if (res.ok) {
       expect(res.state.players.every((p) => !('lowPriorityGoods' in p))).toBe(true);
     }
+  });
+});
+
+describe('migration 5 -> 6', () => {
+  it('grows the land of Polis cities and leaves Settlements alone', () => {
+    const old = structuredClone(state);
+    const city = old.cities[0];
+    const second = { ...city, id: 9999, center: { q: 20, r: 20 }, level: 'settlement' as const };
+    old.cities.push(second);
+    city.level = 'polis';
+    const s = fakeStorage();
+    s.setItem(
+      'poleis.save.auto',
+      JSON.stringify({
+        format: 'poleis-save',
+        version: 5,
+        savedAt: t1.toISOString(),
+        summary: { turn: 1 },
+        state: old,
+      }),
+    );
+    const res = loadGame(s, 'auto');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const st = res.state;
+    const free = (h: { q: number; r: number }) => {
+      const i = tileIndex(st.map, h);
+      return i >= 0 && old.territory[i] === -1;
+    };
+    const gained = range(city.center, 3).filter(free);
+    expect(gained.length).toBeGreaterThan(0);
+    for (const h of gained) {
+      const i = tileIndex(st.map, h);
+      expect(st.territory[i]).toBe(city.owner);
+      expect(st.tileCity[i]).toBe(city.id);
+    }
+    // Nothing outside radius 3 of the Polis changed, so the Settlement gained nothing.
+    expect(st.territory.filter((o) => o !== -1).length).toBe(
+      old.territory.filter((o) => o !== -1).length + gained.length,
+    );
   });
 });

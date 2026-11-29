@@ -27,6 +27,12 @@ export interface Advance {
 export interface CityLevelDef {
   /** Most watchtowers (border towers) one city of this level may have. */
   maxTowers: number;
+  /**
+   * How far the city's land reaches from the city center, in tiles. Advancing a city claims
+   * the tiles of the new radius that nobody owns yet (the Settlement radius is what founding
+   * a city claims and must equal `BUILDINGS.cityCenter.territoryRadius`).
+   */
+  territoryRadius: number;
   /** Needs of this level besides food. */
   needs: readonly Need[];
   /** How to reach the next level (null = highest level). */
@@ -37,6 +43,8 @@ export const CITY_LEVEL_DEFS: Record<CityLevel, CityLevelDef> = {
   settlement: {
     // Watchtower limit per city: 3 as a Settlement, 6 as a Polis, 9 as a Metropolis.
     maxTowers: 3,
+    // Land radius: 2 as a Settlement, 3 as a Polis, 4 as a Metropolis.
+    territoryRadius: 2,
     needs: [],
     next: {
       to: 'polis',
@@ -47,6 +55,7 @@ export const CITY_LEVEL_DEFS: Record<CityLevel, CityLevelDef> = {
   },
   polis: {
     maxTowers: 6,
+    territoryRadius: 3,
     needs: [{ good: 'oil', residentsPer: 10 }],
     next: {
       to: 'metropolis',
@@ -57,6 +66,7 @@ export const CITY_LEVEL_DEFS: Record<CityLevel, CityLevelDef> = {
   },
   metropolis: {
     maxTowers: 9,
+    territoryRadius: 4,
     needs: [
       { good: 'oil', residentsPer: 10 },
       { good: 'wine', residentsPer: 10 },

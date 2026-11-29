@@ -1,10 +1,12 @@
 // Saving/loading (localStorage) with a save version number and migration.
 // Everything takes the storage as a parameter, so tests can use an in-memory fake.
 
+import { claimTerritory } from '../core/rules/territory';
 import type { GameState } from '../core/state';
+import { CITY_LEVEL_DEFS, type CityLevel } from '../data';
 
 /** Current save format version. Bump it and add a step to MIGRATIONS when the state changes. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** Number of manual save slots (technical constant, not a balancing value). */
 export const SAVE_SLOT_COUNT = 3;
@@ -139,6 +141,32 @@ export const MIGRATIONS: Record<number, (env: Record<string, unknown>) => Record
         for (const p of state.players) {
           if (isRecord(p)) delete p.lowPriorityGoods;
         }
+      }
+      return env;
+    },
+    // 5 -> 6: city land grows with the level. Polis and Metropolis cities claim the free tiles
+    // of their level's radius (tiles somebody owns stay as they are).
+    5: (env) => {
+      const state = env.state;
+      if (
+        !isRecord(state) ||
+        !Array.isArray(state.cities) ||
+        !isRecord(state.map) ||
+        !Array.isArray(state.territory) ||
+        !Array.isArray(state.tileCity)
+      ) {
+        return env;
+      }
+      for (const c of state.cities) {
+        if (!isRecord(c) || (c.level !== 'polis' && c.level !== 'metropolis')) continue;
+        const def = CITY_LEVEL_DEFS[c.level as CityLevel];
+        claimTerritory(
+          state as unknown as GameState,
+          c.center as { q: number; r: number },
+          def.territoryRadius,
+          c.owner as number,
+          c.id as number,
+        );
       }
       return env;
     },
