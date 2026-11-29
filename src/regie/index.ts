@@ -1,12 +1,15 @@
 // Browser part of the director mode: builds the renderer and exposes `window.__poleisRegie`,
 // through which an external script advances the game frame by frame and reads the canvas.
 import { createRenderer, type Renderer } from '../render/app';
+import { hexSize } from '../render/config';
 import { economyOverview, housing, previewProduction, type BuildingStatus } from '../core/rules';
 import type { Goods, Stock } from '../data';
 import type { GameState } from '../core/state';
 import { createResourceBar } from '../ui/resourceBar';
 import { startAuto } from './auto';
-import { toScreenCamera } from './cameraPath';
+import { createBackdrop, SEA_MARGIN, unionRect, visibleWorldRect, type Backdrop } from './backdrop';
+import { coverZoom, toScreenCamera } from './cameraPath';
+import type { CameraState } from '../render/camera';
 import { createDirector, type Director } from './director';
 import { regieMessages } from './messages';
 import { parseScenario } from './scenario';
@@ -146,9 +149,19 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
     updateBar?.(state);
   };
 
+  let backdrop: Backdrop | null = null;
+
+  /** Screen camera of the current frame (or of `frame`); "fuellend" depends on the image size. */
+  const screenCamera = (d: Director, r: Renderer, frame?: number): CameraState => {
+    const fill = coverZoom(r.worldBounds, r.viewport());
+    return toScreenCamera(d.camera(fill, frame), r.worldBounds, r.viewport());
+  };
+
   function drawFrame(d: Director, r: Renderer, stateChanged: boolean): void {
     if (stateChanged) redrawState(r, d.state);
-    r.setCamera(toScreenCamera(d.camera(), r.worldBounds, r.viewport()));
+    const cam = screenCamera(d, r);
+    r.setCamera(cam);
+    backdrop?.cover(visibleWorldRect(cam, r.viewport()));
     r.app.render();
   }
 
@@ -159,7 +172,20 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
         resolution: 1,
         preserveDrawingBuffer: true,
         autoStart: false,
+        // Without fog: open sea beyond the map edge (with fog the dark background stays)
+        ...(!scenario.fog && { seaMargin: SEA_MARGIN }),
       });
+      if (!scenario.fog) {
+        // Far sea below the map view (the world container holds the map view as its only child)
+        backdrop = createBackdrop(hexSize);
+        r.world.addChildAt(backdrop.layer, 0);
+        // Paint it once for everything the camera will see in the clip (no repaint on the way)
+        let seen = visibleWorldRect(screenCamera(dir, r, 0), r.viewport());
+        for (let f = 1; f <= dir.totalFrames; f++) {
+          seen = unionRect(seen, visibleWorldRect(screenCamera(dir, r, f), r.viewport()));
+        }
+        backdrop.cover(seen);
+      }
       r.setRevealAll(!scenario.fog);
       canvas = r.app.canvas;
       redrawState(r, dir.state);

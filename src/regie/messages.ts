@@ -20,10 +20,10 @@ export const regieMessages = {
   keyframe: 'Keyframe ',
   keyframeObject: ' of "kamera" must be an object.',
   keyframeT: ' of "kamera": "t" must be a number from 0 to 1, not smaller than the one before.',
-  keyframeZoom: ' of "kamera": "zoom" must be a number from 0.2 to 20.',
+  keyframeZoom: ' of "kamera": "zoom" must be a number from 0.2 to 20 or "fuellend".',
   keyframePosition:
-    ' of "kamera": give either "ziel" ("hauptstadt" or "karte") or both "x" and "y", not both and not neither.',
-  keyframeZiel: ' of "kamera": "ziel" must be "hauptstadt" or "karte".',
+    ' of "kamera": give either "ziel" ("hauptstadt", "karte", "groessteStadt" or "land") or both "x" and "y", not both and not neither.',
+  keyframeZiel: ' of "kamera": "ziel" must be "hauptstadt", "karte", "groessteStadt" or "land".',
   keyframeXY: ' of "kamera": "x" and "y" must be tile coordinates inside the map (x 0 to ',
   loadFailed: 'Director mode failed: ',
 } as const;

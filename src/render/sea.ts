@@ -96,11 +96,13 @@ function distance1d(f: Float64Array, n: number, out: Float64Array, v: Int32Array
  * The depth field of a map: for every texel the distance from its center to the nearest point
  * where `landAt` is true (hex sizes). One field for the whole map, so the depth runs on smoothly
  * from tile to tile. The texel size follows `depthCell` (coarser on very big maps).
+ * `margin` (world px) is how far the field reaches past the tile centers (default 2 hex sizes).
  */
 export function seaDepthField(
   map: MapState,
   size: number,
   landAt: (p: Point) => boolean,
+  margin: number = 2 * size,
 ): DepthField {
   let minX = Infinity;
   let minY = Infinity;
@@ -113,7 +115,6 @@ export function seaDepthField(
     maxX = Math.max(maxX, c.x);
     maxY = Math.max(maxY, c.y);
   }
-  const margin = 2 * size;
   const extent = Math.max(maxX - minX, maxY - minY) + 2 * margin;
   let n = 32;
   while (n < S.depthTextureMax && extent / n > S.depthCell * size) n *= 2;

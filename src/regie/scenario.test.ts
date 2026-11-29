@@ -45,6 +45,24 @@ describe('parseScenario', () => {
     expect(r.scenario.camera[1].target).toEqual({ kind: 'tile', x: 15, y: 15 });
   });
 
+  it('accepts the new ziel values and the zoom "fuellend"', () => {
+    const r = parse({
+      ...valid,
+      kamera: [
+        { t: 0, ziel: 'groessteStadt', zoom: 'fuellend' },
+        { t: 1, ziel: 'land', zoom: 2 },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.scenario.camera[0]).toEqual({
+      t: 0,
+      target: { kind: 'place', place: 'groessteStadt' },
+      zoom: 'fuellend',
+    });
+    expect(r.scenario.camera[1].target).toEqual({ kind: 'place', place: 'land' });
+  });
+
   it('fills defaults', () => {
     const r = parse({
       ...valid,
@@ -114,7 +132,9 @@ describe('parseScenario', () => {
     [{ kamera: [{ t: 0, ziel: 'karte', x: 1, y: 1, zoom: 1 }] }, '"ziel"'],
     [{ kamera: [{ t: 0, zoom: 1 }] }, '"ziel"'],
     [{ kamera: [{ t: 0, x: 3, zoom: 1 }] }, '"x" and "y"'],
-    [{ kamera: [{ t: 0, ziel: 'meer', zoom: 1 }] }, '"ziel"'],
+    [{ kamera: [{ t: 0, ziel: 'meer', zoom: 1 }] }, '"groessteStadt"'],
+    [{ kamera: [{ t: 0, ziel: 'karte', zoom: 'riesig' }] }, '"fuellend"'],
+    [{ kamera: [{ t: 0, ziel: 'karte' }] }, '"fuellend"'],
     [{ kamera: [{ t: 0, x: 99, y: 3, zoom: 1 }] }, '"x" and "y"'],
   ])('rejects %j', (patch, text) => {
     expect(errorOf({ ...valid, ...patch })).toContain(text);
