@@ -11,6 +11,7 @@ import {
   worldToScreen,
   type CameraState,
   type Rect,
+  type ScreenRect,
   type Size,
 } from './camera';
 import { hexSize, startHexScreenRadiusPx } from './config';
@@ -50,6 +51,12 @@ export interface Renderer {
   setOrderPaths(paths: readonly OrderPath[]): void;
   /** Centers the view on `h`; a hex gets the given screen radius (clamped to the zoom limits). */
   centerOn(h: Hex, hexScreenRadiusPx?: number): void;
+  /**
+   * Makes all `hexes` visible inside `free` (screen rectangle, CSS pixels): pans, zooms out if
+   * needed (never past the zoom limit; then the hexes nearest to `anchors` win). No move if they
+   * are in view already.
+   */
+  fitHexes(hexes: readonly Hex[], free: ScreenRect, anchors: readonly Hex[]): void;
   /** Ghost token of `unitId` at the screen position; null hides it. */
   setDragGhost(unitId: number | null, sx?: number, sy?: number): void;
   /** Hex under a screen position, null outside the map. */
@@ -163,6 +170,10 @@ export async function createRenderer(
       z,
     );
   };
+  const fitHexes = (hexes: readonly Hex[], free: ScreenRect, anchors: readonly Hex[]): void => {
+    const toWorld = (h: Hex): { x: number; y: number } => hexToPixel(h, hexSize);
+    controller.fitPoints(hexes.map(toWorld), free, anchors.map(toWorld));
+  };
   const hexToScreen = (h: Hex): { x: number; y: number } => {
     const p = hexToPixel(h, hexSize);
     return worldToScreen(controller.state, p.x, p.y);
@@ -191,6 +202,7 @@ export async function createRenderer(
     setOrderPaths: view.setOrderPaths,
     centerOn,
     centerOnScreenPoint,
+    fitHexes,
     hexToScreen,
     setCamera: (cam) => controller.setUnclamped(cam),
     worldBounds: view.bounds,

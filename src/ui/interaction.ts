@@ -85,7 +85,13 @@ import {
 } from '../i18n/format';
 import { createRenderer, type OrderPath } from '../render/app';
 import { cameraConfig } from '../render/config';
-import { needsCentering, SIDE_PANEL_QUERY, sidePanelFreeCenter, type Rect } from './mapView';
+import {
+  freeAreaBesidePanels,
+  needsCentering,
+  SIDE_PANEL_QUERY,
+  sidePanelFreeCenter,
+  type Rect,
+} from './mapView';
 import { foundSpotVerdict } from './settlerSpot';
 import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
 import { browserStorage, listSaves, saveGame } from '../save';
@@ -709,15 +715,15 @@ export async function createGame(
             ? {
                 enabled: canTrade(state, PLAYER),
                 stock: stockOf(state),
-                onSell: (good) => {
+                onSell: (good, lots) => {
                   const { sellAmount, sellPrice } = economyConfig.market;
-                  if (commit({ type: 'trade', good, direction: 'sell', lots: 1 })) {
-                    toast.show(formatSold(good, sellAmount, sellPrice));
+                  if (commit({ type: 'trade', good, direction: 'sell', lots })) {
+                    toast.show(formatSold(good, sellAmount * lots, sellPrice * lots));
                   }
                 },
-                onBuy: (good) => {
-                  if (commit({ type: 'trade', good, direction: 'buy', lots: 1 })) {
-                    toast.show(formatBought(good, 1, economyConfig.market.buyPrice));
+                onBuy: (good, lots) => {
+                  if (commit({ type: 'trade', good, direction: 'buy', lots })) {
+                    toast.show(formatBought(good, lots, economyConfig.market.buyPrice * lots));
                   }
                 },
               }
@@ -863,6 +869,20 @@ export async function createGame(
         onFound: () => foundHere(unit),
       };
     }
+    // An own unit on an own building: a button opens the building (the same as a second tap).
+    const here = own && unit.aboard === null ? buildingAt(unit.hex) : undefined;
+    const openBuilding =
+      here && here.owner === PLAYER
+        ? {
+            name: en.buildings[here.type],
+            onOpen: () => {
+              leaveUnitMode();
+              preferBuilding = true;
+              showPanel();
+              centerAbovePanel(unit.hex);
+            },
+          }
+        : undefined;
     const cap = UNITS[unit.type].capacity;
     const ship = unit.aboard === null ? null : state.units.find((u) => u.id === unit.aboard);
     panel.showUnit({
@@ -892,6 +912,7 @@ export async function createGame(
           : undefined,
       hasTargets: own && visibleTargets(unit).length > 0,
       onSkip: own && isWaiting(unit) ? () => skipUnit(unit) : undefined,
+      openBuilding,
       found,
       order: own && unit.order ? orderInfo(unit) : null,
     });
@@ -1581,9 +1602,58 @@ export async function createGame(
     menuOpen = false;
     menu.close();
     mode = { kind: 'placing', building: id };
-    renderer.setHighlights(only ?? validPlacements(state, PLAYER, id));
+    const spots = only ?? validPlacements(state, PLAYER, id);
+    renderer.setHighlights(spots);
     banner.show(fill(en.flow.placePrompt, { building: en.buildings[id] }));
     bottomBar.setMode('build');
+    showAllSpots(spots);
+  }
+
+  /**
+   * Moves the camera (zooming out if needed) so that all placement spots are in the free part of
+   * the screen: below the top bar and the mode banner, above the bottom bar and any open panel,
+   * beside a side panel. Nothing moves if they are all in view already.
+   */
+  function showAllSpots(spots: readonly Hex[]): void {
+    if (spots.length === 0) return;
+    const rectOf = (e: Element | null): Rect | null => {
+      const r = e?.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0
+        ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+        : null;
+    };
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const top = Math.max(
+      rectOf(document.querySelector('.resource-bar'))?.bottom ?? 0,
+      rectOf(document.querySelector('.mode-banner'))?.bottom ?? 0,
+    );
+    const sheets = Array.from(document.querySelectorAll<HTMLElement>('.sheet'))
+      .filter((e) => !e.hidden)
+      .map(rectOf)
+      .filter((r): r is Rect => r !== null);
+    const short = window.matchMedia(SIDE_PANEL_QUERY).matches;
+    const layout = short ? 'side' : w >= 700 ? 'card' : 'bottom';
+    let area: Rect;
+    if (short) {
+      // Short landscape: the bottom bar is only a button group in each corner, the middle of the
+      // screen below the banner is free map.
+      const actions = rectOf(document.querySelector('.bottom-bar__actions'));
+      const endTurn = rectOf(document.querySelector('.end-turn-wrap'));
+      area = { left: actions?.right ?? 0, top, right: endTurn?.left ?? w, bottom: h };
+    } else {
+      area = {
+        left: 0,
+        top,
+        right: w,
+        bottom: rectOf(document.querySelector('.bottom-bar'))?.top ?? h,
+      };
+    }
+    const free = freeAreaBesidePanels(area, sheets, layout);
+    const cities = state.buildings
+      .filter((b) => b.type === 'cityCenter' && b.owner === PLAYER)
+      .map((b) => b.hex);
+    renderer.fitHexes(spots, free, cities);
   }
 
   function onTileTap(hex: Hex | null): void {

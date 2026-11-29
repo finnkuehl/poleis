@@ -52,6 +52,15 @@ export const en = {
     build: 'Build',
     road: 'Road',
     roadsHeading: 'Roads',
+    /** Build menu tab row: short names of the groups (tap to jump to the group). */
+    buildTabs: {
+      food: 'Food',
+      raw: 'Raw',
+      processing: 'Workshops',
+      city: 'City',
+      roads: 'Roads',
+    },
+    buildTabsLabel: 'Building groups',
     roadHint: 'Connects buildings to the storage',
     perTile: 'per tile',
     undo: 'Undo',
@@ -238,6 +247,11 @@ export const en = {
     buy: 'Buy {n}',
     sellLabel: 'Sell {n} {good} for {price}',
     buyLabel: 'Buy {n} {good} for {price}',
+    /** Bulk buttons: {n} lots at once (five times the single trade). */
+    sellBulk: 'Sell \u00d7{n}',
+    buyBulk: 'Buy \u00d7{n}',
+    sellBulkLabel: 'Sell {n} {good} for {price}',
+    buyBulkLabel: 'Buy {n} {good} for {price}',
   },
   turnSummary: {
     line: 'Turn {turn}, {city}: {parts}',
@@ -268,6 +282,8 @@ export const en = {
     statusCanAttack: 'Can still attack',
     statusDone: 'Done for this turn',
     foundCity: 'Found city here',
+    /** Button in the unit panel of a unit standing on an own building. {building} = its name. */
+    openBuilding: 'Open {building}',
     skip: 'Skip',
     skipped: 'All other units are done – {n} skipped (Units shows them again).',
     settlerNoSpotTitle: 'No city can be founded there – go anyway?',

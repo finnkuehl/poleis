@@ -18,6 +18,12 @@ export const cameraConfig = {
    * closer than this to its edge (top bar, bottom bar, open panel, screen edge), in CSS pixels.
    */
   keepVisibleMarginPx: 36,
+  /**
+   * When a building is chosen to place, the camera moves so that all possible spots fit into the
+   * free map area, keeping at least this gap to its edges (CSS pixels). Small, because the free
+   * area of a phone in landscape is not big.
+   */
+  fitMarginPx: 12,
 } as const;
 
 /** Start zoom: a hex has this radius (center to corner) on the screen, in CSS pixels */

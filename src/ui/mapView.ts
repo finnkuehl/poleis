@@ -45,3 +45,23 @@ export const SIDE_PANEL_QUERY = '(orientation: landscape) and (max-height: 500px
 export function sidePanelFreeCenter(free: Rect, panel: Rect): { x: number; y: number } {
   return { x: (free.left + panel.left) / 2, y: (free.top + free.bottom) / 2 };
 }
+
+/**
+ * The part of the map area that no open panel covers. `layout` says where sheets sit: 'side' =
+ * full-height panel on the right (short landscape), 'card' = card at the bottom left (wide
+ * screens), 'bottom' = sheet along the bottom (portrait).
+ */
+export function freeAreaBesidePanels(
+  free: Rect,
+  sheets: readonly Rect[],
+  layout: 'side' | 'card' | 'bottom',
+): Rect {
+  if (sheets.length === 0) return free;
+  if (layout === 'side') {
+    return { ...free, right: Math.min(free.right, ...sheets.map((r) => r.left)) };
+  }
+  if (layout === 'card') {
+    return { ...free, left: Math.max(free.left, ...sheets.map((r) => r.right)) };
+  }
+  return { ...free, bottom: Math.min(free.bottom, ...sheets.map((r) => r.top)) };
+}

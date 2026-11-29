@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { needsCentering, sidePanelFreeCenter } from './mapView';
+import { freeAreaBesidePanels, needsCentering, sidePanelFreeCenter } from './mapView';
 
 const free = { left: 0, top: 100, right: 400, bottom: 700 };
 
@@ -30,5 +30,22 @@ describe('right-side panel (short landscape)', () => {
   });
   it('centers in the free area to the left of the panel', () => {
     expect(sidePanelFreeCenter(landscapeFree, side)).toEqual({ x: 210, y: 205 });
+  });
+});
+
+describe('freeAreaBesidePanels', () => {
+  const area = { left: 0, top: 100, right: 400, bottom: 700 };
+  it('is unchanged without panels', () => {
+    expect(freeAreaBesidePanels(area, [], 'bottom')).toEqual(area);
+  });
+  it('ends above a bottom sheet', () => {
+    const sheet = { left: 0, top: 450, right: 400, bottom: 700 };
+    expect(freeAreaBesidePanels(area, [sheet], 'bottom')).toEqual({ ...area, bottom: 450 });
+  });
+  it('ends left of a side panel and starts right of a bottom-left card', () => {
+    const sheet = { left: 250, top: 100, right: 400, bottom: 700 };
+    expect(freeAreaBesidePanels(area, [sheet], 'side')).toEqual({ ...area, right: 250 });
+    const card = { left: 12, top: 400, right: 372, bottom: 700 };
+    expect(freeAreaBesidePanels(area, [card], 'card')).toEqual({ ...area, left: 372 });
   });
 });

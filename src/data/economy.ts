@@ -30,6 +30,9 @@ export const economyConfig = {
     sellPrice: 1,
     // Drachmas paid for 1 good when buying.
     buyPrice: 3,
+    // The "x5" buttons in the marketplace panel trade this many lots with one tap
+    // (a lot = the amounts above: 2 goods for 1 drachma when selling, 1 good for 3 when buying).
+    bulkLots: 5,
   },
   // Thresholds for the warning list next to the End-turn button (src/core/rules/warnings.ts).
   warnings: {
