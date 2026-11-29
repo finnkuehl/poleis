@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
-import { buildPrecacheManifest, type BuildFile } from './src/pwa/precache';
+import { buildPrecacheManifest, type BuildFile } from './src/pwa/precache.ts';
 
 /** All files below `dir` as paths relative to `root` (forward slashes) with a content hash. */
 function listBuildFiles(root: string, dir = root): BuildFile[] {
@@ -23,12 +23,14 @@ function serviceWorkerPlugin(): Plugin {
     configResolved(config) {
       outDir = config.build.outDir;
     },
-    closeBundle() {
+    closeBundle(error) {
+      // A failed build has no dist folder: do not hide the real error behind an ENOENT
+      if (error) return;
       const swPath = join(outDir, 'sw.js');
       const { files, version } = buildPrecacheManifest(listBuildFiles(outDir));
       const source = readFileSync(swPath, 'utf8')
-        .replace('__SW_VERSION__', version)
-        .replace('__SW_FILES__', JSON.stringify(files));
+        .replace('__SW_VERSION__', () => version)
+        .replace('__SW_FILES__', () => JSON.stringify(files));
       writeFileSync(swPath, source);
     },
   };

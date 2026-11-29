@@ -3,6 +3,12 @@ import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
+// Browser/game code must not use Node modules (only vite.config.ts does, for the build step)
+const nodeImportPatterns = {
+  group: ['node:*', 'fs', 'path', 'crypto'],
+  message: 'Node modules are only for build tooling (vite.config.ts), not for code in src/.',
+};
+
 export default tseslint.config(
   // .claude/worktrees holds other checkouts of this repo (agent sessions): never lint them.
   { ignores: ['dist', 'node_modules', '.claude'] },
@@ -15,6 +21,10 @@ export default tseslint.config(
   {
     files: ['*.config.js', '*.config.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['src/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [nodeImportPatterns] }] },
   },
   // Service worker (runs in the worker scope, not in the page)
   {
@@ -29,6 +39,7 @@ export default tseslint.config(
         'error',
         {
           patterns: [
+            nodeImportPatterns,
             {
               group: ['**/render', '**/render/**', '**/ui', '**/ui/**', '**/save', '**/save/**'],
               message: 'core/ and ai/ must not import from render/, ui/ or save/.',
