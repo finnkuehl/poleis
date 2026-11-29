@@ -31,7 +31,8 @@ import {
   formatTileGain,
 } from '../i18n/format';
 import { theme } from '../render/theme';
-import type { BuildOption } from './buildOptions';
+import { costWithRoad, type BuildOption } from './buildOptions';
+import { canAfford } from '../core/rules/goods';
 import { canPause, costParts, healthText, perTurnText, statusTone } from './buildingText';
 import {
   advanceBlockReason,
@@ -174,7 +175,12 @@ export interface RoadInfo {
 /** Extras of the terrain panel: build list, road start and a short note. */
 export interface TerrainExtra {
   /** "Build here" list; one tap on an affordable entry calls `onBuild`. */
-  build?: { options: BuildOption[]; stock: Stock; onBuild(id: BuildingId): void };
+  build?: {
+    options: BuildOption[];
+    stock: Stock;
+    /** `withRoad`: also build the road the (unconnected) building needs. */
+    onBuild(id: BuildingId, withRoad: boolean): void;
+  };
   /** If set, a "Road from here" row is shown in the build list. */
   onRoadFrom?: () => void;
   note?: string;
@@ -603,9 +609,16 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
   }
 
   /** One row of the "Build here" list. */
-  function buildRow(o: BuildOption, stock: Stock, onBuild: (id: BuildingId) => void): HTMLElement {
+  function buildRow(
+    o: BuildOption,
+    stock: Stock,
+    onBuild: (id: BuildingId, withRoad: boolean) => void,
+  ): HTMLElement {
     const def = BUILDINGS[o.id];
     const ok = o.state === 'ok';
+    // Unconnected building: one tap builds it AND the road, if both are affordable together.
+    const roadTiles = ok ? (o.roadTiles ?? 0) : 0;
+    const withRoad = roadTiles > 0 && canAfford(stock, costWithRoad(def.cost, roadTiles));
     const item = button(`build-item build-item--here${ok ? '' : ' is-muted'}`, '');
     item.disabled = !ok;
     const icon = el('span', 'build-item__icon');
@@ -632,8 +645,19 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       sub.appendChild(el('span', 'build-item__gain', formatTileGain(o.gain)));
     }
     body.appendChild(sub);
+    if (roadTiles > 0) {
+      body.appendChild(
+        el(
+          'span',
+          withRoad ? 'build-item__road' : 'build-item__missing',
+          withRoad
+            ? fill(en.tileInfo.plusRoad, { cost: formatGoods(costWithRoad({}, roadTiles)) })
+            : en.tileInfo.notConnectedShort,
+        ),
+      );
+    }
     item.append(icon, body);
-    if (ok) item.addEventListener('click', () => onBuild(o.id));
+    if (ok) item.addEventListener('click', () => onBuild(o.id, withRoad));
     return item;
   }
 

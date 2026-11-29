@@ -10,6 +10,11 @@ export interface ConfirmOptions {
   danger?: boolean;
   /** If set, the confirm button is disabled and this reason is shown. */
   disabledReason?: string;
+  /**
+   * Optional primary action next to a plain confirm (e.g. "Build + road"). When set, the confirm
+   * button becomes secondary and this one the primary button.
+   */
+  alt?: { label: string; disabledReason?: string; onConfirm(): void };
   onConfirm(): void;
   onCancel(): void;
 }
@@ -29,7 +34,8 @@ export function createConfirmSheet(root: HTMLElement): {
   const buttons = el('div', 'confirm-sheet__buttons');
   const cancelBtn = button('btn btn--secondary', en.ui.cancel);
   const confirmBtn = button('btn btn--primary', '');
-  buttons.append(cancelBtn, confirmBtn);
+  const altBtn = button('btn btn--primary confirm-sheet__alt', '');
+  buttons.append(cancelBtn, confirmBtn, altBtn);
   sheet.append(title, lines, reason, buttons);
   root.appendChild(sheet);
 
@@ -47,6 +53,11 @@ export function createConfirmSheet(root: HTMLElement): {
     const c = current;
     hide();
     c?.onConfirm();
+  });
+  altBtn.addEventListener('click', () => {
+    const c = current;
+    hide();
+    c?.alt?.onConfirm();
   });
   const cancel = (): void => {
     const c = current;
@@ -77,11 +88,15 @@ export function createConfirmSheet(root: HTMLElement): {
           return li;
         }),
       );
-      reason.textContent = o.disabledReason ?? '';
-      reason.hidden = !o.disabledReason;
+      const reasonText = o.disabledReason ?? o.alt?.disabledReason ?? '';
+      reason.textContent = reasonText;
+      reason.hidden = !reasonText;
       confirmBtn.textContent = o.confirmLabel;
-      confirmBtn.className = `btn ${o.danger ? 'btn--danger' : 'btn--primary'}`;
+      confirmBtn.className = `btn ${o.alt ? 'btn--secondary' : o.danger ? 'btn--danger' : 'btn--primary'}`;
       confirmBtn.disabled = Boolean(o.disabledReason);
+      altBtn.hidden = !o.alt;
+      altBtn.textContent = o.alt?.label ?? '';
+      altBtn.disabled = Boolean(o.alt?.disabledReason);
       sheet.hidden = false;
     },
     cancel,

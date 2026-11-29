@@ -493,6 +493,14 @@
   font-size: 16px;
   font-weight: 600;
 }
+.build-item__where {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+.build-item__road {
+  color: var(--bronze);
+  font-weight: 600;
+}
 .build-item__workers {
   color: var(--ink-soft);
 }
@@ -522,8 +530,18 @@
   gap: 8px;
   margin-top: 14px;
 }
+.confirm-sheet__buttons {
+  flex-wrap: wrap;
+}
 .confirm-sheet__buttons .btn {
   flex: 1;
+}
+/* The primary "Build + road" button gets its own full-width row. */
+.confirm-sheet__buttons .confirm-sheet__alt {
+  flex: 1 0 100%;
+}
+.confirm-sheet__alt[hidden] {
+  display: none;
 }
 
 /* Tile info */
