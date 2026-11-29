@@ -81,7 +81,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 
 | Building | Placement | Cost | Workers | Per turn | From level |
 |---|---|---|---|---|---|
-| City center | Plains | (start / settler) | – | Storehouse, territory radius 2, +4 housing, +2 grain (no workers) | Start |
+| City center | Plains | (start / settler) | – | Storehouse, territory radius 2 (grows with the level: 3 as a Polis, 4 as a Metropolis), +4 housing, +2 grain (no workers) | Start |
 | Storehouse | Plains or hills | 4 wood, 2 stone | 0 | additional road connection point | Settlement |
 | House | Plains or hills | 3 wood | 0 | +6 housing | Settlement |
 | Woodcutter | on forest, or plains/hills next to forest | 2 wood | 1 | +3 wood (one woodcutter feeds a sawmill and leaves +1) | Settlement |
@@ -99,10 +99,11 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 | Winery | Plains or hills | 4 planks, 4 stone | 1 | 2 grapes → 2 wine | Polis |
 | Harbor | Plains or hills at coastal water | 8 planks, 4 stone | 1 | builds ships; road connection point like a storehouse | Polis |
 | Marketplace | Plains or hills | 6 planks, 6 stone | 1 | trade goods ↔ drachmas | Settlement |
-| Temple | Plains or hills | 10 stone, 4 oil | 0 | +points; later divine favor | Polis |
+| Temple | Plains or hills | 10 stone, 4 oil; **each further temple costs this once more** (2nd: 20 stone, 8 oil; 3rd: 30 stone, 12 oil – temples you own right now count) | 0 | **+15 victory points** (shown in the build menu and the temple panel); later divine favor | Polis |
 | World wonder | Plains or hills, 1 per civilization | 40 stone, 20 planks, 20 bronze, 10 wine | 4 | built over 5 turns; see victory | Metropolis |
 
 **Placement – the nature rule** (decided after v0.6.4, so land does not get stuck): raw-material buildings need their resource (farm: plains; woodcutter: forest or next to it; quarry: hills/mountains or next to them; mine: mountains; olive grove: plains or hills; vineyard: hills; fishery and harbor: at the coast). **Every other building fits on any open land – plains or hills.** Forest and mountains only take their raw-material building; there is no clearing of forest. Farms stay on plains (fields need flat land). The marketplace is available from the start (Settlement), so drachmas can buy missing goods early.
+- **Why a building can't be placed** is shown under its build-menu entry: no suitable terrain in your land, no free spot (a watchtower can claim more land), or **free spots only in cities below the needed level** (e.g. "Free spots only in cities below Polis – a Temple needs Polis land"; the watchtower hint is added only if a city of that level could still build one).
 
 **Production rules**
 - A building only produces if it (a) has all its workers, (b) is connected by road to a storehouse/city center of the same civilization and (c) has its input goods in stock.
@@ -115,7 +116,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 - **Start:** stock of **20 wood and 10 stone**. The first city center is placed **automatically** on plains on the mainland; its territory (radius 2) is guaranteed to contain forest, hills or mountains and enough plains. The camera starts there.
 - **Resource placement (balance pass after M3):** resource buildings may stand on their resource. Woodcutter: on forest, or on plains/hills next to forest. Quarry: on hills or mountains, or on plains next to them. Mine: on mountains only (a city without mountains reaches them with a border tower). Fishery: plains or hills next to coastal water.
 - **Watchtower limit:** each city may have at most 3 watchtowers as a Settlement, 6 as a Polis and 9 as a Metropolis (counted on the tiles of that city). A city captured with more keeps them but cannot build new ones until it is below its limit.
-- **Territory grows with border towers (watchtowers)** (moved forward from M4): a city claims radius 2; border towers claim radius 2 around themselves. Ordinary buildings do not expand territory – expanding stays a deliberate, paid choice.
+- **Territory grows with border towers (watchtowers)** (moved forward from M4): a city claims radius 2; border towers claim radius 2 around themselves. **A city's land also grows when it levels up** (see section 6). Ordinary buildings do not expand territory – expanding stays a deliberate, paid choice.
 - **One thing per tile:** a tile holds either one building or one road.
 - **Roads** only on walkable land in the player's own territory (plains, forest, hills – not mountains, not water). A road may pass through the player's own buildings at no cost.
 - **Demolishing** buildings and roads is allowed, **without refund**. The city center cannot be demolished.
@@ -139,6 +140,8 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 | Metropolis | as Polis + 1 wine per 10 residents | 50 residents, wine production per turn covers the need (see below), 40 planks, 40 stone, 10 bronze, 80 drachmas | World wonder, horseman, trireme |
 
 Every city of a civilization has its own level; the stock is shared.
+
+**Land grows with the level** (decided after the v0.6.9 playtests, where all land was used up by turn 8–25): advancing to Polis claims the unclaimed tiles within **radius 3** of the city center, advancing to Metropolis within **radius 4** (first claim wins; tiles of other cities or civilizations stay theirs). The new tiles belong to that city. The city panel shows the gain next to the level-up requirements ("Polis: land grows to radius 3 (+12 tiles)"). Old saves: cities that already are a Polis or Metropolis get their land when the save is loaded. Numbers: `territoryRadius` in `src/data/cityLevels.ts`.
 
 **City names:** every city gets a Greek name from a fixed list (Argos, Delphi, Thebes, ...), chosen by the order in which cities are created in the game (no randomness). When the list runs out, names repeat with a number ("Argos II"). The name shows in the city panel, turn summary and news.
 
@@ -235,9 +238,9 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 
 ## 8. Territory & vision
 
-- City center: territory radius 2. Border tower: radius 2 around the tower (must border your own territory).
+- City center: territory radius 2 as a Settlement, 3 as a Polis, 4 as a Metropolis (section 6). Border tower: radius 2 around the tower (must border your own territory).
 - Tiles belong to the civilization that claimed them first.
-- **Fog of war:** unexplored tiles black; explored but currently not visible tiles darkened. Vision range: units 2, city center/border tower 3.
+- **Fog of war:** unexplored tiles black; explored but currently not visible tiles darkened. Vision range: units 2, city center/border tower 3. **Your own land is always in sight** (a Metropolis' land reaches radius 4, beyond its vision).
 - **Watchtowers (border towers) also shoot:** like the city center, each watchtower fires once per turn at an enemy unit within 2 tiles for 2 damage (see section 7, city and tower fire). Enemy units can destroy watchtowers (section 7, attacking watchtowers); the land stays.
 
 ## 9. AI civilizations
@@ -249,6 +252,7 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 | Corinth | Builder | Fast growth, wonder race |
 
 - **Peace time:** no AI attacks anyone before turn 15, and no city or watchtower fires before then either (section 7).
+- **Room to grow (after the v0.6.9 playtests, where the AIs froze once their land was full):** the AI may build as many watchtowers as the player (3 / 6 / 9 per city) and builds one before a city's last free plains/hills are used up. When every one of its cities is cramped, it may found up to 2 cities more than its personality allows (from turn 40 on). It only picks city sites with room for houses (at least 5 free plains/hills around them) and walks its settlers only along routes that never end a turn in range of a known enemy city or watchtower. A rich AI (300+ drachmas, with a marketplace) buys grain when its food falls a little short. Numbers in `src/data/ai.ts`.
 - The player chooses their own civilization (name/color free), the AI takes the rest.
 - AI approach: **utility-based** – every possible action gets a score based on current needs (e.g. food scarce → farm scores high), weighted by the personality. The AI only uses regular player actions and only sees what its vision allows.
 - Difficulty levels later (e.g. production bonus for the AI).
@@ -266,7 +270,7 @@ Individually selectable at game start:
 | per building | 2 |
 | per territory tile | 1 |
 | per city at level Polis / Metropolis | 20 / 50 |
-| Temple | 15 |
+| Temple | 15 (each further temple costs more, section 5) |
 | World wonder | 150 |
 
 ### Detailed rules (decided in M5)
@@ -281,7 +285,7 @@ Individually selectable at game start:
 ## 11. Controls (phone)
 
 - **Top:** resource bar in two rows (decided after the v0.6.7 playtests): row 1 = menu, residents / housing, workers (working · free · missing) and the 📊 Overview button; row 2 = every good you have (wood and stone always), each with its stock and change per turn, wrapping into more lines instead of scrolling. A good that shrinks per turn gets a red frame; tapping a good shows its name. On wide screens both rows share one line when they fit. The turn number is on the End turn button.
-- **Warnings:** a small ⚠ counter next to End turn shows how many things need attention; tapping it lists them (e.g. "Argos is full – build a house", "Food runs out in 3 turns", "Soldiers' pay runs out in 2 turns", "14 workers are idle", "2 buildings have no road", "Sawmill is missing wood"), and each line opens the right place: "city full" goes straight to placing a house in that city, food problems open the build menu, idle workers open the build menu (or the Overview when paused buildings could use them), "no road" centers the map on the building and opens its panel, pay and missing input open the Overview. Hidden after the game is over. Thresholds are in `src/data/economy.ts`. No pop-ups, no tutorial.
+- **Warnings:** a small ⚠ counter next to End turn shows how many things need attention; tapping it lists them (e.g. "Argos is full – build a house", "Food runs out in 3 turns", "Soldiers' pay runs out in 2 turns", "14 workers are idle", "2 buildings have no road", "Sawmill is missing wood"), and each line opens the right place: "city full" goes straight to placing a house in that city, food problems open the build menu, idle workers open the build menu (or the Overview when paused buildings could use them), "no road" centers the map on the building and opens its panel, pay and missing input open the Overview. "City full" is not shown while the idle-workers line is (more residents would not find work). Hidden after the game is over. Thresholds are in `src/data/economy.ts`. No pop-ups, no tutorial.
 - **Bottom:** bar with "Build", "Undo", "Units"; large "End turn" button at the bottom right.
 - Tap a tile → info panel from below (terrain, building, status, actions).
 - **Tap an empty tile in your territory** → the panel lists every building that fits on that tile ("Build here"); **one tap builds it** right away. Unaffordable ones are muted with what is missing, higher-level ones show "From Polis". A "Road from here" row at the end of the list starts a road on that tile.

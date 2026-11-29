@@ -128,7 +128,12 @@ export function nearestDistance(h: Hex, list: readonly Hex[]): number {
  * Breadth-first search over explored walkable tiles from `from` (units are ignored).
  * Returns the step count per tile index (-1 = not reachable) and the tiles in visiting order.
  */
-export function landSearch(view: View, from: Hex): { dist: Int32Array; order: number[] } {
+export function landSearch(
+  view: View,
+  from: Hex,
+  /** Tiles that must not be walked on (e.g. in range of enemy fire). */
+  avoid?: (h: Hex) => boolean,
+): { dist: Int32Array; order: number[] } {
   const map = view.state.map;
   const dist = new Int32Array(map.tiles.length).fill(-1);
   const order: number[] = [];
@@ -142,6 +147,7 @@ export function landSearch(view: View, from: Hex): { dist: Int32Array; order: nu
       for (const n of neighbors(hexAtIndex(map, i))) {
         const ni = tileIndex(map, n);
         if (ni < 0 || dist[ni] >= 0 || !view.explored[ni] || !walkable(view.state, n)) continue;
+        if (avoid?.(n)) continue;
         dist[ni] = dist[i] + 1;
         order.push(ni);
         next.push(ni);

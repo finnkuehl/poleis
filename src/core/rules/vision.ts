@@ -1,6 +1,6 @@
 // Fog of war: what a player can see right now and what they have explored so far.
 // Vision is plain hex distance (no line of sight). Units see `visionUnit` tiles,
-// city centers and border towers see `visionCity` tiles.
+// city centers and border towers see `visionCity` tiles, and the player's own land is always seen.
 
 import { militaryConfig } from '../../data';
 import { range, type Hex } from '../hex';
@@ -25,6 +25,11 @@ export function visibleTiles(state: GameState, player: PlayerId): boolean[] {
     ) {
       mark(building.hex, militaryConfig.visionCity);
     }
+  }
+  // The land of your cities is always in sight (a Metropolis' land reaches farther than its
+  // vision; watchtower land belongs to the tower's city).
+  for (let i = 0; i < visible.length; i++) {
+    if (state.territory[i] === player && state.tileCity[i] !== -1) visible[i] = true;
   }
   return visible;
 }

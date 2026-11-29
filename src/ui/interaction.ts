@@ -27,8 +27,10 @@ import {
   cityIdOf,
   cityStats,
   housing,
+  buildingCost,
   checkPlacement,
   connectedBuildingIds,
+  knownTerritoryGain,
   missingGoods,
   ownerAt,
   planRoad,
@@ -51,6 +53,7 @@ import { healthText } from './buildingText';
 import {
   BUILDING_IDS,
   BUILDINGS,
+  CITY_LEVEL_DEFS,
   CITY_LEVELS,
   aiConfig,
   UNITS,
@@ -86,7 +89,7 @@ import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
 import { browserStorage, listSaves, saveGame } from '../save';
 import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
 import { levelReached } from './buildingText';
-import type { PlacementMap } from './buildMenu';
+import type { CostMap, PlacementMap } from './buildMenu';
 import {
   createBottomBar,
   createBuildMenu,
@@ -222,7 +225,8 @@ export async function createGame(
             'error',
           );
           toggleBuildMenu();
-        } else if (canAfford(stockOf(state), BUILDINGS[id].cost)) startPlacing(id, spots);
+        } else if (canAfford(stockOf(state), buildingCost(state, PLAYER, id)))
+          startPlacing(id, spots);
         else toggleBuildMenu();
       } else if (action.kind === 'overview') {
         closeSheets();
@@ -444,6 +448,7 @@ export async function createGame(
       highestLevel(state),
       towerTotals(state, PLAYER),
       menuPlacement(highestLevel(state)),
+      menuCosts(),
     );
   }
 
@@ -605,6 +610,14 @@ export async function createGame(
           train: trainInfo(building),
           stats: cityStats(afterProduction, cityId, production),
           check,
+          landGain: check.to
+            ? knownTerritoryGain(
+                state,
+                PLAYER,
+                city.center,
+                CITY_LEVEL_DEFS[check.to].territoryRadius,
+              ).length
+            : undefined,
           stock: stockOf(afterProduction),
           onAdvance: check.to ? () => askAdvance(cityId) : undefined,
         });
@@ -688,6 +701,13 @@ export async function createGame(
       if (!def.playerCanBuild || !levelReached(level, def.minLevel)) continue;
       map[id] = placementStatus(state, PLAYER, id, towerCanHelp);
     }
+    return map;
+  }
+
+  /** What the next building of each type costs the player (the menu has no state). */
+  function menuCosts(): CostMap {
+    const map: CostMap = {};
+    for (const id of BUILDING_IDS) map[id] = buildingCost(state, PLAYER, id);
     return map;
   }
 
@@ -1551,7 +1571,8 @@ export async function createGame(
     const def = BUILDINGS[id];
     selected = hex;
     renderer.selectTile(hex);
-    const lines = [`${en.ui.cost}: ${formatGoods(def.cost) || '–'}`];
+    const cost = buildingCost(state, PLAYER, id);
+    const lines = [`${en.ui.cost}: ${formatGoods(cost) || '–'}`];
     const perTurn = perTurnText(id);
     if (perTurn) lines.push(perTurn);
     // Border tower and co.: show the land that would be claimed.
@@ -1571,7 +1592,7 @@ export async function createGame(
       lines.push(en.flow.noRoadReach);
     } else if (info.cost > 0) {
       lines.push(formatNotConnected(info.cost));
-      const total = costWithRoad(def.cost, info.cost);
+      const total = costWithRoad(cost, info.cost);
       const stock = stockOf(state);
       alt = {
         label: fill(en.flow.buildWithRoad, { cost: formatGoods(costWithRoad({}, info.cost)) }),

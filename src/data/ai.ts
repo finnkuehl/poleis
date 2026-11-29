@@ -4,7 +4,7 @@
 // a higher number = the AI wants it more / earlier. Scores are compared with each other, so
 // only the relation matters (100 beats 60).
 
-import type { BuildingId, CityLevel } from './buildings';
+import type { BuildingId } from './buildings';
 import type { CivId } from './game';
 import type { Goods } from './goods';
 import type { UnitId } from './units';
@@ -77,6 +77,9 @@ export const aiConfig = {
     towerForTerrain: 0.9, // x the utility of the wish that is stuck
     towerForPlains: 110,
     towerToExpand: 20,
+    // A city (with tower room left) is nearly full: its watchtower must come before the last
+    // plains tiles are built over (a tower needs a free plains/hills tile).
+    towerCityFull: 130,
     // Trading: selling a big surplus, buying the few goods that block an important wish.
     sell: 35,
     buy: 65,
@@ -178,13 +181,14 @@ export const aiConfig = {
   // --- Border towers ---
   // Build a tower when fewer free plains than this are left in the territory.
   freePlainsMin: 10,
+  // A city with at most this many free plains/hills tiles builds a watchtower (see
+  // `utility.towerCityFull`), as long as its level still allows one.
+  towerWhenCityFree: 4,
+  // That tower must claim at least this many new plains/hills tiles (a tower that only claims
+  // ocean or mountains gives the city no room to build and would be wasted).
+  towerCityFullMinOpen: 2,
   // A tower must claim at least this many new tiles.
   towerMinGain: 3,
-  // The most towers per civilization.
-  maxTowers: 12,
-  // The AI builds at most this many watchtowers per city (by city level), below the real limit
-  // in cityLevels.ts, so it keeps its early planks for the barracks.
-  towersPerCity: { settlement: 1, polis: 3, metropolis: 6 } as Record<CityLevel, number>,
   // Value of a newly claimed tile by terrain; terrain a wish needs counts `neededTerrainValue`.
   tileValue: { plains: 1.5, forest: 1, hills: 1, mountains: 1, coast: 0.1, ocean: 0.1 },
   neededTerrainValue: 6,
@@ -224,6 +228,14 @@ export const aiConfig = {
   // ... or this many when the AI is rich (it has at least `buyRichDrachmas`).
   buyMaxGoodsRich: 20,
   buyRichDrachmas: 200,
+  // Buying food: a civilization with at least this many drachmas and a marketplace buys grain
+  // when its farms and fisheries fall short by at most `foodBuyMaxDeficit` food per turn, so
+  // its cities keep their residents (and build houses) although no land for farms is left.
+  foodBuyMinDrachmas: 300,
+  foodBuyMaxDeficit: 8,
+  // It aims for this many turns of the deficit in stock, buying at most `foodBuyMaxPerTurn` goods.
+  foodBuyTurns: 3,
+  foodBuyMaxPerTurn: 12,
   // Drachmas the AI keeps for advancing before it buys goods.
   buyKeepDrachmas: 30,
 
@@ -369,6 +381,19 @@ export const aiConfig = {
     expandWaitResidents: 40,
     // Most cities per personality.
     maxCities: { merchant: 2, warrior: 3, builder: 4 } as Record<Personality, number>,
+    // A civilization counts as cramped for the extra cities below when EVERY city has fewer free
+    // plains/hills tiles than this (a bit looser than `crampedFreePlains`: a handful of lone
+    // tiles is not room for farms and houses).
+    extraCitiesFreePlains: 10,
+    // While every city of the civilization is cramped in that sense the cap above may be exceeded by this many cities: new land is the
+    // only way to keep growing.
+    extraCitiesWhenCramped: 2,
+    // ... but only from this turn on: before it the civilization builds its army and the cities it
+    // has (the freeze this fixes happens later).
+    extraCitiesFromTurn: 40,
+    // A city site needs at least this many plains/hills tiles (free, in the site radius):
+    // without them the new city can never build houses and stays tiny.
+    settleMinOpenLand: 5,
     // Site: preferred and largest distance from the nearest own city center.
     settlePreferredDistance: 6,
     settleMaxDistance: 10,

@@ -1,7 +1,9 @@
 // Advancing a city and marketplace trading, through applyAction.
 
 import { describe, expect, it } from 'vitest';
-import type { Goods } from '../data';
+import { BUILDINGS, CITY_LEVEL_DEFS, type Goods } from '../data';
+import { range } from './hex';
+import { tileIndex } from './map';
 import { applyAction, type Action } from './actions';
 import { advanceCheck, previewProduction } from './rules';
 import type { GameState } from './state';
@@ -173,5 +175,79 @@ describe('trade', () => {
     });
     expect(code(s, trade('wood', 'sell', 0))).toBe('invalidAmount');
     expect(code(s, trade('wood', 'sell', 1.5))).toBe('invalidAmount');
+  });
+});
+
+describe('city land grows with the level', () => {
+  const BIG = Array.from({ length: 15 }, () => 'p'.repeat(15));
+  const center = at(7, 7);
+
+  /** A city with free land around it; `level` is the level before advancing. */
+  function landState(level: 'settlement' | 'polis') {
+    const s = makeTestState(BIG, {
+      ownAll: false,
+      goods: { planks: 99, stone: 99, drachmas: 999, bronze: 99 },
+    });
+    addCity(s, center, { residents: 20, level });
+    addBuilding(s, 'oliveGrove', at(8, 7));
+    addBuilding(s, 'oilPress', at(9, 7));
+    // Three vineyard + winery pairs in a row west of the city (6 wine per turn).
+    for (let i = 0; i < 3; i++) {
+      addBuilding(s, 'vineyard', at(6 - 2 * i, 7));
+      addBuilding(s, 'winery', at(5 - 2 * i, 7));
+    }
+    return s;
+  }
+  const advance: Action = { type: 'advanceCity', cityId: 1 };
+  const ownedWithin = (s: GameState, radius: number) =>
+    range(center, radius).filter((h) => s.territory[tileIndex(s.map, h)] === 0).length;
+
+  it('the settlement radius equals what founding a city claims', () => {
+    expect(CITY_LEVEL_DEFS.settlement.territoryRadius).toBe(BUILDINGS.cityCenter.territoryRadius);
+  });
+
+  it('Polis claims radius 3, Metropolis radius 4, with tileCity set', () => {
+    const s = landState('settlement');
+    expect(ownedWithin(s, 3)).toBe(range(center, 2).length);
+    const r1 = applyAction(s, advance);
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+    const polis = r1.state;
+    expect(polis.cities[0].level).toBe('polis');
+    const ring3 = range(center, 3);
+    expect(ring3.every((h) => polis.territory[tileIndex(polis.map, h)] === 0)).toBe(true);
+    expect(ring3.every((h) => polis.tileCity[tileIndex(polis.map, h)] === 1)).toBe(true);
+    expect(ownedWithin(polis, 4)).toBe(ring3.length);
+
+    // Enough residents, oil (3 presses make 6) and wine (3 wineries make 6) for a Metropolis.
+    polis.cities[0].residents = 50;
+    for (let i = 0; i < 2; i++) {
+      addBuilding(polis, 'oliveGrove', at(8, 8 + i));
+      addBuilding(polis, 'oilPress', at(9, 8 + i));
+    }
+    const r2 = applyAction(polis, advance);
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    const metro = r2.state;
+    expect(metro.cities[0].level).toBe('metropolis');
+    expect(range(center, 4).every((h) => metro.tileCity[tileIndex(metro.map, h)] === 1)).toBe(true);
+    // The input state is not mutated.
+    expect(ownedWithin(s, 3)).toBe(range(center, 2).length);
+  });
+
+  it('leaves tiles of another civ or another own city untouched', () => {
+    const s = landState('settlement');
+    const foreign = tileIndex(s.map, at(10, 7));
+    s.territory[foreign] = 1;
+    const mine = tileIndex(s.map, at(7, 10));
+    s.territory[mine] = 0;
+    s.tileCity[mine] = 77;
+    const r = applyAction(s, advance);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.territory[foreign]).toBe(1);
+    expect(r.state.tileCity[foreign]).toBe(-1);
+    expect(r.state.territory[mine]).toBe(0);
+    expect(r.state.tileCity[mine]).toBe(77);
   });
 });

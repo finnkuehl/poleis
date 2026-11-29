@@ -5,6 +5,7 @@ import { emptyStock } from '../core/rules/goods';
 import {
   advanceBlockReason,
   advanceRows,
+  landGainText,
   growthState,
   growthText,
   needText,
@@ -142,5 +143,17 @@ describe('tradeRows', () => {
   it('disables everything when trading is not enabled', () => {
     const stock = { ...emptyStock(), wood: 5, drachmas: 10 };
     expect(tradeRows(stock, false, false)[0]).toMatchObject({ canSell: false, canBuy: false });
+  });
+});
+
+describe('landGainText', () => {
+  it('says the new radius and the number of free tiles', () => {
+    expect(landGainText('polis', 12)).toBe('Polis: land grows to radius 3 (+12 tiles)');
+    expect(landGainText('metropolis', 1)).toBe('Metropolis: land grows to radius 4 (+1 tile)');
+  });
+  it('says so when no free land is left', () => {
+    expect(landGainText('polis', 0)).toBe(
+      'Polis: land grows to radius 3, but there is no free land around it',
+    );
   });
 });

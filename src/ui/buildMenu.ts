@@ -6,6 +6,7 @@ import {
   type BuildingCategory,
   type BuildingId,
   type CityLevel,
+  type Goods,
   type Stock,
 } from '../data';
 import { canAfford, missingGoods } from '../core/rules/goods';
@@ -22,6 +23,9 @@ export const CATEGORY_ORDER: readonly BuildingCategory[] = ['food', 'raw', 'proc
 /** Per building: does the player have a spot for it? (Computed by the caller, the menu has no state.) */
 export type PlacementMap = Partial<Record<BuildingId, PlacementStatus>>;
 
+/** Per building: what the next one costs this player (`buildingCost`); missing = the base cost. */
+export type CostMap = Partial<Record<BuildingId, Goods>>;
+
 export function createBuildMenu(
   root: HTMLElement,
   h: { onPick(id: BuildingId): void; onRoad(): void; onClose(): void },
@@ -31,6 +35,7 @@ export function createBuildMenu(
     cityLevel: CityLevel,
     towers?: { used: number; max: number; hasRoom: boolean },
     placement?: PlacementMap,
+    costs?: CostMap,
   ): void;
   close(): void;
 } {
@@ -90,13 +95,15 @@ export function createBuildMenu(
     stock: Stock,
     towers?: { used: number; max: number; hasRoom: boolean },
     spot?: PlacementStatus,
+    costs?: CostMap,
   ): HTMLButtonElement {
     const def = BUILDINGS[id];
+    const price = costs?.[id] ?? def.cost;
     const full = id === 'borderTower' && towers !== undefined && !towers.hasRoom;
     // A watchtower limit has its own line (and `full`); everything else blocks with a reason.
     const noSpot =
       spot !== undefined && !spot.ok && !(spot.reason === 'limit' && id === 'borderTower');
-    const affordable = canAfford(stock, def.cost) && !full && !noSpot;
+    const affordable = canAfford(stock, price) && !full && !noSpot;
     const item = button(`build-item${affordable ? '' : ' is-muted'}`, '');
     item.disabled = !affordable;
     const icon = el('span', 'build-item__icon');
@@ -109,7 +116,7 @@ export function createBuildMenu(
 
     const cost = el('span', 'build-item__cost');
     cost.appendChild(document.createTextNode(`${en.ui.cost}: `));
-    costParts(def.cost, stock).forEach((part, i) => {
+    costParts(price, stock).forEach((part, i) => {
       if (i > 0) cost.appendChild(document.createTextNode(', '));
       cost.appendChild(
         goodText(
@@ -136,9 +143,9 @@ export function createBuildMenu(
     }
     if (noSpot && spot) {
       body.appendChild(el('span', 'build-item__missing', formatNoSpot(id, spot)));
-    } else if (!full && !canAfford(stock, def.cost)) {
+    } else if (!full && !canAfford(stock, price)) {
       body.appendChild(
-        el('span', 'build-item__missing', formatMissing(missingGoods(stock, def.cost))),
+        el('span', 'build-item__missing', formatMissing(missingGoods(stock, price))),
       );
     }
     item.append(icon, body);
@@ -178,7 +185,7 @@ export function createBuildMenu(
   }
 
   return {
-    open(stock, cityLevel, towers, placement) {
+    open(stock, cityLevel, towers, placement, costs) {
       const scrollTop = list.scrollTop;
       list.replaceChildren();
       for (const category of CATEGORY_ORDER) {
@@ -191,7 +198,7 @@ export function createBuildMenu(
         for (const id of ids) {
           group.appendChild(
             levelReached(cityLevel, BUILDINGS[id].minLevel)
-              ? entry(id, stock, towers, placement?.[id])
+              ? entry(id, stock, towers, placement?.[id], costs)
               : lockedEntry(id),
           );
         }

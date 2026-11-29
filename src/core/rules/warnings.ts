@@ -66,8 +66,10 @@ export function warnings(
     list.push({ kind: 'payRunsOut', turns: pay.turnsLeft });
   }
 
-  // A full city only matters while the food covers this turn (a starving city would not grow).
-  if (!starving) {
+  // A full city only matters while the food covers this turn (a starving city would not grow),
+  // and not while many workers are idle: then another house is not what the player needs.
+  const idleWarning = overview.workers.free >= cfg.idleWorkers;
+  if (!starving && !idleWarning) {
     for (const city of state.cities.filter((c) => c.owner === player).sort((a, b) => a.id - b.id)) {
       if (city.residents >= housing(state, city.id)) {
         list.push({ kind: 'cityFull', cityId: city.id, nameIndex: city.nameIndex });
@@ -75,7 +77,7 @@ export function warnings(
     }
   }
 
-  if (overview.workers.free >= cfg.idleWorkers) {
+  if (idleWarning) {
     const paused = state.buildings.filter(
       (b) => b.owner === player && b.paused && workersNeeded(b) > 0,
     ).length;

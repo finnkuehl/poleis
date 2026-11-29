@@ -107,6 +107,22 @@ function advanceKeep(ctx: AiContext): Goods {
   return {};
 }
 
+/**
+ * Would the AI order a settler at this city center (everything except the goods)? The city may
+ * expand and a site exists. Shared with the economy, which buys missing settler goods only
+ * when this holds.
+ */
+export function settlerWanted(ctx: AiContext, view: View, center: Building, city: City): boolean {
+  if (ctx.state.training.some((t) => t.barracksId === center.id)) return false;
+  return mayExpandFrom(ctx, city) && settleSites(view, center.hex, 1).length > 0;
+}
+
+/** Would paying `cost` from `stock` still leave the goods an advance is waiting for? */
+export function keepsAdvanceGoods(ctx: AiContext, stock: Goods, cost: Goods): boolean {
+  const keep = advanceKeep(ctx);
+  return GOOD_IDS.every((g) => (stock[g] ?? 0) - (cost[g] ?? 0) >= (keep[g] ?? 0));
+}
+
 export function trainingCandidates(ctx: AiContext): Candidate[] {
   const view = viewOf(ctx);
   const out: Candidate[] = [];
@@ -122,10 +138,8 @@ export function trainingCandidates(ctx: AiContext): Candidate[] {
     payAfter >= payMargin ||
     (payAfter >= payMargin - M.unitPayStockSlack[ctx.personality] &&
       ctx.stock.drachmas >= M.unitPayStockMin);
-  const keep = advanceKeep(ctx);
   // Does paying for the unit leave what the advance of a city needs?
-  const keeps = (unit: UnitId): boolean =>
-    GOOD_IDS.every((g) => ctx.stock[g] - (UNITS[unit].cost[g] ?? 0) >= (keep[g] ?? 0));
+  const keeps = (unit: UnitId): boolean => keepsAdvanceGoods(ctx, ctx.stock, UNITS[unit].cost);
   const makeAdd =
     (building: Building) =>
     (unit: UnitId, utility: number, reason: string): void => {
@@ -145,15 +159,13 @@ export function trainingCandidates(ctx: AiContext): Candidate[] {
     if (state.training.some((t) => t.barracksId === center.id)) continue;
     const city = ctx.cities.find((c) => c.city.id === cityIdOf(state, center))?.city;
     if (!city) continue;
-    if (mayExpandFrom(ctx, city) && canAfford(ctx.stock, UNITS.settler.cost)) {
-      if (settleSites(view, center.hex, 1).length > 0) {
-        const cramped = isCramped(ctx, city);
-        makeAdd(center)(
-          'settler',
-          cramped ? M.utility.trainSettlerCramped : M.utility.trainSettler,
-          cramped ? 'settler: the city is cramped' : 'settler for a new city',
-        );
-      }
+    if (settlerWanted(ctx, view, center, city) && canAfford(ctx.stock, UNITS.settler.cost)) {
+      const cramped = isCramped(ctx, city);
+      makeAdd(center)(
+        'settler',
+        cramped ? M.utility.trainSettlerCramped : M.utility.trainSettler,
+        cramped ? 'settler: the city is cramped' : 'settler for a new city',
+      );
     }
   }
 

@@ -25,6 +25,7 @@ import {
   playersSeeing,
   foundCity,
   updateCapturing,
+  buildingCost,
   canAfford,
   checkPlacement,
   claimTerritory,
@@ -89,7 +90,7 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       const error = checkPlacement(next, player, action.building, action.hex);
       if (error) return fail(error);
       const def = BUILDINGS[action.building];
-      pay(stock, def.cost);
+      pay(stock, buildingCost(next, player, action.building));
       next.buildings.push({
         id: next.nextId++,
         type: action.building,
@@ -168,6 +169,14 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       if (!check.cost.ok) return fail({ code: 'notAffordable', missing: check.cost.missing });
       pay(stock, def.cost);
       city.level = def.to;
+      // The city's land grows: claim the free tiles of the new radius (first claim wins).
+      claimTerritory(
+        next,
+        city.center,
+        CITY_LEVEL_DEFS[def.to].territoryRadius,
+        city.owner,
+        city.id,
+      );
       return { ok: true, state: next };
     }
     case 'trade': {

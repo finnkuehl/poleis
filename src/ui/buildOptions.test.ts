@@ -9,6 +9,16 @@ function ids(options: ReturnType<typeof buildOptionsFor>, state?: string): strin
   return options.filter((o) => !state || o.state === state).map((o) => o.id);
 }
 
+describe('buildOptionsFor cost', () => {
+  it('carries the rising temple cost per option', () => {
+    const s = makeTestState(['pppp'], { goods: { stone: 50, oil: 20 } });
+    addCity(s, at(0, 0), { level: 'polis' });
+    addBuilding(s, 'temple', at(1, 0));
+    const temple = buildOptionsFor(s, 0, at(2, 0)).find((o) => o.id === 'temple');
+    expect(temple?.cost).toEqual({ stone: 20, oil: 8 });
+  });
+});
+
 describe('buildOptionsFor', () => {
   it('lists ok buildings on a plains tile, in data order, without the city center', () => {
     const s = makeTestState(['ppp', 'ppp'], { goods: rich });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addBuilding, addCity, addRoad, addUnit, at, makeTestState } from '../testing';
 import { economyConfig } from '../../data';
+import { housing } from './workers';
 import { warnings } from './warnings';
 
 const rows = Array.from({ length: 5 }, () => 'ppppp');
@@ -22,10 +23,23 @@ describe('warnings', () => {
   });
 
   it('cityFull: residents have reached the housing', () => {
-    const s = healthy(2, { grain: 5000, wood: 20 });
-    s.cities[0].residents = 99;
+    // Full, but the residents have jobs (farms next to the city center), so none are idle.
+    const s = makeTestState(rows, { goods: { grain: 5000, wood: 20 } });
+    addCity(s, at(2, 2), { radius: 2, residents: 2 });
+    addBuilding(s, 'farm', at(1, 2));
+    addBuilding(s, 'farm', at(3, 2));
+    s.cities[0].residents = housing(s, s.cities[0].id);
+    expect(kinds(s)).not.toContain('idleWorkers');
     const w = warnings(s, 0).find((x) => x.kind === 'cityFull');
     expect(w).toMatchObject({ kind: 'cityFull', cityId: s.cities[0].id });
+  });
+
+  it('cityFull is not reported while many workers are idle (idleWorkers instead)', () => {
+    const s = healthy(2, { grain: 5000, wood: 20 });
+    s.cities[0].residents = 99;
+    const k = kinds(s);
+    expect(k).toContain('idleWorkers');
+    expect(k).not.toContain('cityFull');
   });
 
   it('cityFull is not reported while the city starves (foodRunsOut instead)', () => {

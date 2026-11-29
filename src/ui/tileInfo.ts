@@ -38,6 +38,7 @@ import { canPause, costParts, healthText, perTurnText, statusTone } from './buil
 import {
   advanceBlockReason,
   advanceRows,
+  landGainText,
   growthState,
   growthText,
   needText,
@@ -167,6 +168,8 @@ export interface CityInfo {
   train?: TrainInfo;
   stats: CityStats;
   check: AdvanceCheck;
+  /** Free tiles the next level would claim (shown as a land line when there is a next level). */
+  landGain?: number;
   /** Goods in stock (to tell whether the city is hungry and which needs are covered). */
   stock: Stock;
   /** If set, the Advance button is shown (enabled when `check.canAdvance`). */
@@ -625,6 +628,9 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         list.appendChild(li);
       }
       next.appendChild(list);
+      if (o.landGain !== undefined) {
+        next.appendChild(el('p', 'city-next__land', landGainText(o.check.to, o.landGain)));
+      }
       if (o.onAdvance) {
         const advance = button('btn btn--primary city-next__button', target);
         advance.disabled = !o.check.canAdvance;
@@ -648,11 +654,10 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     stock: Stock,
     onBuild: (id: BuildingId, withRoad: boolean) => void,
   ): HTMLElement {
-    const def = BUILDINGS[o.id];
     const ok = o.state === 'ok';
     // Unconnected building: one tap builds it AND the road, if both are affordable together.
     const roadTiles = ok ? (o.roadTiles ?? 0) : 0;
-    const withRoad = roadTiles > 0 && canAfford(stock, costWithRoad(def.cost, roadTiles));
+    const withRoad = roadTiles > 0 && canAfford(stock, costWithRoad(o.cost, roadTiles));
     const item = button(`build-item build-item--here${ok ? '' : ' is-muted'}`, '');
     item.disabled = !ok;
     const icon = el('span', 'build-item__icon');
@@ -669,7 +674,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       sub.className = 'build-item__missing';
       sub.textContent = formatMissing(o.missing);
     } else {
-      costParts(def.cost, stock).forEach((part, i) => {
+      costParts(o.cost, stock).forEach((part, i) => {
         if (i > 0) sub.appendChild(document.createTextNode(', '));
         sub.appendChild(goodText(part.good, `${part.amount} ${en.goods[part.good]}`));
       });

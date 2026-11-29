@@ -47,6 +47,11 @@ export interface BuildingDef {
   placement: readonly PlacementOption[];
   /** Goods paid once when building. */
   cost: Goods;
+  /**
+   * Optional: every building of this type the player already owns adds this to the cost.
+   * Example: cost { stone: 10 } and step { stone: 10 } make the 1st cost 10, the 2nd 20, the 3rd 30.
+   */
+  costStepPerOwned?: Goods;
   /** Workers needed to produce. */
   workers: number;
   /** Goods consumed per turn. */
@@ -376,6 +381,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     category: 'city',
     placement: onOpenLand,
     cost: { stone: 10, oil: 4 },
+    // Each further temple costs more: the 2nd twice, the 3rd three times the base cost, and so on.
+    costStepPerOwned: { stone: 10, oil: 4 },
     workers: 0,
     inputs: {},
     outputs: {},

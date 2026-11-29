@@ -295,6 +295,11 @@ export function formatNoSpot(id: BuildingId, status: PlacementStatus): string {
   if (status.ok) return '';
   // The watchtower shows its own "Watchtowers 3 / 3" line; only the wonder needs a text here.
   if (status.reason === 'limit') return status.limit === 'wonder' ? en.ui.wonderLimit : '';
+  if (status.reason === 'levelLocked' && status.level) {
+    const level = en.levels[status.level];
+    const base = fill(en.ui.levelLockedSpot, { level, building: en.buildings[id] });
+    return base + (status.towerCanHelp ? fill(en.ui.levelLockedTowerCanHelp, { level }) : '');
+  }
   const needsNeighbor = BUILDINGS[id].placement.some((o) => o.nextTo !== undefined);
   const base =
     status.reason === 'noFreeSpot'

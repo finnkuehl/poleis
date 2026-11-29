@@ -90,6 +90,12 @@ export const en = {
     noTerrainInLand: 'No {terrains} in your land',
     noSuitableSpot: 'No suitable spot in your land',
     noFreeSpot: 'No free spot in your land',
+    /** Free spots exist, but only in cities below the level the building needs. */
+    levelLockedSpot:
+      'Free spots only in cities below {level} \u2013 a {building} needs {level} land',
+    levelLockedTowerCanHelp: ' \u2013 or claim more land with a watchtower in a {level}',
+    /** Victory points a building is worth on its own (shown for the temple). */
+    victoryPoints: '+{n} victory points',
     wonderLimit: 'Only one world wonder per civilization',
     towerCanHelp: ' \u2013 a watchtower can claim more land',
     towerLimitReached: 'Watchtowers {used} / {max} – advance the city for more',
@@ -208,6 +214,9 @@ export const en = {
     listAnd: 'and',
     advanceConfirm: 'Advance',
     topLevel: 'Highest level reached',
+    landGrows: '{level}: land grows to radius {radius} (+{n} tiles)',
+    landGrowsOne: '{level}: land grows to radius {radius} (+1 tile)',
+    landNoFree: '{level}: land grows to radius {radius}, but there is no free land around it',
     residentsReq: 'Residents {have} / {need}',
     supplyReq: "{good}: makes {made} per turn, needs {needed} per turn (your stock doesn't count)",
     costReq: '{cost}: {goods}',
