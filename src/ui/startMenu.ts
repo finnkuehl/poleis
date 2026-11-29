@@ -5,6 +5,7 @@ import { fill, formatTurns } from '../i18n/format';
 import { SAVE_SLOT_COUNT, type SaveListEntry, type SaveSlot } from '../save';
 import type { GameSettings } from '../core/state';
 import { buildingIcon } from './art';
+import { brandLogo } from './brand';
 import { button, el } from './dom';
 import { PLAYER_COLOR_COUNT, playerColorName, playerCssColor } from './playerColors';
 import { findSave, savedAtText, saveSummaryText } from './saveText';
@@ -127,8 +128,15 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   // ---- Left: title and the map card with miniatures standing on its front edge ----
   const hero = el('div', 'start-menu__hero');
   const head = el('header', 'start-menu__head');
+  // The name is the logo: the Tholos mark with POLEIS in carved capitals (alt text = the name).
+  const title = el('h1', 'start-menu__title');
+  title.appendChild(brandLogo('lockup-horizontal', 'dark', 'start-menu__logo'));
+  const rule = el('div', 'start-menu__rule meander');
+  rule.setAttribute('aria-hidden', 'true');
   head.append(
-    el('h1', 'start-menu__title', en.gameTitle),
+    title,
+    el('p', 'start-menu__motto', en.brandTagline),
+    rule,
     el('p', 'start-menu__tagline', en.startMenu.tagline),
   );
   const previewBox = el('figure', 'start-menu__preview');
