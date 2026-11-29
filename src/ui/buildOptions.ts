@@ -33,6 +33,8 @@ export interface BuildOption {
   gain?: number;
   /** ok buildings that need a road link: new road tiles needed (> 0 only; absent = connected). */
   roadTiles?: number;
+  /** ok buildings that need a road link but no road can reach the tile. */
+  noRoad?: boolean;
 }
 
 /** Does the building only work when connected to a storage (producers, staffed buildings, wonder)? */
@@ -61,10 +63,10 @@ const ORDER: Record<BuildOption['state'], number> = { ok: 0, unaffordable: 1, li
 export function buildOptionsFor(state: GameState, player: PlayerId, hex: Hex): BuildOption[] {
   // The road field is the same for every row: compute it once, and only if a row needs it.
   let field: RoadField | null = null;
-  const roadTilesFor = (): number => {
+  // Null = no road can reach the tile; 0 = connected already.
+  const roadTilesFor = (): number | null => {
     field ??= roadField(state, player);
-    const info = roadConnection(state, field, hex);
-    return info ? info.cost : 0;
+    return roadConnection(state, field, hex)?.cost ?? null;
   };
 
   // The level check comes before the terrain check in `checkPlacement`; to tell whether a locked
@@ -88,7 +90,10 @@ export function buildOptionsFor(state: GameState, player: PlayerId, hex: Hex): B
     if (err === null) {
       option = { id, state: 'ok' };
       const tiles = needsConnection(id) ? roadTilesFor() : 0;
-      if (tiles > 0) option.roadTiles = tiles;
+      if (needsConnection(id)) {
+        if (tiles === null) option.noRoad = true;
+        else if (tiles > 0) option.roadTiles = tiles;
+      }
     } else if (err.code === 'notAffordable') {
       option = { id, state: 'unaffordable', missing: err.missing };
     } else if (err.code === 'levelTooLow' && fitsIgnoringLevel(id)) {

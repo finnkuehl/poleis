@@ -136,7 +136,9 @@ export type PlacementStatus =
        * noTerrain: no own tile has the terrain it needs (counting taken tiles, too).
        * noFreeSpot: such tiles exist, but all are taken (or a limit / level lock blocks them).
        */
-      reason: 'noTerrain' | 'noFreeSpot';
+      reason: 'noTerrain' | 'noFreeSpot' | 'limit';
+      /** limit: which limit blocks (the UI shows its own limit text). */
+      limit?: 'tower' | 'wonder';
       /** Terrains the building can stand on (for the text). */
       terrains: TerrainId[];
       /** A watchtower could claim new land (some city still has tower room). */
@@ -152,15 +154,28 @@ export function placementStatus(
   state: GameState,
   player: PlayerId,
   type: BuildingId,
+  /** A watchtower can really be placed somewhere (callers that ask often compute it once). */
+  towerCanHelpHint?: boolean,
 ): PlacementStatus {
   const def = BUILDINGS[type];
   const map = state.map;
   const terrains: TerrainId[] = [];
   for (const o of def.placement) for (const t of o.on) if (!terrains.includes(t)) terrains.push(t);
 
+  const towerCanHelp = (): boolean =>
+    type !== 'borderTower' &&
+    (towerCanHelpHint ??
+      (towerTotals(state, player).hasRoom &&
+        placementStatus(state, player, 'borderTower', false).ok));
   let terrainExists = false;
+  let limitHit: 'tower' | 'wonder' | null = null;
   for (const h of allHexes(map)) {
-    if (checkPlacement(state, player, type, h, { ignoreCost: true }) === null) return { ok: true };
+    const err = checkPlacement(state, player, type, h, { ignoreCost: true });
+    if (err === null) return { ok: true };
+    if (err.code === 'wonderLimit') {
+      return { ok: false, reason: 'limit', limit: 'wonder', terrains, towerCanHelp: false };
+    }
+    if (err.code === 'towerLimit') limitHit = 'tower';
     if (!terrainExists && ownerAt(state, h) === player) {
       const t = terrainAt(map, h) as TerrainId;
       if (
@@ -172,10 +187,13 @@ export function placementStatus(
       }
     }
   }
+  if (limitHit) {
+    return { ok: false, reason: 'limit', limit: limitHit, terrains, towerCanHelp: false };
+  }
   return {
     ok: false,
     reason: terrainExists ? 'noFreeSpot' : 'noTerrain',
     terrains,
-    towerCanHelp: towerTotals(state, player).hasRoom,
+    towerCanHelp: towerCanHelp(),
   };
 }

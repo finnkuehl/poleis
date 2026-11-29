@@ -162,8 +162,46 @@ describe('placementStatus', () => {
     addBuilding(s, 'house', at(1, 0));
     const st = placementStatus(s, 0, 'farm');
     expect(st).toMatchObject({ ok: false, reason: 'noFreeSpot', terrains: ['plains'] });
-    expect(st.ok === false && st.towerCanHelp).toBe(towerTotals(s, 0).hasRoom);
-    expect(st.ok === false && st.towerCanHelp).toBe(true);
+    expect(st.ok === false && st.towerCanHelp).toBe(false);
+  });
+});
+
+describe('placementStatus limits', () => {
+  it('watchtower at its limit reports a tower limit, not a missing spot', () => {
+    const s = makeTestState(['ppppppppp'], { goods: rich });
+    const city = addCity(s, at(0, 0), { radius: 8 });
+    s.tileCity.fill(city);
+    for (const x of [2, 3, 4]) addBuilding(s, 'borderTower', at(x, 0));
+    expect(placementStatus(s, 0, 'borderTower')).toMatchObject({
+      ok: false,
+      reason: 'limit',
+      limit: 'tower',
+      towerCanHelp: false,
+    });
+  });
+  it('a second world wonder reports the wonder limit', () => {
+    const s = makeTestState(['pppppp'], { goods: rich });
+    addCity(s, at(0, 0), { radius: 5, level: 'metropolis' });
+    expect(placementStatus(s, 0, 'wonder')).toEqual({ ok: true });
+    addBuilding(s, 'wonder', at(2, 0));
+    expect(placementStatus(s, 0, 'wonder')).toMatchObject({
+      ok: false,
+      reason: 'limit',
+      limit: 'wonder',
+      towerCanHelp: false,
+    });
+  });
+  it('towerCanHelp is false when tower room exists but no tile can take a tower', () => {
+    const s = makeTestState(['pp'], { goods: rich });
+    addCity(s, at(0, 0));
+    addBuilding(s, 'house', at(1, 0));
+    expect(towerTotals(s, 0).hasRoom).toBe(true);
+    expect(placementStatus(s, 0, 'farm')).toMatchObject({
+      reason: 'noFreeSpot',
+      towerCanHelp: false,
+    });
+    // A passed hint wins (the menu computes it once).
+    expect(placementStatus(s, 0, 'farm', true)).toMatchObject({ towerCanHelp: true });
   });
 });
 

@@ -88,6 +88,7 @@ export const en = {
     noTerrainInLand: 'No {terrains} in your land',
     noSuitableSpot: 'No suitable spot in your land',
     noFreeSpot: 'No free spot in your land',
+    wonderLimit: 'Only one world wonder per civilization',
     towerCanHelp: ' \u2013 a watchtower can claim more land',
     towerLimitReached: 'Watchtowers {used} / {max} – advance the city for more',
     residentsHousing: 'Residents / housing',

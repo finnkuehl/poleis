@@ -589,10 +589,13 @@ export async function createGame(
   /** Spot check for every unlocked building (the build menu greys out dead ends). */
   function menuPlacement(level: CityLevel): PlacementMap {
     const map: PlacementMap = {};
+    // Can a watchtower really be placed? Asked once, not per entry.
+    const towerCanHelp =
+      towerTotals(state, PLAYER).hasRoom && placementStatus(state, PLAYER, 'borderTower', false).ok;
     for (const id of BUILDING_IDS) {
       const def = BUILDINGS[id];
       if (!def.playerCanBuild || !levelReached(level, def.minLevel)) continue;
-      map[id] = placementStatus(state, PLAYER, id);
+      map[id] = placementStatus(state, PLAYER, id, towerCanHelp);
     }
     return map;
   }

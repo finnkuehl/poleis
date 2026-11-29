@@ -645,6 +645,9 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       sub.appendChild(el('span', 'build-item__gain', formatTileGain(o.gain)));
     }
     body.appendChild(sub);
+    if (ok && o.noRoad) {
+      body.appendChild(el('span', 'build-item__missing', en.flow.noRoadReach));
+    }
     if (roadTiles > 0) {
       body.appendChild(
         el(

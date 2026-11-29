@@ -282,6 +282,8 @@ export function placementLine(id: BuildingId): string {
  */
 export function formatNoSpot(id: BuildingId, status: PlacementStatus): string {
   if (status.ok) return '';
+  // The watchtower shows its own "Watchtowers 3 / 3" line; only the wonder needs a text here.
+  if (status.reason === 'limit') return status.limit === 'wonder' ? en.ui.wonderLimit : '';
   const needsNeighbor = BUILDINGS[id].placement.some((o) => o.nextTo !== undefined);
   const base =
     status.reason === 'noFreeSpot'

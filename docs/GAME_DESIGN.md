@@ -30,9 +30,9 @@
 |---|---|---|---|---|
 | Ocean | ships only | – | no | – |
 | Coastal water | ships only | – | no | Fishery and harbor border it |
-| Plains | 1 | ×1.0 | yes | Standard for most buildings |
-| Forest | 2 | ×1.5 | only woodcutter | Source of wood (woodcutter on or next to it); can be cleared (later) |
-| Hills | 2 | ×1.5 | yes | Quarry, vineyard, olive grove |
+| Plains | 1 | ×1.0 | yes | Open land: farms and every non-raw building |
+| Forest | 2 | ×1.5 | only woodcutter | Source of wood (woodcutter on or next to it); cannot be cleared |
+| Hills | 2 | ×1.5 | yes | Open land: every non-raw building, plus quarry, vineyard, olive grove (no farms) |
 | Mountains | impassable | – | only mine/quarry | Mine on it; quarry on or next to it |
 
 - A road on a tile: movement cost for land units is halved (rounded down, at least 0.5).
@@ -153,7 +153,7 @@ Every city of a civilization has its own level; the stock is shared.
 - **Advancing is the player's decision:** the city panel shows the requirements; the "Advance" button pays the goods and raises the level. A city never drops back a level – a Polis without oil only loses the +50 % tax bonus.
 - **Taxes:** rounded down (e.g. 5 residents → 2 drachmas; with the bonus 2 × 1.5 = 3).
 - **Marketplace:** sell 2 of any good for 1 drachma, or buy 1 good for 3 drachmas. Trading works only while the player has a connected, staffed marketplace.
-- **In M3** the Polis level unlocks vineyard, winery, marketplace and temple. Harbor (M6), units (M4) and the world wonder (M5, with the victory rules) follow later.
+- **In M3** the Polis level unlocks vineyard, winery and temple (the marketplace moved to the Settlement level after v0.6.4). Harbor (M6), units (M4) and the world wonder (M5, with the victory rules) follow later.
 
 ## 7. Units
 

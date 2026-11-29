@@ -104,4 +104,15 @@ describe('buildOptionsFor', () => {
     expect(total.wood).toBe(2 + (economyConfig.roadCost.wood ?? 0) * 3);
     expect(needsConnection('storehouse')).toBe(false);
   });
+
+  it('flags a building no road can reach', () => {
+    // Plains at (5,0) are cut off from the city by an own-less gap.
+    const s = makeTestState(['pppppp'], { goods: rich, ownAll: false });
+    addCity(s, at(0, 0), { radius: 1 });
+    for (const x of [4, 5]) s.territory[x] = 0;
+    const opts = buildOptionsFor(s, 0, at(5, 0));
+    const sawmill = opts.find((o) => o.id === 'sawmill');
+    expect(sawmill?.noRoad).toBe(true);
+    expect(sawmill?.roadTiles).toBeUndefined();
+  });
 });

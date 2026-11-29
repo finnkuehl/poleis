@@ -190,6 +190,16 @@ describe('i18n/format', () => {
       }),
     ).toBe('No free spot in your land');
     expect(formatNoSpot('farm', { ok: true })).toBe('');
+    const limit = {
+      ok: false as const,
+      reason: 'limit' as const,
+      terrains: [] as never[],
+      towerCanHelp: false,
+    };
+    expect(formatNoSpot('borderTower', { ...limit, limit: 'tower' })).toBe('');
+    expect(formatNoSpot('wonder', { ...limit, limit: 'wonder' })).toBe(
+      'Only one world wonder per civilization',
+    );
   });
   it('formats the missing road link', () => {
     expect(formatNotConnected(1)).toBe('Not connected \u2013 needs 1 road tile');

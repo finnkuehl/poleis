@@ -93,7 +93,9 @@ export function createBuildMenu(
   ): HTMLButtonElement {
     const def = BUILDINGS[id];
     const full = id === 'borderTower' && towers !== undefined && !towers.hasRoom;
-    const noSpot = spot !== undefined && !spot.ok;
+    // A watchtower limit has its own line (and `full`); everything else blocks with a reason.
+    const noSpot =
+      spot !== undefined && !spot.ok && !(spot.reason === 'limit' && id === 'borderTower');
     const affordable = canAfford(stock, def.cost) && !full && !noSpot;
     const item = button(`build-item${affordable ? '' : ' is-muted'}`, '');
     item.disabled = !affordable;
@@ -132,7 +134,7 @@ export function createBuildMenu(
         ),
       );
     }
-    if (spot && !spot.ok) {
+    if (noSpot && spot) {
       body.appendChild(el('span', 'build-item__missing', formatNoSpot(id, spot)));
     } else if (!full && !canAfford(stock, def.cost)) {
       body.appendChild(
