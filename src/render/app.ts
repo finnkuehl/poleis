@@ -62,6 +62,8 @@ export interface Renderer {
   worldBounds: Rect;
   /** Current viewport size in CSS pixels. */
   viewport(): Size;
+  /** The camera-moved world container (for the director mode: lets it add a layer below the map). */
+  world: Container;
 }
 
 /** Optional Pixi settings; the defaults are the normal game's behaviour. */
@@ -72,6 +74,8 @@ export interface RendererOptions {
   preserveDrawingBuffer?: boolean;
   /** false = Pixi's ticker does not run; the caller renders by hand. */
   autoStart?: boolean;
+  /** Hex sizes of open sea painted around the map (director mode); absent = the normal game. */
+  seaMargin?: number;
 }
 
 /** The culler extension is registered globally, only once. */
@@ -112,7 +116,7 @@ export async function createRenderer(
   // only change the group's transform instead of every sprite and shape inside
   const world = new Container({ isRenderGroup: true });
   app.stage.addChild(world);
-  const view = createMapView(state.map, art);
+  const view = createMapView(state.map, art, { seaMargin: options.seaMargin });
   world.addChild(view.container);
 
   const selectTile = (h: Hex | null): void => view.setSelection(h);
@@ -188,6 +192,7 @@ export async function createRenderer(
     setCamera: (cam) => controller.setUnclamped(cam),
     worldBounds: view.bounds,
     viewport: () => ({ width: app.screen.width, height: app.screen.height }),
+    world,
   };
 }
 export type { OrderPath } from './orderLayers';

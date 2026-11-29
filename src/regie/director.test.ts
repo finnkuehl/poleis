@@ -61,4 +61,26 @@ describe('director', () => {
     while (!d.done) expect(d.advance()).toBe(false);
     expect(d.hash()).toBe(before);
   });
+
+  it('the end-state pre-simulation does not change the final hash and is deterministic', () => {
+    const plain = runToEnd(scenario()).hash();
+    const cam = [
+      { t: 0, ziel: 'groessteStadt', zoom: 'fuellend' },
+      { t: 1, ziel: 'land', zoom: 2 },
+    ];
+    const a = runToEnd(scenario({ kamera: cam })).hash();
+    expect(a).toBe(plain);
+    expect(runToEnd(scenario({ kamera: cam })).hash()).toBe(a);
+  });
+
+  it('resolves the new targets from the end state and passes fillZoom on', () => {
+    const d = createDirector(scenario({ kamera: [{ t: 0, ziel: 'land', zoom: 'fuellend' }] }));
+    expect(d.camera(3).zoom).toBe(3);
+    expect(d.camera().zoom).toBe(1);
+    const x = d.camera().x;
+    expect(Number.isFinite(x)).toBe(true);
+    expect(createDirector(scenario({ kamera: [{ t: 0, ziel: 'land', zoom: 1 }] })).camera().x).toBe(
+      x,
+    );
+  });
 });

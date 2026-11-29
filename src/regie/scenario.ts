@@ -6,16 +6,19 @@ import { regieMessages as msg } from './messages';
 
 export type RegieFormat = 'zeitraffer' | 'kartenflug';
 
+export type CameraPlace = 'hauptstadt' | 'karte' | 'groessteStadt' | 'land';
+const PLACES: readonly string[] = ['hauptstadt', 'karte', 'groessteStadt', 'land'];
+
 /** Camera target of a keyframe: either a named place or a tile position. */
 export type CameraTarget =
-  { kind: 'place'; place: 'hauptstadt' | 'karte' } | { kind: 'tile'; x: number; y: number };
+  { kind: 'place'; place: CameraPlace } | { kind: 'tile'; x: number; y: number };
 
 export interface CameraKeyframe {
   /** Position in the clip, 0 to 1. */
   t: number;
   target: CameraTarget;
-  /** Scenario zoom: 1.0 = the whole map fits the image width. */
-  zoom: number;
+  /** Scenario zoom: 1.0 = the whole map fits the image width; "fuellend" = map covers the image. */
+  zoom: number | 'fuellend';
 }
 
 export interface Scenario {
@@ -60,14 +63,15 @@ function parseKeyframes(raw: unknown, mapSize: MapSize): CameraKeyframe[] | stri
     const o = k as Record<string, unknown>;
     const prevT = i > 0 ? result[i - 1].t : 0;
     if (!isNum(o.t) || o.t < 0 || o.t > 1 || o.t < prevT) return name + msg.keyframeT;
-    if (!isNum(o.zoom) || o.zoom < 0.2 || o.zoom > 20) return name + msg.keyframeZoom;
+    const zoomOk = o.zoom === 'fuellend' || (isNum(o.zoom) && o.zoom >= 0.2 && o.zoom <= 20);
+    if (!zoomOk) return name + msg.keyframeZoom;
     const hasZiel = o.ziel !== undefined;
     const hasXY = o.x !== undefined || o.y !== undefined;
     if (hasZiel === hasXY) return name + msg.keyframePosition;
     let target: CameraTarget;
     if (hasZiel) {
-      if (o.ziel !== 'hauptstadt' && o.ziel !== 'karte') return name + msg.keyframeZiel;
-      target = { kind: 'place', place: o.ziel };
+      if (typeof o.ziel !== 'string' || !PLACES.includes(o.ziel)) return name + msg.keyframeZiel;
+      target = { kind: 'place', place: o.ziel as CameraPlace };
     } else {
       if (
         !isNum(o.x) ||
@@ -81,7 +85,7 @@ function parseKeyframes(raw: unknown, mapSize: MapSize): CameraKeyframe[] | stri
       }
       target = { kind: 'tile', x: o.x, y: o.y };
     }
-    result.push({ t: o.t, target, zoom: o.zoom });
+    result.push({ t: o.t, target, zoom: o.zoom as number | 'fuellend' });
   }
   return result;
 }

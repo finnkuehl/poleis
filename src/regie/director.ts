@@ -14,8 +14,11 @@ export interface Director {
   readonly state: GameState;
   /** Regie clock in seconds. */
   readonly time: number;
-  /** Camera (scenario units) at the current position of the clip. */
-  camera(): PathCamera;
+  /**
+   * Camera (scenario units) at the current position of the clip, or at `frame` if given.
+   * `fillZoom`: the scenario zoom that stands for "fuellend" (depends on the image size).
+   */
+  camera(fillZoom?: number, frame?: number): PathCamera;
   /** Moves one frame on; returns true if the game state changed (map layers need a redraw). */
   advance(): boolean;
   hash(): string;
@@ -23,7 +26,17 @@ export interface Director {
 
 export function createDirector(scenario: Scenario): Director {
   let state = createRegieState(scenario);
-  const keyframes: ResolvedKeyframe[] = resolveKeyframes(scenario.camera, state);
+  // The end state is only simulated if a keyframe needs it (costs time); `state` stays untouched
+  const needsEnd = scenario.camera.some(
+    (k) =>
+      k.target.kind === 'place' &&
+      (k.target.place === 'groessteStadt' || k.target.place === 'land'),
+  );
+  const endState =
+    needsEnd && scenario.format === 'zeitraffer'
+      ? advanceTo(state, { turn: scenario.roundTo + 1, slot: 0 })
+      : state;
+  const keyframes: ResolvedKeyframe[] = resolveKeyframes(scenario.camera, state, endState);
   let frameCount = 0;
   const total = scenario.totalFrames;
   return {
@@ -40,7 +53,7 @@ export function createDirector(scenario: Scenario): Director {
     get time() {
       return frameCount / scenario.fps;
     },
-    camera: () => cameraAt(frameCount / total, keyframes),
+    camera: (fillZoom = 1, frame = frameCount) => cameraAt(frame / total, keyframes, fillZoom),
     advance() {
       if (frameCount >= total) return false;
       frameCount += 1;
