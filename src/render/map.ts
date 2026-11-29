@@ -52,10 +52,14 @@ export interface MapView {
  * `art`: the loaded building, unit and terrain art (see art.ts); without it the map uses plates
  * and emoji, and the terrain its own painted trees.
  */
-export function createMapView(map: MapState, art: ArtSet = NO_ART): MapView {
+export function createMapView(
+  map: MapState,
+  art: ArtSet = NO_ART,
+  options: { seaMargin?: number } = {},
+): MapView {
   const container = new Container();
   // Static painted terrain, built once (see terrainLayer.ts), with the drawn trees and shrubs
-  const terrain = createTerrainLayer(map, hexSize, art.terrain);
+  const terrain = createTerrainLayer(map, hexSize, art.terrain, { seaMargin: options.seaMargin });
   // Ground under the buildings (yards, plazas, fields, the fishery's sandy yard), see groundLayer.ts
   const ground = createGroundLayer(hexSize);
   const selection = new Graphics();

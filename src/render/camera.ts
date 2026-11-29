@@ -180,6 +180,12 @@ export class CameraController {
     this.set(centeredCamera(worldX, worldY, zoom, this.viewport, this.limits));
   }
 
+  /** Sets the camera exactly as given (no limits); for the director mode. */
+  setUnclamped(cam: CameraState): void {
+    this.cam = { ...cam };
+    this.apply();
+  }
+
   destroy(): void {
     const c = this.canvas;
     c.removeEventListener('pointerdown', this.onPointerDown);

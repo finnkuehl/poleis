@@ -117,6 +117,15 @@ export interface TileFootprint {
   cy?: number;
 }
 
+/** Optional settings of the terrain layer; the defaults are the normal game. */
+export interface TerrainLayerOptions {
+  /**
+   * Hex sizes of open sea painted around the map (director mode). Absent / 0 = the sea ends at
+   * the map outline, as in the normal game.
+   */
+  seaMargin?: number;
+}
+
 export interface TerrainLayer {
   /** Flat painted ground (static). */
   ground: Graphics;
@@ -432,15 +441,26 @@ function paintForestFloor(g: Graphics, tiles: readonly Tile[], size: number): vo
  * the water's). The land is painted over it. Returns the depth texture (owned by the layer).
  */
 /** The distance to land over the whole map; the shore is the wavy edge between land and water. */
-function depthFieldOf(map: MapState, tiles: readonly Tile[], size: number): DepthField {
-  return seaDepthField(map, size, (p) => {
-    const i = tileIndex(map, pixelToHex(p, size));
-    if (i < 0) return false;
-    const t = tiles[i];
-    const d = shoreDistance(t, { x: p.x - t.center.x, y: p.y - t.center.y }, size);
-    // A water tile's point beyond its wavy shore lies on land, and the other way round
-    return isWater(t.terrain) ? d < 0 : d >= 0;
-  });
+function depthFieldOf(
+  map: MapState,
+  tiles: readonly Tile[],
+  size: number,
+  seaMargin: number,
+): DepthField {
+  return seaDepthField(
+    map,
+    size,
+    (p) => {
+      const i = tileIndex(map, pixelToHex(p, size));
+      if (i < 0) return false;
+      const t = tiles[i];
+      const d = shoreDistance(t, { x: p.x - t.center.x, y: p.y - t.center.y }, size);
+      // A water tile's point beyond its wavy shore lies on land, and the other way round
+      return isWater(t.terrain) ? d < 0 : d >= 0;
+    },
+    // Default: 2 hex sizes around the tile centers (the normal game)
+    (seaMargin > 0 ? seaMargin : 2) * size,
+  );
 }
 
 function paintSeaBase(
@@ -449,6 +469,7 @@ function paintSeaBase(
   map: MapState,
   field: DepthField,
   size: number,
+  seaMargin: number,
 ): Texture {
   const depth = new Texture({
     source: new BufferImageSource({
@@ -459,14 +480,30 @@ function paintSeaBase(
       alphaMode: 'premultiplied-alpha',
     }),
   });
-  const outline = flat(mapOutline(map, size));
-  g.poly(outline).fill({
+  // Normal game: the sea fills the map outline. With a sea margin (director mode) it fills the
+  // box of the tile centers grown by that margin, so no map edge shows (inside the depth field)
+  const fillSea = (): Graphics => {
+    if (seaMargin <= 0) return g.poly(flat(mapOutline(map, size)));
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const t of tiles) {
+      minX = Math.min(minX, t.center.x);
+      minY = Math.min(minY, t.center.y);
+      maxX = Math.max(maxX, t.center.x);
+      maxY = Math.max(maxY, t.center.y);
+    }
+    const m = seaMargin * size;
+    return g.rect(minX - m, minY - m, maxX - minX + 2 * m, maxY - minY + 2 * m);
+  };
+  fillSea().fill({
     texture: depth,
     matrix: new Matrix(field.cell, 0, 0, field.cell, field.x0, field.y0),
     textureSpace: 'global',
   });
   const scaled = (texels: number): Matrix => new Matrix(size / texels, 0, 0, size / texels, 0, 0);
-  g.poly(outline).fill({
+  fillSea().fill({
     texture: reliefTexture('swell'),
     matrix: scaled(SEA.swellTexels),
     textureSpace: 'global',
@@ -847,8 +884,9 @@ function paintGround(
   map: MapState,
   field: DepthField,
   size: number,
+  seaMargin: number,
 ): Texture {
-  const depth = paintSeaBase(g, tiles, map, field, size);
+  const depth = paintSeaBase(g, tiles, map, field, size, seaMargin);
   paintGlints(g, tiles, size);
   paintFills(g, tiles, size);
   paintWashes(g, tiles, size);
@@ -1519,11 +1557,17 @@ function openDistanceAt(map: MapState, tiles: readonly Tile[], size: number) {
 }
 
 /** Creates the static terrain layers for a map; `art`: the drawn trees (else trees drawn in code). */
-export function createTerrainLayer(map: MapState, size: number, art?: TerrainArt): TerrainLayer {
+export function createTerrainLayer(
+  map: MapState,
+  size: number,
+  art?: TerrainArt,
+  options: TerrainLayerOptions = {},
+): TerrainLayer {
+  const seaMargin = options.seaMargin ?? 0;
   const tiles = buildTiles(map, size);
   const ground = new Graphics();
-  const field = depthFieldOf(map, tiles, size);
-  const depth = paintGround(ground, tiles, map, field, size);
+  const field = depthFieldOf(map, tiles, size, seaMargin);
+  const depth = paintGround(ground, tiles, map, field, size, seaMargin);
   // The depth texture belongs to this map only: freed with the ground
   ground.once('destroyed', () => depth.destroy(true));
 

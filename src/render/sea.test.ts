@@ -235,3 +235,20 @@ describe('reefs and glints', () => {
     expect(count(0.5, 1)).toBeGreaterThan(count(0.5, 0) * 1.4);
   });
 });
+
+describe('seaDepthField with a larger margin', () => {
+  it('reaches further out and is deep at the far corner; the default is unchanged', () => {
+    const { map } = generateMap(7, { width: 24, height: 24 });
+    const land = landOf(map);
+    const plain = seaDepthField(map, size, land);
+    const wide = seaDepthField(map, size, land, 9 * size);
+    expect(wide.x0).toBeCloseTo(plain.x0 - 7 * size, 5);
+    expect(wide.y0).toBeCloseTo(plain.y0 - 7 * size, 5);
+    expect(wide.n * wide.cell).toBeGreaterThan(plain.n * plain.cell);
+    expect(wide.depth[0]).toBeGreaterThan(7);
+    expect(wide.depth[wide.n * wide.n - 1]).toBeGreaterThan(7);
+    const again = seaDepthField(map, size, land, 2 * size);
+    expect(again.x0).toBe(plain.x0);
+    expect(Array.from(again.depth)).toEqual(Array.from(plain.depth));
+  });
+});

@@ -5,7 +5,14 @@ import { inBounds } from '../core/map';
 import type { BuildingStatus } from '../core/rules/production';
 import type { GameState, PlayerId } from '../core/state';
 import { loadArt } from './art';
-import { CameraController, screenToWorld, worldToScreen } from './camera';
+import {
+  CameraController,
+  screenToWorld,
+  worldToScreen,
+  type CameraState,
+  type Rect,
+  type Size,
+} from './camera';
 import { hexSize, startHexScreenRadiusPx } from './config';
 import { createMapView } from './map';
 import type { OrderPath } from './orderLayers';
@@ -51,6 +58,26 @@ export interface Renderer {
   centerOnScreenPoint(h: Hex, sx: number, sy: number): void;
   /** Screen position (CSS pixels) of the center of `h` with the current camera. */
   hexToScreen(h: Hex): { x: number; y: number };
+  /** Sets the camera exactly, WITHOUT clamping to the player's pan and zoom limits (director mode). */
+  setCamera(cam: CameraState): void;
+  /** World rectangle of the whole map (world pixels at zoom 1). */
+  worldBounds: Rect;
+  /** Current viewport size in CSS pixels. */
+  viewport(): Size;
+  /** The camera-moved world container (for the director mode: lets it add a layer below the map). */
+  world: Container;
+}
+
+/** Optional Pixi settings; the defaults are the normal game's behaviour. */
+export interface RendererOptions {
+  /** Pixel density; default = device pixel ratio capped at 2. */
+  resolution?: number;
+  /** Keep the canvas readable after rendering (needed for toDataURL). */
+  preserveDrawingBuffer?: boolean;
+  /** false = Pixi's ticker does not run; the caller renders by hand. */
+  autoStart?: boolean;
+  /** Hex sizes of open sea painted around the map (director mode); absent = the normal game. */
+  seaMargin?: number;
 }
 
 /** The culler extension is registered globally, only once. */
@@ -61,8 +88,9 @@ export async function createRenderer(
   state: GameState,
   onTileTap: (h: Hex | null) => void,
   drag?: DragHandlers,
+  options: RendererOptions = {},
 ): Promise<Renderer> {
-  const resolution = Math.min(window.devicePixelRatio || 1, 2);
+  const resolution = options.resolution ?? Math.min(window.devicePixelRatio || 1, 2);
   // Load and rasterize the SVG art while the renderer starts (both before the first draw)
   const artLoading = loadArt(resolution);
   // Culling: every frame, objects marked `cullable` (the terrain's row slices) that lie off the
@@ -78,6 +106,10 @@ export async function createRenderer(
     antialias: true,
     autoDensity: true,
     resolution,
+    ...(options.preserveDrawingBuffer !== undefined && {
+      preserveDrawingBuffer: options.preserveDrawingBuffer,
+    }),
+    ...(options.autoStart !== undefined && { autoStart: options.autoStart }),
   });
   container.appendChild(app.canvas);
   const art = await artLoading;
@@ -86,7 +118,7 @@ export async function createRenderer(
   // only change the group's transform instead of every sprite and shape inside
   const world = new Container({ isRenderGroup: true });
   app.stage.addChild(world);
-  const view = createMapView(state.map, art);
+  const view = createMapView(state.map, art, { seaMargin: options.seaMargin });
   world.addChild(view.container);
 
   const selectTile = (h: Hex | null): void => view.setSelection(h);
@@ -160,6 +192,10 @@ export async function createRenderer(
     centerOn,
     centerOnScreenPoint,
     hexToScreen,
+    setCamera: (cam) => controller.setUnclamped(cam),
+    worldBounds: view.bounds,
+    viewport: () => ({ width: app.screen.width, height: app.screen.height }),
+    world,
   };
 }
 export type { OrderPath } from './orderLayers';
