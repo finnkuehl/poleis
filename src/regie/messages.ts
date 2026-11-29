@@ -36,5 +36,8 @@ export const regieMessages = {
   battle: 'Battle between {civs}{near}: {fights} fights, {losses} units lost',
   battleNear: ' near {city}',
   fourthCivName: 'Macedon',
+  traceMismatch: 'Internal error: the replayed AI turn differs from the played one.',
+  unknownEvent:
+    'Unknown event id (take one from events() of the same seed, civilizations and map size): ',
   loadFailed: 'Director mode failed: ',
 } as const;
