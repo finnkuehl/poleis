@@ -2,7 +2,19 @@
 
 Poleis is a turn-based city-building strategy game set in antiquity on a hex map. You build cities, goods chains and roads, and compete against 1–3 AI civilizations. It runs in the browser, mobile first, but also on desktop.
 
-**Play online:** https://finnkuehl.github.io/poleis/ (available after the first merge into `main`)
+**Play online:** https://finnkuehl.github.io/poleis/
+
+## Install it as an app (works offline)
+
+Open the online game once, then:
+
+- **Android (Chrome, Edge, Samsung Internet):** menu ⋮ → "Install app" (or "Add to Home screen").
+- **iPhone / iPad (Safari):** Share → "Add to Home Screen".
+- **Desktop Chrome / Edge:** the install icon at the right end of the address bar.
+
+After that the game starts from the home screen without the browser bar and also runs without internet. A new version loads quietly in the background and is used the next time you open the game. Note for iPhone: the installed app keeps its own saves, separate from the Safari tab.
+
+To try the offline build locally: `npm run build`, then `npx vite preview --base /poleis/` and open `http://localhost:4173/poleis/` (plain `npm run preview` serves the wrong base path).
 
 ## Requirements
 

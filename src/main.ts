@@ -5,6 +5,7 @@ import { createGameState, type GameSettings, type GameState } from './core/state
 import { gameConfig, MAP_SIZES, type MapSize } from './data/game';
 import { mapgenConfig } from './data/mapgen';
 import { en } from './i18n/en';
+import { registerServiceWorker } from './pwa/register';
 import { ALL_SLOTS, browserStorage, listSaves, loadGame, type SaveSlot } from './save';
 import { BOOT_INTENT_KEY, createGame, type GameOptions } from './ui/interaction';
 import {
@@ -15,6 +16,8 @@ import {
   randomSeed,
   type StartMenu,
 } from './ui';
+
+registerServiceWorker();
 
 // iOS Safari: prevent pinch-zoom of the whole page
 document.addEventListener('gesturestart', (event) => event.preventDefault());

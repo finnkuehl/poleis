@@ -16,6 +16,11 @@ export default tseslint.config(
     files: ['*.config.js', '*.config.ts'],
     languageOptions: { globals: globals.node },
   },
+  // Service worker (runs in the worker scope, not in the page)
+  {
+    files: ['public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
   // Architecture guard: core/ and ai/ are pure logic
   {
     files: ['src/core/**/*.ts', 'src/ai/**/*.ts'],
