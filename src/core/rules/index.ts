@@ -20,6 +20,7 @@ export * from './units';
 export * from './combat';
 export * from './capture';
 export * from './defense';
+export * from './fire';
 export * from './found';
 export * from './vision';
 export * from './economy';

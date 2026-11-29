@@ -96,7 +96,7 @@ export function hiddenEnemyIds(state: GameState, unit: Unit): Set<number> {
  * Movement points needed to enter `to`, or null if the unit cannot enter it by walking/sailing.
  * Only tiles explored by the unit's owner can be entered (the fog reveals nothing).
  * Land units: terrain cost, halved on a road (never below the minimum step cost); buildings do
- * not block. Ships: `seaStepCost` per water tile. Passengers never move by themselves, and
+ * not block, except enemy watchtowers. Ships: `seaStepCost` per water tile. Passengers never move by themselves, and
  * boarding / landing is not a normal step (see `reachableTiles`).
  */
 export function stepCost(
@@ -116,6 +116,8 @@ export function stepCost(
   if (sea && !TERRAIN[terrain].isWater) return null;
   const base = sea ? militaryConfig.seaStepCost : TERRAIN[terrain].moveCost;
   if (base === null) return null;
+  // Enemy watchtowers block the way (they must be attacked); own ones and other buildings do not.
+  if (!sea && enemyTowerAt(state, unit.owner, to)) return null;
   const blocked = state.units.some(
     (u) =>
       u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !ignoredUnitIds?.has(u.id),
@@ -124,6 +126,13 @@ export function stepCost(
   if (sea) return base;
   const cost = state.roads[i] ? base * militaryConfig.roadFactor : base;
   return Math.max(militaryConfig.minStepCost, cost);
+}
+
+/** Does an enemy watchtower of `owner` stand on the tile? Enemy watchtowers block movement. */
+export function enemyTowerAt(state: GameState, owner: Unit['owner'], h: Hex): boolean {
+  return state.buildings.some(
+    (b) => b.type === 'borderTower' && b.owner !== owner && hexEquals(b.hex, h),
+  );
 }
 
 /** Can the transport ship take one more passenger? */
@@ -164,7 +173,7 @@ function transitionTiles(
       // Land: free walkable land.
       const terrain = terrainAt(state.map, n);
       const base = terrain ? TERRAIN[terrain].moveCost : null;
-      if (base !== null && base !== undefined) {
+      if (base !== null && base !== undefined && !enemyTowerAt(state, unit.owner, n)) {
         out.push({ hex: n, cost: Math.max(militaryConfig.minStepCost, base), kind: 'land' });
       }
     }

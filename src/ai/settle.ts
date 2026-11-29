@@ -2,7 +2,7 @@
 
 import { distance, hexEquals, neighbors, range, type Hex } from '../core/hex';
 import { hexAtIndex, inBounds, terrainAt, tileIndex } from '../core/map';
-import { advanceCheck, checkFoundCity, planMoveOrder } from '../core/rules';
+import { advanceCheck, checkFoundCity, inFireRange, planMoveOrder } from '../core/rules';
 import type { Building, City, Unit } from '../core/state';
 import { aiConfig, militaryConfig, type TerrainId } from '../data';
 import type { AiContext } from './context';
@@ -309,7 +309,7 @@ function safeLeg(view: View, u: Unit, site: Hex, shooters: Building[]): Hex | nu
 
 /** Can a known enemy city or watchtower shoot at this tile? */
 function shotAt(shooters: Building[], h: Hex): boolean {
-  return shooters.some((b) => distance(b.hex, h) <= militaryConfig.defense.range);
+  return inFireRange(shooters, h);
 }
 
 function foundOk(view: View, u: Unit): boolean {

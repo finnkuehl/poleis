@@ -157,6 +157,10 @@ export function orderOutcomeText(
       return { text: fill(o.stoppedEnemy, { unit: name }), kind: 'error' };
     case 'blocked':
       return { text: fill(o.stoppedBlocked, { unit: name }), kind: 'error' };
+    case 'underFire':
+      return { text: fill(o.stoppedUnderFire, { unit: name }), kind: 'error' };
+    case 'fireAhead':
+      return { text: fill(o.stoppedFireAhead, { unit: name }), kind: 'error' };
   }
 }
 

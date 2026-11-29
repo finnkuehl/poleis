@@ -95,6 +95,16 @@ export interface MoveOrder {
   to: Hex;
   /** Ids of enemy units already seen during this order; they do not stop it. */
   seenEnemies: number[];
+  /**
+   * The order was given in full knowledge of enemy fire: its destination lay inside a known fire
+   * zone. Such an order is never stopped by fire. Missing = false (older saves).
+   */
+  intoFire?: boolean;
+  /**
+   * A city or watchtower shot the unit since it last walked (set by the defense shot, read and
+   * cleared by the walk). Missing = false.
+   */
+  shot?: boolean;
 }
 
 export interface Unit {

@@ -2,7 +2,7 @@
 import { playAiTurns, takeAiTurn } from '../ai';
 import { applyAction, type Action } from '../core/actions';
 import { hexEquals, type Hex } from '../core/hex';
-import { terrainAt, tileIndex } from '../core/map';
+import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import { TERRAIN, type TerrainId } from '../data/terrain';
 import {
   advanceCheck,
@@ -22,6 +22,7 @@ import {
   enemiesInSight,
   passengersOf,
   planMoveOrder,
+  fireZone,
   canAfford,
   canTrade,
   cityIdOf,
@@ -469,6 +470,7 @@ export async function createGame(
     confirm.hide();
     banner.hide();
     renderer.setHighlights([]);
+    showFireZone(null);
     renderer.setAttackTargets([]);
     renderer.setPathPreview(null);
     bottomBar.setMode('idle');
@@ -1256,9 +1258,26 @@ export async function createGame(
   function leaveUnitMode(): void {
     mode = { kind: 'idle' };
     renderer.setHighlights([]);
+    showFireZone(null);
     renderer.setAttackTargets([]);
     bottomBar.setMode('idle');
     showOrderPaths();
+  }
+
+  /** Signature of the fire zone currently drawn (the layer is repainted only when it changes). */
+  let fireZoneKey = '';
+
+  /** Tints the fire zone of known enemy cities and watchtowers while an own unit is selected. */
+  function showFireZone(unit: Unit | null): void {
+    const hexes: Hex[] = [];
+    if (unit) {
+      const zone = fireZone(state, PLAYER);
+      for (let i = 0; i < zone.length; i++) if (zone[i]) hexes.push(hexAtIndex(state.map, i));
+    }
+    const key = hexes.map((h) => `${h.q},${h.r}`).join(';');
+    if (key === fireZoneKey) return;
+    fireZoneKey = key;
+    renderer.setFireZone(hexes);
   }
 
   /** Redraws panel, highlights and red targets of the selected unit after any change. */
@@ -1280,6 +1299,7 @@ export async function createGame(
       return;
     }
     const reach = reachableTiles(state, unit.id, { ignoreHiddenUnits: true });
+    showFireZone(unit);
     renderer.setHighlights(
       reach.map((r) => r.hex),
       reach.filter((r) => r.kind === 'board').map((r) => r.hex),

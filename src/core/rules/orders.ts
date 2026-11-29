@@ -2,11 +2,12 @@
 // A unit with an order walks as far as it can each turn along the cheapest path.
 
 import { militaryConfig, TERRAIN, UNITS, type UnitId } from '../../data';
-import { distance, findPath, hexEquals, type Hex } from '../hex';
+import { distance, findPath, hexEquals, ring, type Hex } from '../hex';
 import { inBounds, terrainAt, tileIndex } from '../map';
-import type { GameState, PlayerId, Unit } from '../state';
+import type { Building, GameState, PlayerId, Unit } from '../state';
 import { updateCapturing } from './capture';
 import type { RuleError } from './errors';
+import { inFireRange, knownEnemyShooterBuildings } from './fire';
 import { hiddenEnemyIds, isShip, moveUnitTo, stepCost } from './movement';
 import { updateExplored, visibleTiles } from './vision';
 
@@ -28,7 +29,15 @@ export interface OrderPlan {
   guess: boolean;
 }
 
-export type OrderOutcome = 'underway' | 'arrived' | 'blocked' | 'enemySpotted';
+export type OrderOutcome =
+  | 'underway'
+  | 'arrived'
+  | 'blocked'
+  | 'enemySpotted'
+  // The unit was shot (city or watchtower fire) and its order was given without knowing the fire.
+  | 'underFire'
+  // The walk would end in range of an enemy city or watchtower the order did not know about.
+  | 'fireAhead';
 
 export interface OrderReport {
   unitId: number;
@@ -81,7 +90,79 @@ function planningCost(
   return stepCost(state, unit, from, to, hidden);
 }
 
-/** Cheapest path from the unit to `to` over known and assumed tiles, or the reason there is none. */
+/** The cheapest path to `to` for route planning: fire zone tiles cost extra so routes go around. */
+function pathTo(
+  state: GameState,
+  unit: Unit,
+  to: Hex,
+  hidden: ReadonlySet<number>,
+  knownOnly: boolean,
+  shooters: readonly Building[],
+) {
+  return findPath(
+    unit.hex,
+    to,
+    (a, b) => {
+      const cost = planningCost(state, unit, a, b, hidden, knownOnly);
+      if (cost === null) return null;
+      return shooters.length > 0 && inFireRange(shooters, b)
+        ? cost + militaryConfig.fireZoneStepCost
+        : cost;
+    },
+    { minStepCost: militaryConfig.minStepCost },
+  );
+}
+
+/** Can the unit stand on this explored tile (right domain, no unit there that it knows of)? */
+function standable(state: GameState, unit: Unit, h: Hex, hidden: ReadonlySet<number>): boolean {
+  if (!inBounds(state.map, h)) return false;
+  if (!state.players[unit.owner]?.explored[tileIndex(state.map, h)]) return false;
+  const terrain = terrainAt(state.map, h);
+  if (!terrain) return false;
+  if (isShip(unit) ? !TERRAIN[terrain].isWater : TERRAIN[terrain].moveCost === null) return false;
+  return !state.units.some(
+    (u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, h) && !hidden.has(u.id),
+  );
+}
+
+/**
+ * The destination is taken by an own unit: the nearest free tile around it that the unit can
+ * reach (smallest distance to the destination, then cheapest path, then lowest tile index).
+ * Returns the path to that tile, or null if there is none.
+ */
+function spreadPath(
+  state: GameState,
+  unit: Unit,
+  to: Hex,
+  hidden: ReadonlySet<number>,
+  knownOnly: boolean,
+  shooters: readonly Building[],
+): Hex[] | null {
+  for (let r = 1; r <= militaryConfig.spreadRadius; r++) {
+    let best: { path: Hex[]; cost: number; index: number } | null = null;
+    for (const h of ring(to, r)) {
+      // The unit's own tile is a fine spot as well: it simply stays there.
+      const here = hexEquals(h, unit.hex);
+      if (!here && !standable(state, unit, h, hidden)) continue;
+      const found = here
+        ? { path: [unit.hex], cost: 0 }
+        : pathTo(state, unit, h, hidden, knownOnly, shooters);
+      if (!found) continue;
+      const index = tileIndex(state.map, h);
+      if (!best || found.cost < best.cost || (found.cost === best.cost && index < best.index)) {
+        best = { path: found.path, cost: found.cost, index };
+      }
+    }
+    if (best) return best.path;
+  }
+  return null;
+}
+
+/**
+ * Cheapest path from the unit to `to` over known and assumed tiles, or the reason there is none.
+ * If an own unit stands on `to`, the path leads to the nearest free tile next to it instead
+ * (the last tile of the path is then the real destination).
+ */
 function findOrderPath(
   state: GameState,
   unit: Unit,
@@ -94,6 +175,7 @@ function findOrderPath(
   // Only an explored destination can be checked; an unexplored one is assumed fine.
   const targetKnown = state.players[unit.owner]?.explored[tileIndex(state.map, to)];
   if (knownOnly && !targetKnown) return noPath;
+  const shooters = knownEnemyShooterBuildings(state, unit.owner);
   if (targetKnown) {
     const terrain = terrainAt(state.map, to);
     // Ships sail to water tiles, land units walk to walkable land tiles.
@@ -101,22 +183,21 @@ function findOrderPath(
     if (isShip(unit) ? !TERRAIN[terrain].isWater : TERRAIN[terrain].moveCost === null) {
       return noPath;
     }
-    if (
-      state.units.some(
-        (u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !hidden.has(u.id),
-      )
-    ) {
-      return { ok: false, error: { code: 'destinationOccupied' } };
+    const occupant = state.units.find(
+      (u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !hidden.has(u.id),
+    );
+    if (occupant) {
+      // An enemy on the tile blocks; an own unit only makes the group spread out.
+      if (occupant.owner !== unit.owner) {
+        return { ok: false, error: { code: 'destinationOccupied' } };
+      }
+      const spread = spreadPath(state, unit, to, hidden, knownOnly, shooters);
+      return spread
+        ? { ok: true, path: spread }
+        : { ok: false, error: { code: 'destinationOccupied' } };
     }
   }
-  const found = findPath(
-    unit.hex,
-    to,
-    (a, b) => planningCost(state, unit, a, b, hidden, knownOnly),
-    {
-      minStepCost: militaryConfig.minStepCost,
-    },
-  );
+  const found = pathTo(state, unit, to, hidden, knownOnly, shooters);
   return found ? { ok: true, path: found.path } : noPath;
 }
 
@@ -181,6 +262,13 @@ export function enemiesInSight(state: GameState, unit: Unit): number[] {
 export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
   const order = unit.order;
   if (!order) return 'underway';
+  // Shot since the last walk: an order given without knowing the fire stops here.
+  const wasShot = order.shot === true;
+  delete order.shot;
+  if (wasShot && !order.intoFire) {
+    unit.order = null;
+    return 'underFire';
+  }
   const isNew = (id: number) => !order.seenEnemies.includes(id);
   if (enemiesInSight(state, unit).some(isNew)) {
     unit.order = null;
@@ -192,6 +280,7 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
     unit.order = null;
     return 'blocked';
   }
+  let movedHere = false;
   while (!unit.attacked && !hexEquals(unit.hex, order.to)) {
     const hidden = hiddenEnemyIds(state, unit);
     const found = findOrderPath(state, unit, order.to, hidden);
@@ -199,7 +288,16 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
       unit.order = null;
       return 'blocked';
     }
+    // An own unit took the destination: the order goes to the free tile next to it.
+    order.to = found.path[found.path.length - 1];
+    if (hexEquals(unit.hex, order.to)) break;
     const next = found.path[1];
+    // Without knowledge of the fire the unit never ends its turn in range of a known shooter
+    // (it may only start there and walk out).
+    if (!order.intoFire && endsInFire(state, unit, found.path, hidden, movedHere)) {
+      unit.order = null;
+      return 'fireAhead';
+    }
     // Null for an unexplored tile: a unit never steps into the fog (vision normally prevents this).
     const cost = stepCost(state, unit, unit.hex, next, hidden);
     if (cost === null) {
@@ -213,6 +311,7 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
       return 'blocked';
     }
     moveUnitTo(state, unit, next);
+    movedHere = true;
     unit.movesLeft = Math.max(0, unit.movesLeft - cost);
     unit.hasMoved = true;
     unit.acted = true;
@@ -228,6 +327,28 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
     return 'arrived';
   }
   return 'underway';
+}
+
+/**
+ * Would the rest of this turn's walk along `path` end on a tile a known enemy shooter reaches?
+ * A unit that starts in the zone and has not moved yet may walk out (or onwards) without stopping.
+ */
+function endsInFire(
+  state: GameState,
+  unit: Unit,
+  path: Hex[],
+  hidden: ReadonlySet<number>,
+  movedHere: boolean,
+): boolean {
+  const shooters = knownEnemyShooterBuildings(state, unit.owner);
+  if (shooters.length === 0) return false;
+  const costs: number[] = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    costs.push(planningCost(state, unit, path[i], path[i + 1], hidden) ?? 0);
+  }
+  const steps = stepsThisTurn(costs, 0, unit.movesLeft, unit.hasMoved);
+  if (steps === 0 || !inFireRange(shooters, path[steps])) return false;
+  return movedHere || !inFireRange(shooters, unit.hex);
 }
 
 /** Walks the orders of all units of the player (ascending unit id). Mutates the state. */
@@ -256,8 +377,13 @@ export function setMoveOrder(
   const planned = planMoveOrder(state, unitId, to);
   if (!planned.ok) return planned.error;
   const visible = visibleTiles(state, player);
+  // The real destination (a free tile next to `to` if an own unit stands on it).
+  const destination = planned.plan.path[planned.plan.path.length - 1];
+  const intoFire = inFireRange(knownEnemyShooterBuildings(state, player), destination);
+  const startHex = unit.hex;
   unit.order = {
-    to,
+    to: destination,
+    ...(intoFire ? { intoFire: true } : {}),
     seenEnemies: state.units
       .filter(
         (u) => u.owner !== player && u.aboard === null && visible[tileIndex(state.map, u.hex)],
@@ -265,6 +391,8 @@ export function setMoveOrder(
       .map((u) => u.id)
       .sort((a, b) => a - b),
   };
-  walkOrder(state, unit);
+  const outcome = walkOrder(state, unit);
+  // Refused if the unit could not even start because the walk would end in enemy fire.
+  if (outcome === 'fireAhead' && hexEquals(unit.hex, startHex)) return { code: 'fireAhead' };
   return null;
 }

@@ -295,6 +295,8 @@ export const en = {
     arrived: '{unit} arrived',
     stoppedEnemy: '{unit} stopped: enemy in sight',
     stoppedBlocked: '{unit} stopped: the way is blocked',
+    stoppedUnderFire: '{unit} stopped: under enemy fire',
+    stoppedFireAhead: '{unit} stopped: enemy fire ahead',
   },
   attack: {
     /** Labels on attackable enemies: damage, kill (skull), counterattack, own unit lost. */
@@ -427,6 +429,7 @@ export const en = {
     invalidAmount: 'Choose an amount of at least 1.',
     noPath: 'There is no path to this tile.',
     destinationOccupied: 'Another unit stands on that tile.',
+    fireAhead: 'Enemy fire ahead: the walk would end in range of an enemy city or watchtower.',
     roadNotAllowed: 'Roads can only be built on walkable land in your territory.',
     nothingToDemolish: 'There is nothing to demolish here.',
     cannotDemolishCityCenter: 'The city center cannot be demolished.',
