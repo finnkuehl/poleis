@@ -1,6 +1,8 @@
 // All visible game texts live here (English).
 export const en = {
   gameTitle: 'Poleis',
+  // The brand line under the logo (start menu, end screen).
+  brandTagline: 'Every polis starts with one hut.',
   renderError: 'The graphics could not be started. Please reload the page or try another browser.',
   terrain: {
     ocean: 'Ocean',
@@ -547,6 +549,8 @@ export const en = {
     reasonEliminated: 'Your last city fell.',
     reasonUnknown: 'The game is over after {turns}.',
     rankingTitle: 'Final ranking',
+    breakdownTitle: 'Where the points came from',
+    breakdownHint: 'Tap a civilization for its numbers.',
     newGame: 'New game',
     lookAtMap: 'Look at the map',
   },

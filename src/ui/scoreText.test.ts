@@ -3,7 +3,14 @@ import { scoreOf } from '../core/rules/score';
 import { createGameState } from '../core/state';
 import { wonderConfig } from '../data';
 import { en } from '../i18n/en';
-import { civName, scoreBreakdown, scoreRows, wonderText } from './scoreText';
+import {
+  civName,
+  SCORE_SOURCES,
+  scoreBreakdown,
+  scoreRows,
+  scoreSplits,
+  wonderText,
+} from './scoreText';
 
 describe('civName', () => {
   it('uses the typed name, trimmed, or the default name for the human', () => {
@@ -69,5 +76,43 @@ describe('scoreBreakdown', () => {
     expect(total.label).toBe(en.scores.total);
     expect(total.points).toBe(scoreOf(state, 0).total);
     expect(lines.slice(0, -1).reduce((sum, l) => sum + l.points, 0)).toBe(total.points);
+  });
+});
+
+describe('scoreSplits', () => {
+  it('lists every civilization in ranking order with one part per source', () => {
+    const state = createGameState('split', { settings: { aiCount: 3 } });
+    const splits = scoreSplits(state, 0);
+    expect(splits.map((s) => s.player)).toEqual(scoreRows(state, 0).map((r) => r.player));
+    for (const split of splits) {
+      expect(split.parts.map((p) => p.source)).toEqual([...SCORE_SOURCES]);
+      expect(split.parts.reduce((sum, p) => sum + p.points, 0)).toBe(split.total);
+      expect(split.total).toBe(scoreOf(state, split.player).total);
+    }
+    expect(splits.filter((s) => s.isViewer).map((s) => s.player)).toEqual([0]);
+  });
+
+  it('gives the leader a full bar and the others their share of it', () => {
+    const state = createGameState('split', { settings: { aiCount: 2 } });
+    // Extra land for player 1 makes it the clear leader.
+    for (let i = 0; i < 12; i++) state.territory[i] = 1;
+    const splits = scoreSplits(state, 0);
+    expect(splits[0].share).toBe(1);
+    for (const split of splits) {
+      expect(split.share).toBeCloseTo(split.total / splits[0].total);
+      expect(split.share).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('labels the parts with the texts of the scores sheet', () => {
+    const [first] = scoreSplits(createGameState('split'), 0);
+    expect(first.parts.map((p) => p.label)).toEqual([
+      en.scores.residents,
+      en.scores.buildings,
+      en.scores.territory,
+      en.scores.levels,
+      en.scores.temples,
+      en.scores.wonder,
+    ]);
   });
 });
