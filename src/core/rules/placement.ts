@@ -211,16 +211,28 @@ export function placementStatus(
     return { ok: false, reason: 'limit', limit: limitHit, terrains, towerCanHelp: false };
   }
   if (levelLocked) {
-    // A watchtower helps only in a city that already has the level and room for a tower.
+    // A watchtower helps only if it fits in the land of a city that already has the level
+    // and still has room for a tower.
+    const roomy = new Set(
+      state.cities
+        .filter((c) => {
+          const u = towerUsage(state, player, c.id);
+          return (
+            c.owner === player &&
+            CITY_LEVELS.indexOf(c.level) >= CITY_LEVELS.indexOf(def.minLevel) &&
+            u.used < u.max
+          );
+        })
+        .map((c) => c.id),
+    );
     const helps =
       type !== 'borderTower' &&
-      state.cities.some(
-        (c) =>
-          c.owner === player &&
-          CITY_LEVELS.indexOf(c.level) >= CITY_LEVELS.indexOf(def.minLevel) &&
-          towerUsage(state, player, c.id).used < towerUsage(state, player, c.id).max,
-      ) &&
-      towerCanHelp();
+      roomy.size > 0 &&
+      allHexes(map).some(
+        (h) =>
+          roomy.has(state.tileCity[tileIndex(map, h)]) &&
+          checkPlacement(state, player, 'borderTower', h, { ignoreCost: true }) === null,
+      );
     return {
       ok: false,
       reason: 'levelLocked',

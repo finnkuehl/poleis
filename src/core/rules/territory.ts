@@ -32,6 +32,22 @@ export function ownerAt(state: GameState, h: Hex): number {
   return i < 0 ? -1 : state.territory[i];
 }
 
+/**
+ * Like `territoryGain`, but only tiles the player has already explored, so the count never
+ * tells anything about land still hidden by fog.
+ */
+export function knownTerritoryGain(
+  state: GameState,
+  player: PlayerId,
+  hex: Hex,
+  radius: number,
+): Hex[] {
+  const explored = state.players.find((p) => p.id === player)?.explored;
+  return territoryGain(state, hex, radius).filter(
+    (h) => explored?.[tileIndex(state.map, h)] === true,
+  );
+}
+
 /** In-bounds tiles within `radius` of `hex` that nobody owns yet (what a claim would gain). */
 export function territoryGain(state: GameState, hex: Hex, radius: number): Hex[] {
   return range(hex, radius).filter(

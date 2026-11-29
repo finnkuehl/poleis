@@ -183,6 +183,13 @@ describe('placementStatus level lock', () => {
       level: 'polis',
     });
   });
+  it('no tower hint when the only free tower spots are in a city below the level', () => {
+    const s = twoCities();
+    // The Polis has tower room but no free tile; the Settlement has free tiles but is too low.
+    const st = placementStatus(s, 0, 'temple');
+    expect(st.ok === false && st.towerCanHelp).toBe(false);
+    expect(placementStatus(s, 0, 'borderTower')).toEqual({ ok: true });
+  });
   it('noFreeSpot when the Settlement tiles are taken, too', () => {
     const s = twoCities();
     addBuilding(s, 'house', at(5, 0));

@@ -278,4 +278,30 @@ describe('migration 5 -> 6', () => {
       old.territory.filter((o) => o !== -1).length + gained.length,
     );
   });
+
+  it('marks the new land of a Metropolis as explored', () => {
+    const old = structuredClone(state);
+    const city = old.cities[0];
+    city.level = 'metropolis';
+    old.players[0].explored = old.players[0].explored.map(() => false);
+    const s = fakeStorage();
+    s.setItem(
+      'poleis.save.auto',
+      JSON.stringify({
+        format: 'poleis-save',
+        version: 5,
+        savedAt: t1.toISOString(),
+        summary: { turn: 1 },
+        state: old,
+      }),
+    );
+    const res = loadGame(s, 'auto');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const ring = range(city.center, 4).filter((h) => tileIndex(res.state.map, h) >= 0);
+    for (const h of ring) {
+      const i = tileIndex(res.state.map, h);
+      if (res.state.tileCity[i] === city.id) expect(res.state.players[0].explored[i]).toBe(true);
+    }
+  });
 });

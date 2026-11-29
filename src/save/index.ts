@@ -2,6 +2,7 @@
 // Everything takes the storage as a parameter, so tests can use an in-memory fake.
 
 import { claimTerritory } from '../core/rules/territory';
+import { updateAllExplored } from '../core/rules/vision';
 import type { GameState } from '../core/state';
 import { CITY_LEVEL_DEFS, type CityLevel } from '../data';
 
@@ -168,6 +169,8 @@ export const MIGRATIONS: Record<number, (env: Record<string, unknown>) => Record
           c.id as number,
         );
       }
+      // The new land counts as seen: mark it explored (the player's own cities are always visible).
+      if (Array.isArray(state.players)) updateAllExplored(state as unknown as GameState);
       return env;
     },
   };

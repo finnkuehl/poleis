@@ -3,7 +3,8 @@ import { applyAction } from '../core/actions';
 import { connectedBuildingIds, emptyStock, previewProduction, scoreOf } from '../core/rules';
 import type { GameState, PlayerId } from '../core/state';
 import { addBuilding, addCity, at, makeTestState } from '../core/testing';
-import { BUILDINGS, populationConfig, type BuildingId } from '../data';
+import { distance, hexEquals, range } from '../core/hex';
+import { aiConfig, BUILDINGS, populationConfig, type BuildingId } from '../data';
 import { buildContext } from './context';
 import { economyCandidates, roadCandidates } from './economy';
 import { simulate, type SimulationResult } from './testing';
@@ -281,5 +282,103 @@ describe('border towers', () => {
       (c) => c.action?.type === 'build' && c.action.building === 'borderTower',
     );
     expect(second, 'a second tower is wished although the old limit was 1').toBeDefined();
+  });
+});
+
+describe('city nearly full: watchtower wish', () => {
+  /** A city whose land is built over except the outer ring; `outside` is the terrain around. */
+  function fullCity(outside: 'p' | 'o'): GameState {
+    const size = 13;
+    const rows = Array.from({ length: size }, (_, r) =>
+      [...Array(size).keys()]
+        .map((c) => (distance(at(c, r), at(6, 6)) <= 2 ? 'p' : outside))
+        .join(''),
+    );
+    const s = makeTestState(rows, { goods: { wood: 40, stone: 40, planks: 20 }, ownAll: false });
+    s.turn = 30;
+    addCity(s, at(6, 6), { residents: 10 });
+    addBuilding(s, 'woodcutter', at(5, 6));
+    // Build over everything in the territory except two tiles on its outer ring.
+    const center = at(6, 6);
+    let free = 0;
+    for (const h of range(center, 2)) {
+      if (hexEquals(h, center) || hexEquals(h, at(5, 6))) continue;
+      if (distance(h, center) === 2 && free < 2) {
+        free += 1;
+        continue;
+      }
+      addBuilding(s, 'house', h);
+    }
+    return s;
+  }
+  const cityFullWishes = (s: GameState): string[] =>
+    economyCandidates(buildContext(s, 0))
+      .filter((c) => c.reason.includes('runs out of land'))
+      .map((c) => c.reason);
+
+  it('builds one when the new land has open plains', () => {
+    expect(cityFullWishes(fullCity('p')).length).toBeGreaterThan(0);
+  });
+
+  it('does not waste the last tiles on a tower that only claims ocean', () => {
+    expect(cityFullWishes(fullCity('o'))).toEqual([]);
+  });
+});
+
+describe('buying for growth', () => {
+  /** An AI with a marketplace-like trade ability, plenty of drachmas and a food deficit. */
+  function hungry(deficit: number) {
+    const s = makeTestState(['ppppppp', 'ppppppp', 'ppppppp'], { goods: { drachmas: 1000 } });
+    s.turn = 60;
+    addCity(s, at(3, 1), { residents: 10 });
+    const ctx = buildContext(s, 0);
+    ctx.canTrade = true;
+    ctx.foodProd = 10;
+    ctx.foodNeed = 10 + deficit;
+    return ctx;
+  }
+  const grainBuys = (ctx: ReturnType<typeof hungry>): Candidate[] =>
+    economyCandidates(ctx).filter((c) => c.reason === 'buy grain: food is short');
+
+  it('buys food for a deficit within the limit', () => {
+    expect(grainBuys(hungry(4)).length).toBe(1);
+  });
+
+  it('still buys (for the capped part) when the deficit is above the limit', () => {
+    const limit = aiConfig.foodBuyMaxDeficit;
+    const lots = (c: Candidate): number =>
+      c.action?.type === 'trade' && c.action.direction === 'buy' ? c.action.lots : 0;
+    const big = grainBuys(hungry(limit + 5));
+    expect(big.length).toBe(1);
+    expect(lots(big[0])).toBeGreaterThan(0);
+    // Same amount as for a deficit exactly at the limit.
+    expect(lots(big[0])).toBe(lots(grainBuys(hungry(limit))[0]));
+  });
+});
+
+describe('buying goods for a settler', () => {
+  /** A cramped city on forest (walkable, no free plains) with a plains patch to settle. */
+  function crampedWithSite(withSite: boolean) {
+    const rows = Array.from({ length: 9 }, (_, r) =>
+      [...Array(24).keys()]
+        .map((c) => (withSite && c >= 9 && r >= 1 && r <= 7 ? 'p' : 'f'))
+        .join(''),
+    );
+    const s = makeTestState(rows, { goods: { drachmas: 1000 }, ownAll: false });
+    s.turn = 60;
+    addCity(s, at(3, 4), { residents: 10, radius: 1 });
+    const ctx = buildContext(s, 0);
+    ctx.canTrade = true;
+    return ctx;
+  }
+  const settlerBuys = (ctx: ReturnType<typeof crampedWithSite>): Candidate[] =>
+    economyCandidates(ctx).filter((c) => c.reason.endsWith('for a settler'));
+
+  it('buys the missing settler goods when a site exists', () => {
+    expect(settlerBuys(crampedWithSite(true)).length).toBeGreaterThan(0);
+  });
+
+  it('buys nothing when there is no site to settle', () => {
+    expect(settlerBuys(crampedWithSite(false))).toEqual([]);
   });
 });

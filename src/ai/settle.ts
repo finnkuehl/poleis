@@ -189,11 +189,25 @@ export function settlerCandidates(ctx: AiContext): Candidate[] {
     if (u.type !== 'settler' || u.order || u.attacked) continue;
     const group = `cmd:${u.id}`;
     if (ctx.skip.has(group)) continue;
-    // A site another own settler is already walking to is left to that settler.
-    const taken = view.units
-      .filter((o) => o.id !== u.id && o.type === 'settler' && o.order)
-      .map((o) => o.order!.to);
     const shooters = knownEnemyShooters(view);
+    // A settler standing in enemy fire range first walks out of it (it would be shot where it
+    // stands, and the fire-free route search finds nothing from inside the range).
+    if (shotAt(shooters, u.hex)) {
+      const out1 = nearestSafeTile(view, u, shooters);
+      if (out1) {
+        out.push({
+          action: { type: 'setOrder', unitId: u.id, to: out1 },
+          utility: M.utility.settleWalk,
+          reason: 'settler leaves the enemy fire range',
+          key: `cmd:${u.id}:leaveFire`,
+          group,
+          once: true,
+        });
+        continue;
+      }
+    }
+    // A site another own settler is already walking to is left to that settler.
+    const taken = takenSites(view, u, shooters);
     const sites = settleSites(view, u.hex).filter((s) => !taken.some((t) => hexEquals(t, s.hex)));
     if (sites.length > 0 && hexEquals(sites[0].hex, u.hex) && foundOk(view, u)) {
       out.push(found(u, 'found the city at the chosen site', M.utility.foundCity));
@@ -223,6 +237,44 @@ export function settlerCandidates(ctx: AiContext): Candidate[] {
     });
   }
   return out;
+}
+
+/**
+ * The sites other settlers with a walking order are heading for. The order only holds the
+ * next stopover, so the site is read back: the best site of that settler that lies nearest to
+ * its stopover (the stopover is the site itself on a short or safe walk).
+ */
+function takenSites(view: View, me: Unit, shooters: Building[]): Hex[] {
+  const taken: Hex[] = [];
+  for (const o of view.units) {
+    if (o.id === me.id || o.type !== 'settler' || !o.order) continue;
+    const to = o.order.to;
+    // The other settler may stand in fire range itself: then the search starts outside.
+    const from = shotAt(shooters, o.hex) ? (nearestSafeTile(view, o, shooters) ?? o.hex) : o.hex;
+    const sites = settleSites(view, from);
+    let best: Hex | null = null;
+    let bestDistance = Infinity;
+    for (const s of sites) {
+      const d = distance(s.hex, to);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = s.hex;
+      }
+    }
+    if (best) taken.push(best);
+  }
+  return taken;
+}
+
+/** The nearest tile outside enemy fire range that the settler can walk to, or null. */
+function nearestSafeTile(view: View, u: Unit, shooters: Building[]): Hex | null {
+  const { order } = landSearch(view, u.hex);
+  for (const i of order) {
+    const h = hexAtIndex(view.state.map, i);
+    if (shotAt(shooters, h) || view.occupied.has(i)) continue;
+    if (planMoveOrder(view.state, u.id, h, { knownOnly: true }).ok) return h;
+  }
+  return null;
 }
 
 /**

@@ -30,6 +30,7 @@ import {
   buildingCost,
   checkPlacement,
   connectedBuildingIds,
+  knownTerritoryGain,
   missingGoods,
   ownerAt,
   planRoad,
@@ -610,7 +611,12 @@ export async function createGame(
           stats: cityStats(afterProduction, cityId, production),
           check,
           landGain: check.to
-            ? territoryGain(state, city.center, CITY_LEVEL_DEFS[check.to].territoryRadius).length
+            ? knownTerritoryGain(
+                state,
+                PLAYER,
+                city.center,
+                CITY_LEVEL_DEFS[check.to].territoryRadius,
+              ).length
             : undefined,
           stock: stockOf(afterProduction),
           onAdvance: check.to ? () => askAdvance(cityId) : undefined,

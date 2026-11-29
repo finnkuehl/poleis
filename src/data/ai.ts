@@ -184,6 +184,9 @@ export const aiConfig = {
   // A city with at most this many free plains/hills tiles builds a watchtower (see
   // `utility.towerCityFull`), as long as its level still allows one.
   towerWhenCityFree: 4,
+  // That tower must claim at least this many new plains/hills tiles (a tower that only claims
+  // ocean or mountains gives the city no room to build and would be wasted).
+  towerCityFullMinOpen: 2,
   // A tower must claim at least this many new tiles.
   towerMinGain: 3,
   // Value of a newly claimed tile by terrain; terrain a wish needs counts `neededTerrainValue`.

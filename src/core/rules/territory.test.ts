@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction } from '../actions';
 import { tileIndex } from '../map';
 import { addCity, at, makeTestState } from '../testing';
-import { claimTerritory, ownerAt, territoryGain } from './territory';
+import { claimTerritory, knownTerritoryGain, ownerAt, territoryGain } from './territory';
 
 const rows = Array.from({ length: 9 }, () => 'ppppppppp');
 
@@ -66,5 +66,17 @@ describe('border tower', () => {
     expect(territoryGain(s, at(0, 0), 2).length).toBeLessThan(open);
     s.territory[tileIndex(s.map, at(4, 5))] = 1;
     expect(territoryGain(s, at(4, 4), 2)).toHaveLength(open - 1);
+  });
+});
+
+describe('knownTerritoryGain', () => {
+  it('counts only free tiles the player has explored', () => {
+    const s = makeTestState(['ppppp'], { ownAll: false, explored: false });
+    const all = territoryGain(s, at(2, 0), 2).length;
+    expect(all).toBe(5);
+    expect(knownTerritoryGain(s, 0, at(2, 0), 2)).toHaveLength(0);
+    s.players[0].explored[0] = true;
+    s.players[0].explored[1] = true;
+    expect(knownTerritoryGain(s, 0, at(2, 0), 2)).toHaveLength(2);
   });
 });
