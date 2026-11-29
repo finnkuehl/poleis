@@ -39,5 +39,7 @@ export const economyConfig = {
     payTurns: 5,
     // Warn when at least this many residents have no job.
     idleWorkers: 3,
+    // Warn when a settler has been waiting without an order for this many turns in a row.
+    settlerIdleTurns: 2,
   },
 } as const;

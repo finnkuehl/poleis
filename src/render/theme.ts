@@ -791,6 +791,13 @@ export const theme = {
   highlightColor: 0xffffff,
   highlightFillAlpha: 0.28,
   highlightWidth: 2,
+  /** Fire zone of enemy cities and watchtowers (shown while an own unit is selected): soft red fill, thin edge */
+  fireZone: {
+    color: 0xd23b2e,
+    fillAlpha: 0.2,
+    edgeAlpha: 0.45,
+    edgeWidth: 1,
+  },
   /** Anchor marker on a boardable ship tile: ring size (share of the hex size), colors */
   boardMark: {
     radiusFactor: 0.26,

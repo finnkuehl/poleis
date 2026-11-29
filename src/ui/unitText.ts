@@ -67,6 +67,24 @@ export function attackLabel(preview: CombatPreview): string {
   });
 }
 
+/**
+ * One line that explains the attack labels on the map, e.g.
+ * "−4 damage · ↩3 counterattack · ✖ your unit dies · ☠ enemy dies". Only the symbols that
+ * appear on at least one of these labels are named; null when there is no label at all.
+ */
+export function attackLegend(previews: readonly CombatPreview[]): string | null {
+  if (previews.length === 0) return null;
+  const a = en.attack;
+  const parts = [fill(a.legendDamage, { n: previews[0].damage })];
+  const counter = previews.find((p) => !p.defenderDies && p.counter > 0);
+  if (counter) parts.push(fill(a.legendCounter, { n: counter.counter }));
+  if (previews.some((p) => !p.defenderDies && p.counter > 0 && p.attackerDies)) {
+    parts.push(a.legendOwnDies);
+  }
+  if (previews.some((p) => p.defenderDies)) parts.push(a.legendEnemyDies);
+  return parts.join(' \u00B7 ');
+}
+
 export interface TrainOption {
   id: UnitId;
   state: 'ok' | 'unaffordable' | 'locked' | 'noResidents';
@@ -157,6 +175,10 @@ export function orderOutcomeText(
       return { text: fill(o.stoppedEnemy, { unit: name }), kind: 'error' };
     case 'blocked':
       return { text: fill(o.stoppedBlocked, { unit: name }), kind: 'error' };
+    case 'underFire':
+      return { text: fill(o.stoppedUnderFire, { unit: name }), kind: 'error' };
+    case 'fireAhead':
+      return { text: fill(o.stoppedFireAhead, { unit: name }), kind: 'error' };
   }
 }
 

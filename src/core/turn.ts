@@ -27,6 +27,7 @@ import { healAndResetUnits, runUpkeep, spawnUnits } from './rules/units';
 export function endTurn(state: GameState): GameState {
   const next = structuredClone(state);
   if (next.players.find((p) => p.id === next.currentPlayer)?.isHuman) next.events = [];
+  countIdleSettlers(next);
   const previous = { turn: next.turn, currentPlayer: next.currentPlayer };
   advanceToNextPlayer(next);
   // The turn limit is over: the game ends on points and does not enter the next turn.
@@ -82,6 +83,19 @@ export function endTurn(state: GameState): GameState {
   next.lastReport = report;
   updateAllExplored(next);
   return next;
+}
+
+/**
+ * Settlers of the player who ends the turn: +1 idle turn when they have no order and neither
+ * moved nor acted this turn; otherwise the counter is reset (a founding settler is gone anyway).
+ */
+function countIdleSettlers(state: GameState): void {
+  for (const u of state.units) {
+    if (u.owner !== state.currentPlayer || u.type !== 'settler') continue;
+    if (!u.order && !u.acted && !u.hasMoved && u.aboard === null)
+      u.idleTurns = (u.idleTurns ?? 0) + 1;
+    else delete u.idleTurns;
+  }
 }
 
 /** Sets `currentPlayer` to the next alive, non-passive player; raises `turn` when the order wraps. */

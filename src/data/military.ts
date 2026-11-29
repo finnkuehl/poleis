@@ -37,6 +37,14 @@ export const militaryConfig = {
   // Test mode (&sandbox): distance between the human city and the passive enemy city.
   // The spot closest to `preferred` within min..max is used.
   sandboxEnemyDistance: { min: 6, max: 9, preferred: 7 },
+  // Route planning: extra cost for every path tile inside the fire zone of an enemy city center
+  // or watchtower (a tile such a building can shoot at). Move orders then walk around the zone
+  // if the detour costs less than this per tile. Higher = units avoid enemy fire more strictly.
+  // Only buildings the player has already explored count (the fog hides the rest).
+  fireZoneStepCost: 6,
+  // Group spreading: if the destination of a move order is taken by an own unit, the unit goes
+  // to the nearest free tile within this many tiles of the destination.
+  spreadRadius: 3,
   // Vision range of units, in tiles.
   visionUnit: 2,
   // Vision range of city centers and border towers, in tiles.

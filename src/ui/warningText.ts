@@ -12,11 +12,19 @@ export type WarningAction =
   /** Go straight to placing this building in that city (falls back to the build menu / a note). */
   | { kind: 'place'; building: BuildingId; cityId: number }
   | { kind: 'overview' }
-  | { kind: 'tile'; hex: Hex };
+  | { kind: 'tile'; hex: Hex }
+  /** Select this own unit. */
+  | { kind: 'unit'; unitId: number };
 
 /** One display line, e.g. "Argos is full – build a house". */
-export function formatWarning(w: Warning): string {
+export function formatWarning(w: Warning, civ: (id: number) => string = () => ''): string {
   switch (w.kind) {
+    case 'beingCaptured':
+      return fill(en.warnings.beingCaptured, { civ: civ(w.by), city: cityName(w.nameIndex) });
+    case 'settlerWaiting':
+      return w.count === 1
+        ? en.warnings.settlerWaitingOne
+        : fill(en.warnings.settlerWaitingMany, { n: w.count });
     case 'cityFull':
       return fill(en.warnings.cityFull, { city: cityName(w.nameIndex) });
     case 'foodRunsOut':
@@ -56,6 +64,10 @@ export function formatWarning(w: Warning): string {
 /** The place a warning opens: build menu, overview or the first affected tile. */
 export function warningAction(w: Warning): WarningAction {
   switch (w.kind) {
+    case 'beingCaptured':
+      return { kind: 'tile', hex: w.hex };
+    case 'settlerWaiting':
+      return { kind: 'unit', unitId: w.unitId };
     case 'cityFull':
       return { kind: 'place', building: 'house', cityId: w.cityId };
     case 'idleWorkers':
@@ -74,6 +86,10 @@ export function warningAction(w: Warning): WarningAction {
 /** Small symbol in front of a line. */
 export function warningIcon(w: Warning): string {
   switch (w.kind) {
+    case 'beingCaptured':
+      return '\u{2694}';
+    case 'settlerWaiting':
+      return '\u{1F9ED}';
     case 'cityFull':
       return '\u{1F3E0}';
     case 'foodRunsOut':

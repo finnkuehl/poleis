@@ -95,6 +95,16 @@ export interface MoveOrder {
   to: Hex;
   /** Ids of enemy units already seen during this order; they do not stop it. */
   seenEnemies: number[];
+  /**
+   * The order was given in full knowledge of enemy fire: its destination lay inside a known fire
+   * zone. Such an order is never stopped by fire. Missing = false (older saves).
+   */
+  intoFire?: boolean;
+  /**
+   * A city or watchtower shot the unit since it last walked (set by the defense shot, read and
+   * cleared by the walk). Missing = false.
+   */
+  shot?: boolean;
 }
 
 export interface Unit {
@@ -121,6 +131,11 @@ export interface Unit {
    * shares the ship's hex and moves with it.
    */
   aboard: number | null;
+  /**
+   * Settlers only: full turns the settler has stood idle (no order, did not move or act).
+   * Counted when its owner ends the turn. Missing = 0, so old saves need no migration.
+   */
+  idleTurns?: number;
 }
 
 /** A unit ordered in a barracks; it appears at the start of the owner's next turn. */

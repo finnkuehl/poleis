@@ -54,6 +54,8 @@ export interface EconomyLayers {
   /** `board`: tiles that also get an anchor marker (boarding a ship). */
   setHighlights(hexes: readonly Hex[], board?: readonly Hex[]): void;
   setPathPreview(path: readonly Hex[] | null, newTiles: readonly Hex[]): void;
+  /** Red tint on the tiles enemy cities and watchtowers can shoot at; [] clears. */
+  setFireZone(hexes: readonly Hex[]): void;
 }
 
 function flatCorners(c: Point): number[] {
@@ -177,6 +179,8 @@ export function createEconomyLayers(art: ArtSet = NO_ART): EconomyLayers {
   const labels = new Container();
   const badges = new Graphics();
   const highlights = new Graphics();
+  // Fire zone tint, drawn under the highlights
+  const fireZone = new Graphics();
 
   /** One name banner per city id (created/destroyed when cities appear/disappear). */
   const banners = new Map<number, CityBanner>();
@@ -470,7 +474,7 @@ export function createEconomyLayers(art: ArtSet = NO_ART): EconomyLayers {
   return {
     below: [tint, border, roads.roads, ground, objects, labels, badges],
     sorted: objects,
-    above: [highlights, roads.preview],
+    above: [fireZone, highlights, roads.preview],
     update(state, statuses, viewer) {
       drawTerritory(state, viewer);
       // Repaints only when the road network (as the viewer may see it) changed
@@ -488,6 +492,20 @@ export function createEconomyLayers(art: ArtSet = NO_ART): EconomyLayers {
           .poly(flatCorners(hexToPixel(h, hexSize)))
           .fill({ color: theme.highlightColor, alpha: theme.highlightFillAlpha })
           .stroke({ color: theme.highlightColor, width: theme.highlightWidth, join: 'round' });
+      }
+    },
+    setFireZone(hexes) {
+      fireZone.clear();
+      for (const h of hexes) {
+        fireZone
+          .poly(flatCorners(hexToPixel(h, hexSize)))
+          .fill({ color: theme.fireZone.color, alpha: theme.fireZone.fillAlpha })
+          .stroke({
+            color: theme.fireZone.color,
+            width: theme.fireZone.edgeWidth,
+            alpha: theme.fireZone.edgeAlpha,
+            join: 'round',
+          });
       }
     },
     setPathPreview(path, newTiles) {

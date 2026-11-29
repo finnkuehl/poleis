@@ -2,7 +2,7 @@
 import { playAiTurns, takeAiTurn } from '../ai';
 import { applyAction, type Action } from '../core/actions';
 import { hexEquals, type Hex } from '../core/hex';
-import { terrainAt, tileIndex } from '../core/map';
+import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import { TERRAIN, type TerrainId } from '../data/terrain';
 import {
   advanceCheck,
@@ -19,9 +19,9 @@ import {
   economyOverview,
   warnings,
   type Warning,
-  enemiesInSight,
   passengersOf,
   planMoveOrder,
+  fireZone,
   canAfford,
   canTrade,
   cityIdOf,
@@ -45,9 +45,11 @@ import {
   validPlacements,
   workersNeeded,
   type BuildingStatus,
+  type OrderOutcome,
   type OrderPlan,
 } from '../core/rules';
-import type { Building, GameState, Unit } from '../core/state';
+import type { CombatPreview } from '../core/rules/combat';
+import type { Building, GameEvent, GameState, Unit } from '../core/state';
 import { militaryConfig } from '../data';
 import { healthText } from './buildingText';
 import {
@@ -107,6 +109,7 @@ import {
   createTileInfoPanel,
   createToast,
   attackLabel,
+  attackLegend,
   civName,
   eventLines,
   formatSaveError,
@@ -115,6 +118,7 @@ import {
   aboardState,
   aboardText,
   inUnitCycle,
+  orderOutcomeText,
   trainOptions,
   turnSummary,
 } from './index';
@@ -205,6 +209,7 @@ export async function createGame(
     },
   });
   const warningSheet = createWarningSheet(uiContainer, {
+    civName: (id) => civName(state, id),
     onPick: (w) => {
       if (state.result) return;
       const action = warningAction(w);
@@ -228,6 +233,9 @@ export async function createGame(
         } else if (canAfford(stockOf(state), buildingCost(state, PLAYER, id)))
           startPlacing(id, spots);
         else toggleBuildMenu();
+      } else if (action.kind === 'unit') {
+        const unit = state.units.find((u) => u.id === action.unitId && u.owner === PLAYER);
+        if (unit) enterUnitMode(unit);
       } else if (action.kind === 'overview') {
         closeSheets();
         economySheet.open(economyOverview(state, PLAYER));
@@ -405,6 +413,7 @@ export async function createGame(
       for (const c of state.cities) cityNames[c.id] = cityName(c.nameIndex);
       lines.push(...turnSummary(report, { canAdvance, spawnedUnits, cityNames }));
     }
+    showLostCities();
     if (lines.length === 0) return;
     const isError = lines.some((l) => l.kind === 'error');
     toast.show(
@@ -412,6 +421,51 @@ export async function createGame(
       isError ? 'error' : 'info',
       3000 + 1000 * (lines.length - 1),
     );
+  }
+
+  /**
+   * Own cities captured during the rivals' turns: ONE notice that must be dismissed (OK), for all
+   * cities lost this round. Not after the game is over (the end screen handles that).
+   */
+  function showLostCities(): void {
+    if (state.result) return;
+    const lost = state.events.filter(
+      (e): e is Extract<GameEvent, { type: 'cityCaptured' }> =>
+        e.type === 'cityCaptured' && e.from === PLAYER,
+    );
+    if (lost.length === 0) return;
+    const describe = (e: (typeof lost)[number]) => {
+      const city = state.cities.find((c) => c.id === e.cityId);
+      return {
+        civ: civName(state, e.by),
+        city: city ? cityName(city.nameIndex) : en.cityPanel.fallbackName,
+      };
+    };
+    // A plain notice: OK (or a tap that cancels it) just closes it; it is sticky against resets.
+    const done = (): void => {};
+    panel.hide();
+    if (lost.length === 1) {
+      const values = describe(lost[0]);
+      confirm.show({
+        title: fill(en.events.cityLostTitle, values),
+        lines: [fill(en.events.cityLostDetail, values)],
+        confirmLabel: en.events.cityLostOk,
+        hideCancel: true,
+        sticky: true,
+        onConfirm: done,
+        onCancel: done,
+      });
+      return;
+    }
+    confirm.show({
+      title: fill(en.events.citiesLostTitle, { n: lost.length }),
+      lines: lost.map((e) => fill(en.events.citiesLostLine, describe(e))),
+      confirmLabel: en.events.cityLostOk,
+      hideCancel: true,
+      sticky: true,
+      onConfirm: done,
+      onCancel: done,
+    });
   }
 
   let autosaveFailureShown = false;
@@ -466,9 +520,10 @@ export async function createGame(
     menuOpen = false;
     menu.close();
     closeSheets();
-    confirm.hide();
+    confirm.hideUnlessSticky();
     banner.hide();
     renderer.setHighlights([]);
+    showFireZone(null);
     renderer.setAttackTargets([]);
     renderer.setPathPreview(null);
     bottomBar.setMode('idle');
@@ -531,6 +586,9 @@ export async function createGame(
    * `undoUnit`: the action is a move of this unit that can be taken back, provided it revealed
    * nothing new. Every other action clears the undo stack.
    */
+  /** How the first walk of the last accepted move order ended (set by `commit`). */
+  let lastOrderOutcome: OrderOutcome | undefined;
+
   function commit(action: Action, undoUnit?: number): boolean {
     const before = state;
     const result = applyAction(state, action);
@@ -538,6 +596,7 @@ export async function createGame(
       toast.show(formatError(result.error), 'error');
       return false;
     }
+    lastOrderOutcome = result.orderOutcome;
     state = result.state;
     if (action.type === 'endTurn') skippedUnits.clear();
     if (undoUnit !== undefined && revealsNothing(before, state, PLAYER)) {
@@ -807,6 +866,10 @@ export async function createGame(
     const cap = UNITS[unit.type].capacity;
     const ship = unit.aboard === null ? null : state.units.find((u) => u.id === unit.aboard);
     panel.showUnit({
+      legend:
+        own && mode.kind === 'unit' && mode.unitId === unit.id
+          ? (attackLegend(attackPreviews(unit).map((t) => t.preview)) ?? undefined)
+          : undefined,
       hex: unit.hex,
       terrain,
       unit,
@@ -941,12 +1004,11 @@ export async function createGame(
       refreshUnitMode();
       return;
     }
-    const after = state.units.find((u) => u.id === unit.id);
+    // The reason the first walk stopped (enemy in sight, blocked, enemy fire ahead), if it did.
+    const outcome = lastOrderOutcome;
     let stopped: string | undefined;
-    if (after && !after.order && !hexEquals(after.hex, hex)) {
-      const text =
-        enemiesInSight(state, after).length > 0 ? en.orders.stoppedEnemy : en.orders.stoppedBlocked;
-      stopped = fill(text, { unit: en.units[after.type] });
+    if (outcome && outcome !== 'underway' && outcome !== 'arrived') {
+      stopped = orderOutcomeText(outcome, unit.type).text;
     }
     afterUnitAction(unit.id, stopped, stopped ? 'error' : 'info');
   }
@@ -1256,9 +1318,26 @@ export async function createGame(
   function leaveUnitMode(): void {
     mode = { kind: 'idle' };
     renderer.setHighlights([]);
+    showFireZone(null);
     renderer.setAttackTargets([]);
     bottomBar.setMode('idle');
     showOrderPaths();
+  }
+
+  /** Signature of the fire zone currently drawn (the layer is repainted only when it changes). */
+  let fireZoneKey = '';
+
+  /** Tints the fire zone of known enemy cities and watchtowers while an own unit is selected. */
+  function showFireZone(unit: Unit | null): void {
+    const hexes: Hex[] = [];
+    if (unit) {
+      const zone = fireZone(state, PLAYER);
+      for (let i = 0; i < zone.length; i++) if (zone[i]) hexes.push(hexAtIndex(state.map, i));
+    }
+    const key = hexes.map((h) => `${h.q},${h.r}`).join(';');
+    if (key === fireZoneKey) return;
+    fireZoneKey = key;
+    renderer.setFireZone(hexes);
   }
 
   /** Redraws panel, highlights and red targets of the selected unit after any change. */
@@ -1280,27 +1359,27 @@ export async function createGame(
       return;
     }
     const reach = reachableTiles(state, unit.id, { ignoreHiddenUnits: true });
+    showFireZone(unit);
     renderer.setHighlights(
       reach.map((r) => r.hex),
       reach.filter((r) => r.kind === 'board').map((r) => r.hex),
     );
     renderer.setAttackTargets(
-      visibleTargets(unit)
-        .map((t) => ({
-          hex: t.hex,
-          label: attackLabel(combatPreview(state, unit.id, t.id)),
-        }))
-        .concat(
-          visibleTowerTargets(unit)
-            .filter((b) => towerTargetAt(unit, b.hex))
-            .map((b) => ({
-              hex: b.hex,
-              label: attackLabel(towerCombatPreview(state, unit.id, b.id)),
-            })),
-        ),
+      attackPreviews(unit).map((t) => ({ hex: t.hex, label: attackLabel(t.preview) })),
     );
     showUnitPanel(unit);
     showOrderPaths();
+  }
+
+  /** The attack targets that carry a label (units and towers in reach) with their predictions. */
+  function attackPreviews(unit: Unit): { hex: Hex; preview: CombatPreview }[] {
+    return visibleTargets(unit)
+      .map((t) => ({ hex: t.hex, preview: combatPreview(state, unit.id, t.id) }))
+      .concat(
+        visibleTowerTargets(unit)
+          .filter((b) => towerTargetAt(unit, b.hex))
+          .map((b) => ({ hex: b.hex, preview: towerCombatPreview(state, unit.id, b.id) })),
+      );
   }
 
   /** Enemy watchtowers in reach on tiles the player currently sees. */

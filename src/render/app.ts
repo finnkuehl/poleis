@@ -42,6 +42,8 @@ export interface Renderer {
   /** Highlights valid tiles; [] clears. */
   /** `board`: tiles that also get an anchor marker (boarding an own ship). */
   setHighlights(hexes: readonly Hex[], board?: readonly Hex[]): void;
+  /** Red tint on the tiles enemy cities and watchtowers can shoot at; [] clears. */
+  setFireZone(hexes: readonly Hex[]): void;
   /** Road preview along `path` (dots on `newTiles`); null clears. */
   setPathPreview(path: readonly Hex[] | null, newTiles?: readonly Hex[]): void;
   /** Draws move-order paths (faint for units on their way, active for the selected one); [] clears. */
@@ -183,6 +185,7 @@ export async function createRenderer(
     selectTile,
     setRevealAll: view.setRevealAll,
     setHighlights: view.setHighlights,
+    setFireZone: view.setFireZone,
     setAttackTargets: view.setAttackTargets,
     setPathPreview: (path, newTiles = []) => view.setPathPreview(path, newTiles),
     setOrderPaths: view.setOrderPaths,

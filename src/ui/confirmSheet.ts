@@ -8,6 +8,10 @@ export interface ConfirmOptions {
   confirmLabel: string;
   /** Danger style (wine) for destructive actions. */
   danger?: boolean;
+  /** Hide the Cancel button (a plain notice with one OK button). */
+  hideCancel?: boolean;
+  /** A sticky sheet (e.g. the city-lost notice) is not closed by `hideUnlessSticky`. */
+  sticky?: boolean;
   /** If set, the confirm button is disabled and this reason is shown. */
   disabledReason?: string;
   /**
@@ -25,6 +29,8 @@ export function createConfirmSheet(root: HTMLElement): {
   /** Hides the sheet via the cancel path (runs onCancel) if it is open. */
   cancel(): void;
   hide(): void;
+  /** Hides the sheet unless the open one is sticky (a tap on the map must not hide it unseen). */
+  hideUnlessSticky(): void;
 } {
   const sheet = el('section', 'sheet confirm-sheet');
   sheet.hidden = true;
@@ -79,6 +85,9 @@ export function createConfirmSheet(root: HTMLElement): {
   );
 
   return {
+    hideUnlessSticky() {
+      if (!current?.sticky) hide();
+    },
     show(o) {
       current = o;
       title.textContent = o.title;
@@ -91,6 +100,7 @@ export function createConfirmSheet(root: HTMLElement): {
       const reasonText = o.disabledReason ?? o.alt?.disabledReason ?? '';
       reason.textContent = reasonText;
       reason.hidden = !reasonText;
+      cancelBtn.hidden = Boolean(o.hideCancel);
       confirmBtn.textContent = o.confirmLabel;
       confirmBtn.className = `btn ${o.alt ? 'btn--secondary' : o.danger ? 'btn--danger' : 'btn--primary'}`;
       confirmBtn.disabled = Boolean(o.disabledReason);

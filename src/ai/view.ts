@@ -3,7 +3,7 @@
 
 import { distance, hexEquals, neighbors, type Hex } from '../core/hex';
 import { hexAtIndex, inBounds, terrainAt, tileIndex } from '../core/map';
-import { visibleTiles } from '../core/rules';
+import { knownEnemyShooterBuildings, visibleTiles } from '../core/rules';
 import type { Building, City, GameState, PlayerId, Unit } from '../core/state';
 import { aiConfig, TERRAIN, UNITS } from '../data';
 import type { AiContext } from './context';
@@ -93,17 +93,10 @@ export function isEnemyCenter(view: View, h: Hex): boolean {
 
 /**
  * Buildings of other alive civilizations that shoot (city centers and watchtowers) and stand
- * on an explored tile (fairness: the AI only knows what it has seen).
+ * on an explored tile (fairness: the AI only knows what it has seen). Rule lives in core.
  */
 export function knownEnemyShooters(view: View): Building[] {
-  const alive = new Set(view.state.players.filter((p) => p.alive).map((p) => p.id));
-  return view.state.buildings.filter(
-    (b) =>
-      b.owner !== view.me &&
-      alive.has(b.owner) &&
-      (b.type === 'cityCenter' || b.type === 'borderTower') &&
-      view.explored[tileIndex(view.state.map, b.hex)],
-  );
+  return knownEnemyShooterBuildings(view.state, view.me);
 }
 
 /** Is the tile inside the player's own territory? */

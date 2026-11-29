@@ -75,6 +75,8 @@ export function runDefense(state: GameState, player: PlayerId): void {
     if (!target) continue;
     const damage = Math.min(shotDamage(state, b), target.hp);
     target.hp -= damage;
+    // A unit on a move order was hit: the order stops at the start of its turn (see walkOrder).
+    if (target.order) target.order.shot = true;
     const killed = target.hp <= 0;
     addEvent(state, {
       type: 'defenseShot',

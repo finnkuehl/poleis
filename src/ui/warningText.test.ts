@@ -48,6 +48,32 @@ describe('formatWarning', () => {
   });
 });
 
+describe('capture and settler warnings', () => {
+  it('names the capturer and the city', () => {
+    const w: Warning = {
+      kind: 'beingCaptured',
+      cityId: 1,
+      nameIndex: 0,
+      by: 1,
+      hex: { q: 1, r: 1 },
+    };
+    expect(formatWarning(w, () => 'Sparta')).toBe('Sparta is capturing Argos!');
+    expect(warningAction(w)).toEqual({ kind: 'tile', hex: { q: 1, r: 1 } });
+  });
+  it('uses singular and plural for waiting settlers and selects the unit', () => {
+    expect(formatWarning({ kind: 'settlerWaiting', unitId: 4, count: 1 })).toBe(
+      'A settler is waiting for orders',
+    );
+    expect(formatWarning({ kind: 'settlerWaiting', unitId: 4, count: 2 })).toBe(
+      '2 settlers are waiting for orders',
+    );
+    expect(warningAction({ kind: 'settlerWaiting', unitId: 4, count: 2 })).toEqual({
+      kind: 'unit',
+      unitId: 4,
+    });
+  });
+});
+
 describe('warningAction', () => {
   it('places a house, opens the build menu, the overview or the tile', () => {
     const hex = { q: 1, r: 2 };

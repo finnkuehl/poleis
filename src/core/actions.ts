@@ -41,6 +41,7 @@ import {
   unitAt,
   scaleGoods,
   setMoveOrder,
+  type OrderOutcome,
   updateAllExplored,
   workersNeeded,
   type RuleError,
@@ -65,7 +66,14 @@ export type Action =
   | { type: 'train'; barracksId: number; unit: UnitId }
   | { type: 'endTurn' };
 
-export type ActionResult = { ok: true; state: GameState } | { ok: false; error: RuleError };
+export type ActionResult =
+  | {
+      ok: true;
+      state: GameState;
+      /** setOrder only: how the first walk of the new order ended. */
+      orderOutcome?: OrderOutcome;
+    }
+  | { ok: false; error: RuleError };
 
 const fail = (error: RuleError): ActionResult => ({ ok: false, error });
 
@@ -245,8 +253,10 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       return { ok: true, state: next };
     }
     case 'setOrder': {
-      const error = setMoveOrder(next, player, action.unitId, action.to);
-      return error ? fail(error) : { ok: true, state: next };
+      const set = setMoveOrder(next, player, action.unitId, action.to);
+      return 'error' in set
+        ? fail(set.error)
+        : { ok: true, state: next, orderOutcome: set.outcome };
     }
     case 'cancelOrder': {
       const unit = next.units.find((u) => u.id === action.unitId);

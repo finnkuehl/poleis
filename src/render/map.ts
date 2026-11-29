@@ -40,6 +40,8 @@ export interface MapView {
   setGhost(unit: { type: string; owner: number } | null, x?: number, y?: number): void;
   /** Highlights valid tiles; [] clears. */
   setHighlights(hexes: readonly Hex[], board?: readonly Hex[]): void;
+  /** Red tint on the fire zone tiles; [] clears. */
+  setFireZone(hexes: readonly Hex[]): void;
   /** Road preview along `path`, dots on `newTiles`; null clears. */
   setPathPreview(path: readonly Hex[] | null, newTiles: readonly Hex[]): void;
   /** Draws move-order paths; [] clears. */
@@ -120,6 +122,7 @@ export function createMapView(
     setAttackTargets: unitLayers.setAttackTargets,
     setGhost: unitLayers.setGhost,
     setHighlights: economy.setHighlights,
+    setFireZone: economy.setFireZone,
     setPathPreview: economy.setPathPreview,
     setOrderPaths: orders.setOrderPaths,
     setSelection(h) {

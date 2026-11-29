@@ -9,6 +9,10 @@ import { previewProduction, type TurnReport } from './production';
 import { housing, workersNeeded } from './workers';
 
 export type Warning =
+  /** An enemy unit stands on the center of own city `cityId` and is capturing it (most urgent). */
+  | { kind: 'beingCaptured'; cityId: number; nameIndex: number; by: PlayerId; hex: Hex }
+  /** `count` settlers wait for orders; `unitId` is the first one. */
+  | { kind: 'settlerWaiting'; unitId: number; count: number }
   /** A city has no room left and would otherwise grow. */
   | { kind: 'cityFull'; cityId: number; nameIndex: number }
   /** Food (fish + grain) is shrinking and runs out in `turns` turns (0 = this turn). */
@@ -36,6 +40,26 @@ export function warnings(
   const production = ctx.production ?? previewProduction(state, player);
   const cfg = economyConfig.warnings;
   const list: Warning[] = [];
+
+  // Cities being captured right now: the most urgent news, always first.
+  for (const city of state.cities.filter((c) => c.owner === player).sort((a, b) => a.id - b.id)) {
+    const capturer = state.units.find(
+      (u) =>
+        u.owner !== player &&
+        u.capturing === city.id &&
+        u.hex.q === city.center.q &&
+        u.hex.r === city.center.r,
+    );
+    if (capturer) {
+      list.push({
+        kind: 'beingCaptured',
+        cityId: city.id,
+        nameIndex: city.nameIndex,
+        by: capturer.owner,
+        hex: city.center,
+      });
+    }
+  }
 
   // Food: net, stock and this turn's production summed over the food goods.
   let foodNet = 0;
@@ -107,6 +131,20 @@ export function warnings(
   }
   if (starved > 0 && firstStarved) {
     list.push({ kind: 'missingInput', count: starved, ...firstStarved });
+  }
+  const waiting = state.units
+    .filter(
+      (u) =>
+        u.owner === player &&
+        u.type === 'settler' &&
+        !u.order &&
+        !u.hasMoved &&
+        !u.acted &&
+        (u.idleTurns ?? 0) >= cfg.settlerIdleTurns,
+    )
+    .sort((a, b) => a.id - b.id);
+  if (waiting.length > 0) {
+    list.push({ kind: 'settlerWaiting', unitId: waiting[0].id, count: waiting.length });
   }
   return list;
 }

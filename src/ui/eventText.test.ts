@@ -122,4 +122,30 @@ describe('tower attack events', () => {
     const state = stateWith(towerAttack({ destroyed: true }));
     expect(eventLines(state, 0)[0].text).toContain('destroyed your watchtower');
   });
+
+  describe('defense shots at the viewer', () => {
+    const shot = (over: Partial<Extract<GameEvent, { type: 'defenseShot' }>>): GameEvent => ({
+      type: 'defenseShot',
+      turn: 5,
+      shooter: 1,
+      victim: 0,
+      source: 'tower',
+      unit: 'scout',
+      hex,
+      damage: 2,
+      killed: false,
+      seenBy: [0, 1],
+      ...over,
+    });
+    it('names the watchtower or the city', () => {
+      const a = stateWith(shot({}));
+      expect(eventLines(a, 0)).toEqual([
+        { kind: 'error', text: `${civ(a, 1)}'s watchtower shot at your scout (−2 HP)` },
+      ]);
+      const b = stateWith(shot({ source: 'city', killed: true }));
+      expect(eventLines(b, 0)).toEqual([
+        { kind: 'error', text: `${civ(b, 1)}'s city shot your scout dead` },
+      ]);
+    });
+  });
 });
