@@ -59,6 +59,11 @@ export const en = {
     endTurn: 'End turn',
     turnShort: 'Turn {turn}',
     turnOf: 'Turn {turn} / {limit}',
+    /** Compact form inside the End-turn disc. */
+    turnOfShort: 'Turn {turn}/{limit}',
+    /** Name label of a goods chip: "Wood: 4" or "Wood: 4, +1 per turn". */
+    goodLabel: '{good}: {amount}',
+    goodLabelChange: '{good}: {amount}, {change} per turn',
     cancel: 'Cancel',
     close: 'Close',
     demolish: 'Demolish',
@@ -90,6 +95,29 @@ export const en = {
     towerLimitReached: 'Watchtowers {used} / {max} – advance the city for more',
     residentsHousing: 'Residents / housing',
     workersLabel: 'Working · free · missing workers',
+  },
+  /** Warning list next to the End-turn button (see src/ui/warningText.ts). */
+  warnings: {
+    title: 'Needs attention',
+    badgeLabel: '{n} warnings, tap to list',
+    cityFull: '{city} is full \u2013 build a house',
+    foodRunsOut: 'Food runs out in {turns} \u2013 build a farm or fishery',
+    foodRunsOutNow: 'Food runs out this turn \u2013 build a farm or fishery',
+    payRunsOut: "Soldiers' pay runs out in {turns}",
+    payRunsOutNow: "Soldiers' pay runs out this turn",
+    idleWorkersOne: '1 worker is idle \u2013 build something that needs workers',
+    idleWorkersMany: '{n} workers are idle \u2013 build something that needs workers',
+    /** Idle workers while paused buildings could use them: "6 workers are idle \u2013 2 paused buildings could use them". */
+    idleHeadOne: '1 worker is idle',
+    idleHeadMany: '{n} workers are idle',
+    idleWorkersPaused: '{head} \u2013 {paused} could use them',
+    pausedOne: '1 paused building',
+    pausedMany: '{n} paused buildings',
+    noSpot: 'No free spot in {city} \u2013 a watchtower can claim more land',
+    notConnectedOne: '1 building has no road',
+    notConnectedMany: '{n} buildings have no road',
+    missingInput: '{building} is missing {good}',
+    missingInputMore: '{building} is missing {good} (+{n} more)',
   },
   economy: {
     button: 'Overview',

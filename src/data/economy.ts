@@ -31,4 +31,13 @@ export const economyConfig = {
     // Drachmas paid for 1 good when buying.
     buyPrice: 3,
   },
+  // Thresholds for the warning list next to the End-turn button (src/core/rules/warnings.ts).
+  warnings: {
+    // Warn when food (fish + grain) has a negative net and the stock lasts this many turns or fewer.
+    foodTurns: 5,
+    // Warn when drachmas have a negative net (soldiers' pay) and last this many turns or fewer.
+    payTurns: 5,
+    // Warn when at least this many residents have no job.
+    idleWorkers: 3,
+  },
 } as const;

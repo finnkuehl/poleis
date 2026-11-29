@@ -7,10 +7,19 @@ export type BottomBarMode = 'idle' | 'build' | 'units';
 
 export function createBottomBar(
   root: HTMLElement,
-  h: { onBuild(): void; onUndo(): void; onUnits(): void; onEndTurn(): void },
+  h: {
+    onBuild(): void;
+    onUndo(): void;
+    onUnits(): void;
+    onEndTurn(): void;
+    onWarnings(): void;
+  },
 ): {
   setMode(m: BottomBarMode): void;
-  setTurn(n: number): void;
+  /** Turn number in the disc; `limit` (or null) shows "Turn 19/120". */
+  setTurn(n: number, limit?: number | null): void;
+  /** Number on the warning badge next to the disc; 0 hides it. */
+  setWarnings(count: number): void;
   setEnabled(enabled: boolean): void;
   /** Game over: Build, Undo and Units are disabled; End turn looks disabled but still reports taps. */
   setGameOver(over: boolean): void;
@@ -31,19 +40,28 @@ export function createBottomBar(
   const endLabel = el('span', 'end-turn__label', en.ui.endTurn);
   const endTurn = el('span', 'end-turn__turn');
   endBtn.append(endLabel, endTurn);
+  // The warning badge sits above the disc; its tap area is 44 px, the visible coin is smaller.
+  const endWrap = el('div', 'end-turn-wrap');
+  const warnBtn = button('warn-badge', '');
+  warnBtn.hidden = true;
+  const warnCount = el('span', 'warn-badge__count');
+  warnBtn.append(el('span', 'warn-badge__icon', '\u26A0'), warnCount);
+  endWrap.append(warnBtn, endBtn);
   actions.append(buildBtn, undoBtn, unitsBtn);
-  bar.append(actions, endBtn);
+  bar.append(actions, endWrap);
   root.appendChild(bar);
 
   buildBtn.addEventListener('click', h.onBuild);
   undoBtn.addEventListener('click', h.onUndo);
   unitsBtn.addEventListener('click', h.onUnits);
   endBtn.addEventListener('click', h.onEndTurn);
+  warnBtn.addEventListener('click', h.onWarnings);
 
   let barEnabled = true;
   let unitsAllowed = true;
   let undoAllowed = false;
   let gameOver = false;
+  let warningCount = 0;
 
   return {
     setMode(m) {
@@ -52,8 +70,18 @@ export function createBottomBar(
       unitsBtn.classList.toggle('is-active', m === 'units');
       unitsBtn.setAttribute('aria-pressed', String(m === 'units'));
     },
-    setTurn(n) {
-      endTurn.textContent = fill(en.ui.turnShort, { turn: n });
+    setTurn(n, limit = null) {
+      endTurn.textContent =
+        limit === null
+          ? fill(en.ui.turnShort, { turn: n })
+          : fill(en.ui.turnOfShort, { turn: n, limit });
+      endTurn.classList.toggle('end-turn__turn--limit', limit !== null);
+    },
+    setWarnings(count) {
+      warningCount = count;
+      warnBtn.hidden = gameOver || count <= 0;
+      warnCount.textContent = String(count);
+      warnBtn.setAttribute('aria-label', fill(en.warnings.badgeLabel, { n: count }));
     },
     setEnabled(enabled) {
       buildBtn.disabled = !enabled;
@@ -65,6 +93,7 @@ export function createBottomBar(
     setGameOver(over) {
       buildBtn.disabled = over;
       gameOver = over;
+      warnBtn.hidden = over || warningCount <= 0;
       undoBtn.disabled = !barEnabled || over || !undoAllowed;
       unitsBtn.disabled = !barEnabled || over || !unitsAllowed;
       endBtn.classList.toggle('is-disabled', over);

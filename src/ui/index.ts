@@ -13,6 +13,8 @@ export * from './cityText';
 export * from './turnSummary';
 export * from './unitText';
 export * from './economySheet';
+export * from './warningSheet';
+export * from './warningText';
 export * from './startMenu';
 export * from './gameMenu';
 export * from './scoresSheet';
