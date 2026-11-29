@@ -139,6 +139,8 @@ export interface UnitInfo {
    * `onStop` cancels the order. Shown instead of the usual status, plus a "Stop" button.
    */
   order?: { turns: number | null; guess?: boolean; onStop(): void } | null;
+  /** Own units that still wait for an order: the "Skip" button (wait this turn). */
+  onSkip?: () => void;
   /** Settlers only: the "Found city here" button. */
   found?: { ok: boolean; reason?: string; onFound(): void };
   /** Own transport ships: the passengers (each a button that selects it). */
@@ -484,6 +486,11 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       nodes.push(back);
     }
     if (o.own && o.cargo) nodes.push(cargoSection(o.cargo));
+    if (o.own && o.onSkip) {
+      const skip = button('btn btn--secondary unit-stop', en.unitText.skip);
+      skip.addEventListener('click', o.onSkip);
+      nodes.push(skip);
+    }
     if (o.own && o.found) {
       const found = o.found;
       const b = button('btn btn--primary unit-found', en.unitText.foundCity);
@@ -499,8 +506,17 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
 
   function showBuildingInner(o: BuildingInfo): void {
     setHeader(o.hex, en.buildings[o.type], buildingIcon(o.type), o.terrain);
-    const status = el('p', `tile-info__status is-${statusTone(o.status)}`);
-    status.append(el('span', 'status-dot'), document.createTextNode(formatStatus(o.status)));
+    // A training building with an order shows that instead of "No production".
+    const training = o.train?.pending && o.status.kind === 'noProduction' ? o.train.pending : null;
+    const status = el('p', `tile-info__status is-${training ? 'ok' : statusTone(o.status)}`);
+    status.append(
+      el('span', 'status-dot'),
+      document.createTextNode(
+        training
+          ? fill(en.unitText.training, { unit: en.units[training] })
+          : formatStatus(o.status),
+      ),
+    );
     const nodes: HTMLElement[] = [status];
     const perTurn = perTurnText(o.type);
     if (perTurn) nodes.push(el('p', 'tile-info__line', perTurn));

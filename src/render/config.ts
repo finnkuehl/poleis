@@ -13,6 +13,11 @@ export const cameraConfig = {
   wheelZoomSpeed: 0.0015,
   /** After an attack the camera stays on the fight this long before it glides to the next unit */
   attackHoldMs: 1000,
+  /**
+   * Selecting a unit or tile only moves the camera if the hex is outside the free map area or
+   * closer than this to its edge (top bar, bottom bar, open panel, screen edge), in CSS pixels.
+   */
+  keepVisibleMarginPx: 36,
 } as const;
 
 /** Start zoom: a hex has this radius (center to corner) on the screen, in CSS pixels */

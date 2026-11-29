@@ -88,25 +88,25 @@ describe('growth', () => {
 });
 
 describe('taxes', () => {
-  it('rounds down: 5 residents without the bonus -> 2 drachmas', () => {
-    // No food: 6 -> 5 residents (hunger), so no bonus: floor(5 / 2) = 2.
+  it('rounds down: 5 residents without the bonus -> 1 drachma', () => {
+    // No food: 6 -> 5 residents (hunger), so no bonus: floor(5 / 3) = 1.
     const { s, goods } = setup({ residents: 6, houses: 1 });
     runPopulation(s, 0);
-    expect(goods.drachmas).toBe(2);
+    expect(goods.drachmas).toBe(1);
   });
-  it('5 residents with the bonus -> 3 drachmas (2 * 1.5)', () => {
-    // Fed: 4 -> 5 residents (cap 8), needs of a settlement (food only) are met.
-    const { s, goods } = setup({ goods: { fish: 10 }, residents: 4, houses: 1 });
+  it('6 residents with the bonus -> 3 drachmas (2 * 1.5)', () => {
+    // Fed: 5 -> 6 residents (cap 8), needs of a settlement (food only) are met.
+    const { s, goods } = setup({ goods: { fish: 10 }, residents: 5, houses: 1 });
     const [r] = runPopulation(s, 0);
-    expect(r.residentsAfter).toBe(5);
+    expect(r.residentsAfter).toBe(6);
     expect(r.needsMet).toBe(true);
     expect(goods.drachmas).toBe(3);
   });
-  it('bonus is rounded down: 6 residents in a polis -> 3 * 1.5 = 4', () => {
+  it('bonus is rounded down: 6 residents in a polis -> 2 * 1.5 = 3', () => {
     const { s, goods } = setup({ goods: { fish: 10, oil: 5 }, level: 'polis', houses: 1 });
     const [r] = runPopulation(s, 0);
     expect(r.residentsAfter).toBe(6);
-    expect(goods.drachmas).toBe(4);
+    expect(goods.drachmas).toBe(3);
   });
 });
 
@@ -141,7 +141,7 @@ describe('needs', () => {
     const rb = runPopulation(b.s, 0)[0];
     expect(rb.needsMet).toBe(false);
     expect(b.city.level).toBe('polis');
-    expect(rb.taxes).toBe(Math.floor(rb.residentsAfter / 2));
+    expect(rb.taxes).toBe(Math.floor(rb.residentsAfter / 3));
   });
   it('+1 growth when the needs are met on a level with needs', () => {
     const base = populationConfig.growthPerTurn.polis;
@@ -185,7 +185,7 @@ describe('cityStats', () => {
     // No oil production: makes 0 / needs ceil(4 / 10) = 1 for the Polis.
     expect(stats.supply).toEqual({ good: 'oil', made: 0, needed: 1, ok: false });
     expect(stats.growthPerTurn).toBe(populationConfig.growthPerTurn.settlement);
-    expect(stats.taxPerTurn).toBe(3); // 2 * 1.5, food and needs in stock
+    expect(stats.taxPerTurn).toBe(1); // floor(4 / 3) = 1, bonus floor(1 * 1.5) = 1
   });
   it('tax without bonus if food is missing; no supply at max level', () => {
     const { s, id } = setup({ level: 'metropolis', residents: 4 });
@@ -195,6 +195,6 @@ describe('cityStats', () => {
       ['oil', 1, false],
       ['wine', 1, false],
     ]);
-    expect(stats.taxPerTurn).toBe(2);
+    expect(stats.taxPerTurn).toBe(1);
   });
 });

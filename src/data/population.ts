@@ -16,8 +16,8 @@ export const populationConfig = {
   starvationLoss: 1,
   // A city never drops below this many residents.
   minResidents: 1,
-  // 1 drachma of tax per this many residents (rounded down).
-  residentsPerTax: 2,
+  // 1 drachma of tax per this many residents (rounded down): 20 residents -> 6 per turn (9 with the +50 % needs bonus).
+  residentsPerTax: 3,
   // Extra tax (0.5 = +50 %) if all needs of the city's level are covered.
   taxBonus: 0.5,
 };

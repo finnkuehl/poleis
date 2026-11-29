@@ -84,7 +84,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 | City center | Plains | (start / settler) | – | Storehouse, territory radius 2, +4 housing, +2 grain (no workers) | Start |
 | Storehouse | Plains or hills | 4 wood, 2 stone | 0 | additional road connection point | Settlement |
 | House | Plains or hills | 3 wood | 0 | +6 housing | Settlement |
-| Woodcutter | on forest, or plains/hills next to forest | 2 wood | 1 | +2 wood | Settlement |
+| Woodcutter | on forest, or plains/hills next to forest | 2 wood | 1 | +3 wood (one woodcutter feeds a sawmill and leaves +1) | Settlement |
 | Quarry | on hills or mountains, or plains next to them | 3 wood | 1 | +2 stone | Settlement |
 | Farm | Plains | 3 wood | 2 | +4 grain (feeds as well per worker as a fishery) | Settlement |
 | Fishery | Plains or hills at coastal water | 3 wood | 1 | +2 fish | Settlement |
@@ -130,7 +130,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 - **Consumption:** 1 food per 2 residents per turn (rounded up).
 - **Growth:** If food is covered and there is free housing → +1 resident per turn; **+1 more** on a Polis or Metropolis whose needs are all met.
 - **Starvation:** If food is missing → −1 resident per turn.
-- **Taxes:** 1 drachma per 2 residents; +50 % if all needs of the current level are covered.
+- **Taxes:** 1 drachma per 3 residents (lowered after the v0.6.7 playtests, money piled up); +50 % if all needs of the current level are covered.
 
 | Level | Needs per turn | Level-up requires | Unlocks |
 |---|---|---|---|
@@ -148,10 +148,10 @@ Every city of a civilization has its own level; the stock is shared.
 - **Eating:** fish is eaten first, then grain (grain is kept back for settlers and horsemen). If food runs short, residents eat what is there and the city loses 1 resident; a city never drops below 1 resident.
 - **Growth** needs only food and free housing; missing oil or wine never stops or reverses growth, it only removes the +1 growth bonus and the +50 % taxes.
 - **Oil and wine are used only from the level that needs them:** a city uses 1 oil per 10 residents (rounded up) only once it **is** a Polis, and oil and wine once it is a Metropolis. A Settlement never touches oil. There is no supply streak.
-- **Advancing needs enough production:** besides the residents and the one-time cost, the player's buildings must make enough of the next level's supply good (oil for Polis, wine for Metropolis) per turn. `made` = what all the player's buildings produce of it per turn (marketplace purchases and stock do not count); `needed` = what all OTHER own cities already need of it at their current level + what this city will need at the next level (1 per 10 residents, rounded up). The advance is possible when `made >= needed`. The city panel shows it as "Oil: makes 2 / needs 3 per turn".
+- **Advancing needs enough production:** besides the residents and the one-time cost, the player's buildings must make enough of the next level's supply good (oil for Polis, wine for Metropolis) per turn. `made` = what all the player's buildings produce of it per turn (marketplace purchases and stock do not count); `needed` = what all OTHER own cities already need of it at their current level + what this city will need at the next level (1 per 10 residents, rounded up). The advance is possible when `made >= needed`. The city panel shows it as "Oil: makes 2 per turn, needs 3 per turn" and says that the stock does not count.
 - **Needs met** (fed, and every need of the current level covered): +50 % taxes and +1 growth per turn (Polis and Metropolis only). Needs not met: only these bonuses are lost.
 - **Advancing is the player's decision:** the city panel shows the requirements; the "Advance" button pays the goods and raises the level. A city never drops back a level – a Polis without oil only loses the +50 % tax bonus.
-- **Taxes:** rounded down (e.g. 5 residents → 2 drachmas; with the bonus 2 × 1.5 = 3).
+- **Taxes:** rounded down (e.g. 20 residents → 6 drachmas; with the bonus 6 × 1.5 = 9).
 - **Marketplace:** sell 2 of any good for 1 drachma, or buy 1 good for 3 drachmas. Trading works only while the player has a connected, staffed marketplace.
 - **In M3** the Polis level unlocks vineyard, winery and temple (the marketplace moved to the Settlement level after v0.6.4). Harbor (M6), units (M4) and the world wonder (M5, with the victory rules) follow later.
 
@@ -290,7 +290,12 @@ Individually selectable at game start:
 - **Units, one tap:** tap a unit → reachable tiles highlighted, attackable enemies marked red with the expected result on them ("−3", "−3 ☠" when it kills, "−3 ↩2" when a counterattack follows). A tap on a reachable tile moves the unit, a tap on a far tile gives the move order, a tap on an attackable enemy attacks – all at once, without a confirmation sheet. Enemy watchtowers in range are marked the same way ("−5", "−5 ☠" when it collapses) and attacked with one tap; if an enemy unit stands on the tower, the tap attacks the unit. A damaged tower shows a health bar; its panel shows "Health 6 / 10".
 - **Undo:** the "Undo" button takes back the last move (move or move order; not attacks, founding, boarding/landing, training or building), but only if that move revealed no new tile and no new enemy unit. Ending the turn or any other action clears it.
 - When a unit is done (no moves left and no order), the next unit that can still act is selected automatically; when none is left, a hint says so. After an attack the camera stays on the fight for about a second before it glides to the next unit.
-- Training sections show the upkeep (1 food + 1 drachma per unit per turn); while a training building already has its one order this turn, the other rows say so. Tapping a visible enemy building shows a panel with its name and owner.
+- Training sections show the upkeep (1 food + 1 drachma per unit per turn); while a training building already has its one order this turn, the other rows say so, and its status reads "Training: Scout". Tapping a visible enemy building shows a panel with its name and owner.
+- **Camera** (decided after the v0.6.7 playtests): selecting a unit or tile only moves the map when that spot is off-screen or hidden under a bar or panel; otherwise the map stays still, so the next tap lands where you aimed.
+- **Units button:** goes through the units that can still act this turn and have no order – settlers standing on a valid city spot first, then the others; units on an order or marked done are skipped. "Skip" in the unit panel lets a unit wait this turn; a skipped unit comes again only after all others. The automatic next unit uses the same order.
+- **Settlers:** sending a settler to a tile where no city can be founded asks "No city can be founded there – go anyway?".
+- **One sheet at a time:** opening a sheet or panel closes the others; every close button (✕) sits in the top-right corner. A unit standing on an own building is selected with the first tap; a second tap on the same tile opens the building.
+- **Confirm sheet:** the "Build" button keeps its place when "Build + road" is offered.
 
 ## 12. Later (not in version 1)
 

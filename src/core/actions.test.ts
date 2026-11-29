@@ -136,7 +136,7 @@ describe('endTurn', () => {
     addBuilding(s, 'woodcutter', at(1, 0));
     const next = endTurn(s);
     expect(next.turn).toBe(2);
-    expect(next.players[0].goods.wood).toBe(7);
+    expect(next.players[0].goods.wood).toBe(8);
     expect(next.lastReport?.turn).toBe(2);
     expect(s.turn).toBe(1);
     expect(s.lastReport).toBeNull();

@@ -12,12 +12,12 @@ function setup(goods = {}) {
 }
 
 describe('production', () => {
-  it('woodcutter produces +2 wood', () => {
+  it('woodcutter produces +3 wood', () => {
     const s = setup();
     const id = addBuilding(s, 'woodcutter', at(1, 2));
     const report = runProduction(s, 0);
-    expect(s.players[0].goods.wood).toBe(2);
-    expect(report.delta).toEqual({ wood: 2, grain: 2 });
+    expect(s.players[0].goods.wood).toBe(3);
+    expect(report.delta).toEqual({ wood: 3, grain: 2 });
     expect(report.buildings.find((b) => b.buildingId === id)?.status).toEqual({
       kind: 'producing',
     });
@@ -27,9 +27,9 @@ describe('production', () => {
     addBuilding(s, 'sawmill', at(1, 2));
     addBuilding(s, 'woodcutter', at(2, 2));
     const report = runProduction(s, 0);
-    expect(s.players[0].goods.wood).toBe(0);
+    expect(s.players[0].goods.wood).toBe(1);
     expect(s.players[0].goods.planks).toBe(2);
-    expect(report.delta).toEqual({ planks: 2, grain: 2 });
+    expect(report.delta).toEqual({ planks: 2, wood: 1, grain: 2 });
   });
   it('sawmill without wood is missingInput', () => {
     const s = setup();

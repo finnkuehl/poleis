@@ -80,6 +80,9 @@ import {
 } from '../i18n/format';
 import { createRenderer, type OrderPath } from '../render/app';
 import { cameraConfig } from '../render/config';
+import { needsCentering, type Rect } from './mapView';
+import { canFoundCityAt } from './settlerSpot';
+import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
 import { browserStorage, listSaves, saveGame } from '../save';
 import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
 import { levelReached } from './buildingText';
@@ -149,6 +152,8 @@ export async function createGame(
   let menuOpen = false;
   // A unit stands on the selected building tile and the player asked for the building panel.
   let preferBuilding = false;
+  // Units the player skipped this turn (UI only, cleared when the turn ends; not saved).
+  const skippedUnits = new Set<number>();
   // States before the player's last moves (newest last). Only moves that revealed nothing new are
   // kept; every other action, ending the turn or loading clears the stack.
   const undoStack: { before: GameState; unitId: number }[] = [];
@@ -182,11 +187,12 @@ export async function createGame(
   const resourceBar = createResourceBar(uiContainer, {
     onMenu: () => {
       resetToIdle();
+      closeSheets();
       gameMenu.open();
     },
     onOverview: () => {
       resetToIdle();
-      warningSheet.close();
+      closeSheets();
       economySheet.open(economyOverview(state, PLAYER));
     },
   });
@@ -218,8 +224,10 @@ export async function createGame(
           toggleBuildMenu();
         } else if (canAfford(stockOf(state), BUILDINGS[id].cost)) startPlacing(id, spots);
         else toggleBuildMenu();
-      } else if (action.kind === 'overview') economySheet.open(economyOverview(state, PLAYER));
-      else {
+      } else if (action.kind === 'overview') {
+        closeSheets();
+        economySheet.open(economyOverview(state, PLAYER));
+      } else {
         // The first building without a road: select the BUILDING (not a unit on it) and show it.
         selected = action.hex;
         preferBuilding = true;
@@ -238,7 +246,10 @@ export async function createGame(
   const gameMenu = createGameMenu(uiContainer, {
     confirm,
     getSaves: () => listSaves(storage),
-    onScores: () => scoresSheet.open(state, PLAYER),
+    onScores: () => {
+      closeSheets();
+      scoresSheet.open(state, PLAYER);
+    },
     onSave: (slot) => {
       const result = saveGame(storage, slot, state);
       if (result.ok) toast.show(fill(en.gameMenu.saved, { n: slot }));
@@ -295,7 +306,7 @@ export async function createGame(
         return;
       }
       resetToIdle();
-      economySheet.close();
+      closeSheets();
       warningSheet.open(currentWarnings);
     },
     onEndTurn: () => {
@@ -436,10 +447,12 @@ export async function createGame(
     );
   }
 
-  /** Closes the overview and the warning list (only one of them is open at a time). */
+  /** Closes the overview, the warning list, the scores and the game menu (one sheet at a time). */
   function closeSheets(): void {
     economySheet.close();
     warningSheet.close();
+    scoresSheet.close();
+    gameMenu.close();
   }
 
   /** Back to idle: no mode, highlights, preview, banner, sheets, menu or selection. */
@@ -447,6 +460,7 @@ export async function createGame(
     mode = { kind: 'idle' };
     menuOpen = false;
     menu.close();
+    closeSheets();
     confirm.hide();
     banner.hide();
     renderer.setHighlights([]);
@@ -520,6 +534,7 @@ export async function createGame(
       return false;
     }
     state = result.state;
+    if (action.type === 'endTurn') skippedUnits.clear();
     if (undoUnit !== undefined && revealsNothing(before, state, PLAYER)) {
       undoStack.push({ before, unitId: undoUnit });
     } else {
@@ -793,6 +808,7 @@ export async function createGame(
             }
           : undefined,
       hasTargets: own && visibleTargets(unit).length > 0,
+      onSkip: own && isWaiting(unit) ? () => skipUnit(unit) : undefined,
       found,
       order: own && unit.order ? orderInfo(unit) : null,
     });
@@ -875,8 +891,32 @@ export async function createGame(
     return planned.ok && (planned.plan.turns >= 1 || planned.plan.guess) ? planned.plan : null;
   }
 
+  /** A settler sent where no city can be founded: ask first (Go / Cancel). No markers. */
+  function settlerNeedsWarning(unit: Unit, hex: Hex): boolean {
+    return unit.type === 'settler' && !canFoundCityAt(state, PLAYER, unit.id, hex);
+  }
+
+  function askSettlerGo(go: () => void): void {
+    panel.hide();
+    confirm.show({
+      title: en.unitText.settlerNoSpotTitle,
+      lines: [],
+      confirmLabel: en.unitText.settlerGo,
+      onConfirm: go,
+      onCancel: () => refreshUnitMode(),
+    });
+  }
+
   /** Sets the move order at once (no confirmation); reports it if the walk of this turn stopped. */
   function commitOrder(unit: Unit, hex: Hex): void {
+    if (settlerNeedsWarning(unit, hex)) {
+      askSettlerGo(() => doCommitOrder(unit, hex));
+      return;
+    }
+    doCommitOrder(unit, hex);
+  }
+
+  function doCommitOrder(unit: Unit, hex: Hex): void {
     if (!commit({ type: 'setOrder', unitId: unit.id, to: hex }, unit.id)) {
       refreshUnitMode();
       return;
@@ -896,6 +936,14 @@ export async function createGame(
     const step = reachableTiles(state, unit.id, { ignoreHiddenUnits: true }).find((r) =>
       hexEquals(r.hex, hex),
     );
+    if (step?.kind !== 'board' && settlerNeedsWarning(unit, hex)) {
+      askSettlerGo(() => doMoveUnit(unit, hex, step));
+      return;
+    }
+    doMoveUnit(unit, hex, step);
+  }
+
+  function doMoveUnit(unit: Unit, hex: Hex, step: { kind?: string } | undefined): void {
     const undoable = step !== undefined && step.kind === undefined && unit.aboard === null;
     if (commit({ type: 'move', unitId: unit.id, to: hex }, undoable ? unit.id : undefined)) {
       afterUnitAction(unit.id);
@@ -914,7 +962,42 @@ export async function createGame(
 
   /** Is this unit still to be handled this turn (no order, can still act)? */
   function isWaiting(u: Unit): boolean {
-    return !u.order && inUnitCycle(u, canAct(u), landingTiles(u));
+    if (u.order) return false;
+    // A settler on a city spot waits for "Found city" even when its moves are used up.
+    if (isSettlerOnSpot(u)) return true;
+    return inUnitCycle(u, canAct(u), landingTiles(u));
+  }
+
+  function isSettlerOnSpot(u: Unit): boolean {
+    return u.type === 'settler' && checkFoundCity(state, PLAYER, u.id) === null;
+  }
+
+  /** The units that wait for an order, with what the ordering needs to know. */
+  function waitingCandidates(): CycleCandidate[] {
+    return ownUnits()
+      .filter(isWaiting)
+      .map((u) => ({
+        id: u.id,
+        onCitySpot: isSettlerOnSpot(u),
+        skipped: skippedUnits.has(u.id),
+      }));
+  }
+
+  /** "Skip": the unit waits this turn; the next waiting unit (not skipped) is selected. */
+  function skipUnit(unit: Unit): void {
+    skippedUnits.add(unit.id);
+    const ids = orderWaitingUnits(
+      waitingCandidates().filter((c) => !c.skipped),
+      unit.id,
+    );
+    const next = state.units.find((u) => u.id === ids[0] && u.owner === PLAYER);
+    if (next) {
+      enterUnitMode(next);
+      return;
+    }
+    if (mode.kind === 'unit') leaveUnitMode();
+    showPanel();
+    toast.show(en.unitText.allDone);
   }
 
   /**
@@ -933,12 +1016,12 @@ export async function createGame(
       if (message) toast.show(message, kind);
       return;
     }
-    const sorted = ownUnits().sort((a, b) => a.id - b.id);
-    const ordered = [
-      ...sorted.filter((u) => u.id > unitId),
-      ...sorted.filter((u) => u.id < unitId),
-    ];
-    const next = ordered.find(isWaiting);
+    // Same order as the Units button; units the player skipped are left alone.
+    const ids = orderWaitingUnits(
+      waitingCandidates().filter((c) => !c.skipped),
+      unitId,
+    );
+    const next = state.units.find((u) => u.id === ids[0] && u.owner === PLAYER);
     if (next) {
       if (holdCamera) {
         // After an attack the camera stays on the fight for a moment, then glides to the next unit.
@@ -993,22 +1076,17 @@ export async function createGame(
     );
   }
 
-  /** Units button: the next own unit (by id, after the current one, wrapping) that can still act. */
+  /**
+   * Units button: the next waiting unit (can act, no order). Settlers on a city spot first, then
+   * by id; skipped units last. The selected unit comes last (it is kept only if it is alone).
+   */
   function selectNextUnit(): void {
     if (state.result) return;
-    const inUnitMode = mode.kind === 'unit';
     const current = selected ? unitAt(state, selected) : undefined;
     const currentId =
-      mode.kind === 'unit' ? mode.unitId : current?.owner === PLAYER ? current.id : -1;
-    const sorted = ownUnits().sort((a, b) => a.id - b.id);
-    // In unit mode the current unit is skipped; otherwise it comes last (it may still be due).
-    const ordered = [
-      ...sorted.filter((u) => u.id > currentId),
-      ...sorted.filter((u) => u.id < currentId),
-      ...sorted.filter((u) => u.id === currentId && !inUnitMode),
-    ];
-    // If the selected unit is the only one that can still act, keep it (and re-center on it).
-    const next = ordered.find(isWaiting) ?? sorted.find((u) => u.id === currentId && isWaiting(u));
+      mode.kind === 'unit' ? mode.unitId : current?.owner === PLAYER ? current.id : undefined;
+    const ids = orderWaitingUnits(waitingCandidates(), currentId);
+    const next = state.units.find((u) => u.id === ids[0] && u.owner === PLAYER);
     if (!next) {
       toast.show(en.unitText.allDone);
       return;
@@ -1115,20 +1193,43 @@ export async function createGame(
     if (center) centerAbovePanel(unit.hex);
   }
 
-  /** Pans the map so the unit sits in the free map area above (or, on wide screens, beside) the panel. */
+  /**
+   * Moves the camera only when needed: the hex is outside the free map area (between the top and
+   * bottom bar) or hidden under / right next to an open panel. Otherwise the map stays still.
+   * If it has to move, the hex goes to the free area above (or, on wide screens, beside) the panel.
+   */
   function centerAbovePanel(hex: Hex): void {
-    const panelEl = document.querySelector<HTMLElement>('.tile-info');
-    const rect = panelEl && !panelEl.hidden ? panelEl.getBoundingClientRect() : null;
     const w = window.innerWidth;
     const h = window.innerHeight;
-    if (!rect) {
+    const rectOf = (e: Element | null): Rect | null => {
+      const r = e?.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0
+        ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+        : null;
+    };
+    const topBar = rectOf(document.querySelector('.resource-bar'));
+    const bottomBar = rectOf(document.querySelector('.bottom-bar'));
+    const free: Rect = { left: 0, top: topBar?.bottom ?? 0, right: w, bottom: bottomBar?.top ?? h };
+    const sheets = Array.from(document.querySelectorAll<HTMLElement>('.sheet'))
+      .filter((e) => !e.hidden)
+      .map(rectOf)
+      .filter((r): r is Rect => r !== null);
+    if (
+      !needsCentering(renderer.hexToScreen(hex), free, sheets, cameraConfig.keepVisibleMarginPx)
+    ) {
+      return;
+    }
+    const rect = document.querySelector<HTMLElement>('.tile-info');
+    const panelRect = rect && !rect.hidden ? rect.getBoundingClientRect() : null;
+    if (!panelRect) {
       renderer.centerOn(hex);
     } else if (w >= 700) {
       // Card at the bottom left: use the area to its right.
-      renderer.centerOnScreenPoint(hex, (rect.right + w) / 2, h / 2);
+      renderer.centerOnScreenPoint(hex, (panelRect.right + w) / 2, h / 2);
     } else {
-      // Bottom sheet: use the area between the top of the screen and the sheet.
-      renderer.centerOnScreenPoint(hex, w / 2, rect.top / 2 + 24);
+      // Bottom sheet: use the area between the top bar and the sheet.
+      const top = free.top;
+      renderer.centerOnScreenPoint(hex, w / 2, (top + panelRect.top) / 2);
     }
   }
 

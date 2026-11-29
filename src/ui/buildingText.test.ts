@@ -13,7 +13,7 @@ import {
 
 describe('perTurnText', () => {
   it('describes producers', () => {
-    expect(perTurnText('woodcutter')).toBe('+2 Wood');
+    expect(perTurnText('woodcutter')).toBe('+3 Wood');
     expect(perTurnText('farm')).toBe('+4 Grain');
   });
   it('describes processing', () => {

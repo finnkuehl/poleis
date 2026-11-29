@@ -29,10 +29,10 @@ function setup(rows: string[], wood = 20, stone = 10, extra: Goods = {}): GameSt
 }
 
 describe('economy flow', () => {
-  it('woodcutter next to the city center: wood = 20 - 2 + 2', () => {
+  it('woodcutter next to the city center: wood = 20 - 2 + 3', () => {
     const s = setup(['pppppp', 'pppfpp', 'pppppp']);
     const t = run(s, { type: 'build', building: 'woodcutter', hex: at(2, 1) }, { type: 'endTurn' });
-    expect(t.players[0].goods.wood).toBe(20);
+    expect(t.players[0].goods.wood).toBe(21);
     expect(t.turn).toBe(2);
   });
 
@@ -76,10 +76,10 @@ describe('turn order', () => {
     const t = run(s, { type: 'endTurn' });
     // 4 grain from the farm + 2 from the city center, 2 eaten (4 residents), 4 kept; 4 -> 4 residents (no free housing).
     expect(t.players[0].goods.grain).toBe(4);
-    expect(t.players[0].goods.drachmas).toBe(3);
-    expect(t.lastReport?.delta).toEqual({ grain: 4, drachmas: 3 });
+    expect(t.players[0].goods.drachmas).toBe(1);
+    expect(t.lastReport?.delta).toEqual({ grain: 4, drachmas: 1 });
     expect(t.lastReport?.cities).toHaveLength(1);
-    expect(t.lastReport?.cities[0]).toMatchObject({ fed: true, foodEaten: { grain: 2 }, taxes: 3 });
+    expect(t.lastReport?.cities[0]).toMatchObject({ fed: true, foodEaten: { grain: 2 }, taxes: 1 });
   });
 });
 
