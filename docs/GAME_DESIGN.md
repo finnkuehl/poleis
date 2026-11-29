@@ -280,7 +280,8 @@ Individually selectable at game start:
 
 ## 11. Controls (phone)
 
-- **Top:** resource bar (horizontally scrollable), turn X / limit.
+- **Top:** resource bar in two rows (decided after the v0.6.7 playtests): row 1 = menu, residents / housing, workers (working · free · missing) and the 📊 Overview button; row 2 = every good you have (wood and stone always), each with its stock and change per turn, wrapping into more lines instead of scrolling. A good that shrinks per turn gets a red frame; tapping a good shows its name. On wide screens both rows share one line when they fit. The turn number is on the End turn button.
+- **Warnings:** a small ⚠ counter next to End turn shows how many things need attention; tapping it lists them (e.g. "Argos is full – build a house", "Food runs out in 3 turns", "Soldiers' pay runs out in 2 turns", "14 workers are idle", "2 buildings have no road", "Sawmill is missing wood"), and each line opens the right place (build menu or Overview). Thresholds are in `src/data/economy.ts`. No pop-ups, no tutorial.
 - **Bottom:** bar with "Build", "Undo", "Units"; large "End turn" button at the bottom right.
 - Tap a tile → info panel from below (terrain, building, status, actions).
 - **Tap an empty tile in your territory** → the panel lists every building that fits on that tile ("Build here"); **one tap builds it** right away. Unaffordable ones are muted with what is missing, higher-level ones show "From Polis". A "Road from here" row at the end of the list starts a road on that tile.

@@ -100,6 +100,17 @@ export function formatTurnOf(turn: number, limit: number): string {
   return fill(en.ui.turnOf, { turn, limit });
 }
 
+/** "Wood: 4" / "Wood: 4, +1 per turn" (name label of a goods chip) */
+export function formatGoodLabel(good: GoodId, amount: number, change: number): string {
+  return change === 0
+    ? fill(en.ui.goodLabel, { good: en.goods[good], amount })
+    : fill(en.ui.goodLabelChange, {
+        good: en.goods[good],
+        amount,
+        change: formatNet(change),
+      });
+}
+
 function plural(n: number, forms: { one: string; many: string }): string {
   return `${n} ${n === 1 ? forms.one : forms.many}`;
 }

@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { addBuilding, addCity, addRoad, addUnit, at, makeTestState } from '../testing';
+import { economyConfig } from '../../data';
+import { warnings } from './warnings';
+
+const rows = Array.from({ length: 5 }, () => 'ppppp');
+const kinds = (s: ReturnType<typeof makeTestState>) => warnings(s, 0).map((w) => w.kind);
+
+/** A city with plenty of room, food and no problems. */
+function healthy(residents = 2, goods = { grain: 50, wood: 20 }) {
+  const s = makeTestState(rows, { goods });
+  addCity(s, at(2, 2), { radius: 2, residents });
+  addBuilding(s, 'house', at(1, 2));
+  addBuilding(s, 'house', at(3, 2));
+  return s;
+}
+
+describe('warnings', () => {
+  it('is empty in a healthy state', () => {
+    // Residents 2 fit easily into housing; one farmhand is not enough to be "idle".
+    expect(warnings(healthy(), 0)).toEqual([]);
+  });
+
+  it('cityFull: residents have reached the housing', () => {
+    const s = healthy(2, { grain: 5000, wood: 20 });
+    s.cities[0].residents = 99;
+    const w = warnings(s, 0).find((x) => x.kind === 'cityFull');
+    expect(w).toMatchObject({ kind: 'cityFull', cityId: s.cities[0].id });
+  });
+
+  it('cityFull is not reported while the city starves (foodRunsOut instead)', () => {
+    const s = healthy(6, { grain: 0, wood: 0 });
+    s.cities[0].residents = 99;
+    const k = kinds(s);
+    expect(k).toContain('foodRunsOut');
+    expect(k).not.toContain('cityFull');
+  });
+
+  it('foodRunsOut: negative net and few turns left', () => {
+    const s = healthy(8, { grain: 9, wood: 0 }); // 8 residents eat 2 food per turn: 9 lasts 4 turns
+    const w = warnings(s, 0).find((x) => x.kind === 'foodRunsOut');
+    expect(w).toEqual({ kind: 'foodRunsOut', turns: 4 });
+  });
+
+  it('foodRunsOut: not reported when the stock lasts longer than the threshold', () => {
+    const s = healthy(8, { grain: 2 * (economyConfig.warnings.foodTurns + 2), wood: 0 });
+    expect(kinds(s)).not.toContain('foodRunsOut');
+  });
+
+  it('payRunsOut: soldiers cost drachmas', () => {
+    const s = healthy(2, { grain: 50, wood: 0 });
+    s.players[0].goods.drachmas = 1;
+    addUnit(s, 'spearman', at(1, 1));
+    addUnit(s, 'spearman', at(3, 1));
+    const w = warnings(s, 0).find((x) => x.kind === 'payRunsOut');
+    expect(w).toBeDefined();
+  });
+
+  it('idleWorkers: free residents reach the threshold', () => {
+    const s = healthy(economyConfig.warnings.idleWorkers + 1);
+    const w = warnings(s, 0).find((x) => x.kind === 'idleWorkers');
+    expect(w).toEqual({ kind: 'idleWorkers', count: economyConfig.warnings.idleWorkers + 1 });
+  });
+
+  it('notConnected: counts buildings without a road and names the first one', () => {
+    const s = healthy();
+    s.cities[0].residents = 2;
+    addBuilding(s, 'farm', at(0, 0));
+    addBuilding(s, 'woodcutter', at(4, 4));
+    const w = warnings(s, 0).find((x) => x.kind === 'notConnected');
+    expect(w).toMatchObject({ kind: 'notConnected', count: 2, hex: at(0, 0) });
+  });
+
+  it('missingInput: a sawmill without wood', () => {
+    const s = healthy(4, { grain: 50, wood: 0 });
+    // Sawmill next to the city center needs no road (adjacent to the connection point).
+    addBuilding(s, 'sawmill', at(2, 1));
+    addRoad(s, at(2, 1));
+    const w = warnings(s, 0).find((x) => x.kind === 'missingInput');
+    expect(w).toEqual({ kind: 'missingInput', count: 1, building: 'sawmill', good: 'wood' });
+  });
+
+  it('ignores other players buildings', () => {
+    const s = healthy();
+    addBuilding(s, 'farm', at(0, 0), 1);
+    expect(kinds(s)).not.toContain('notConnected');
+  });
+});

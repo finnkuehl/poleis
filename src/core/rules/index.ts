@@ -26,3 +26,4 @@ export * from './events';
 export * from './elimination';
 export * from './score';
 export * from './victory';
+export * from './warnings';

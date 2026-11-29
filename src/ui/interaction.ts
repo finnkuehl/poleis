@@ -17,6 +17,8 @@ import {
   unitAt,
   assignWorkers,
   economyOverview,
+  warnings,
+  type Warning,
   enemiesInSight,
   passengersOf,
   planMoveOrder,
@@ -88,6 +90,8 @@ import {
   createConfirmSheet,
   type ConfirmOptions,
   createEconomySheet,
+  createWarningSheet,
+  warningAction,
   createEndScreen,
   createGameMenu,
   createModeBanner,
@@ -182,6 +186,7 @@ export async function createGame(
     },
     onOverview: () => {
       resetToIdle();
+      warningSheet.close();
       economySheet.open(economyOverview(state, PLAYER));
     },
   });
@@ -190,6 +195,22 @@ export async function createGame(
       commit({ type: 'adjustActive', building, delta });
     },
   });
+  const warningSheet = createWarningSheet(uiContainer, {
+    onPick: (w) => {
+      const action = warningAction(w);
+      resetToIdle();
+      if (action.kind === 'build') toggleBuildMenu();
+      else if (action.kind === 'place') {
+        // Straight to placing (e.g. a house for a full city); the build menu explains why not.
+        const id = action.building;
+        if (placementStatus(state, PLAYER, id).ok && canAfford(stockOf(state), BUILDINGS[id].cost))
+          startPlacing(id);
+        else toggleBuildMenu();
+      } else if (action.kind === 'overview') economySheet.open(economyOverview(state, PLAYER));
+      else onTileTap(action.hex);
+    },
+  });
+  let currentWarnings: Warning[] = [];
   const scoresSheet = createScoresSheet(uiContainer);
   const banner = createModeBanner(uiContainer, () => resetToIdle());
   const confirm = createConfirmSheet(uiContainer);
@@ -238,37 +259,24 @@ export async function createGame(
     },
   });
   const bottomBar = createBottomBar(uiContainer, {
-    onBuild: () => {
-      economySheet.close();
-      // A second tap on Build cancels whatever it started: the menu, placing or a road.
-      if (
-        menuOpen ||
-        mode.kind === 'placing' ||
-        mode.kind === 'roadStart' ||
-        mode.kind === 'roadEnd'
-      ) {
-        resetToIdle();
-        return;
-      }
-      resetToIdle();
-      panel.hide();
-      menuOpen = true;
-      bottomBar.setMode('build');
-      menu.open(
-        stockOf(state),
-        highestLevel(state),
-        towerTotals(state, PLAYER),
-        menuPlacement(highestLevel(state)),
-      );
-    },
+    onBuild: () => toggleBuildMenu(),
     onUndo: () => {
-      economySheet.close();
+      closeSheets();
       undo();
     },
     onUnits: () => {
       if (state.result) return;
-      economySheet.close();
+      closeSheets();
       selectNextUnit();
+    },
+    onWarnings: () => {
+      if (warningSheet.isOpen()) {
+        warningSheet.close();
+        return;
+      }
+      resetToIdle();
+      economySheet.close();
+      warningSheet.open(currentWarnings);
     },
     onEndTurn: () => {
       resetToIdle();
@@ -383,6 +391,37 @@ export async function createGame(
     }
   }
 
+  /** Opens the build menu; a second call cancels whatever it started (menu, placing, road). */
+  function toggleBuildMenu(): void {
+    closeSheets();
+    // A second tap on Build cancels whatever it started: the menu, placing or a road.
+    if (
+      menuOpen ||
+      mode.kind === 'placing' ||
+      mode.kind === 'roadStart' ||
+      mode.kind === 'roadEnd'
+    ) {
+      resetToIdle();
+      return;
+    }
+    resetToIdle();
+    panel.hide();
+    menuOpen = true;
+    bottomBar.setMode('build');
+    menu.open(
+      stockOf(state),
+      highestLevel(state),
+      towerTotals(state, PLAYER),
+      menuPlacement(highestLevel(state)),
+    );
+  }
+
+  /** Closes the overview and the warning list (only one of them is open at a time). */
+  function closeSheets(): void {
+    economySheet.close();
+    warningSheet.close();
+  }
+
   /** Back to idle: no mode, highlights, preview, banner, sheets, menu or selection. */
   function resetToIdle(): void {
     mode = { kind: 'idle' };
@@ -416,7 +455,8 @@ export async function createGame(
 
   function refresh(): void {
     statuses = {};
-    for (const report of previewProduction(state, PLAYER).buildings) {
+    const production = previewProduction(state, PLAYER);
+    for (const report of production.buildings) {
       statuses[report.buildingId] = report.status;
     }
     renderer.setState(state, statuses, PLAYER);
@@ -424,16 +464,15 @@ export async function createGame(
     // Forecast per good (the same numbers as the overview sheet).
     const forecast: Goods = {};
     for (const flow of overview.goods) forecast[flow.good] = flow.net;
-    resourceBar.update(
-      stockOf(state),
-      forecast,
-      state.turn,
-      state.settings.victory.points ? state.settings.turnLimit : null,
-      people(),
-      overview.workers,
-    );
+    resourceBar.update(stockOf(state), forecast, people(), overview.workers);
     if (economySheet.isOpen()) economySheet.open(overview);
-    bottomBar.setTurn(state.turn);
+    currentWarnings = warnings(state, PLAYER, { overview, production });
+    bottomBar.setWarnings(currentWarnings.length);
+    if (warningSheet.isOpen()) {
+      if (currentWarnings.length > 0) warningSheet.open(currentWarnings);
+      else warningSheet.close();
+    }
+    bottomBar.setTurn(state.turn, state.settings.victory.points ? state.settings.turnLimit : null);
     bottomBar.setGameOver(state.result !== null);
     if (state.result && !endScreenShown) {
       endScreenShown = true;
@@ -1320,7 +1359,7 @@ export async function createGame(
     // A tap on the map closes any open sheet or menu and counts as a fresh tap.
     // Cancel path: a build confirm sheet clears the selection marker on cancel.
     confirm.cancel();
-    economySheet.close();
+    closeSheets();
     renderer.setPathPreview(null);
     if (menuOpen) {
       menuOpen = false;

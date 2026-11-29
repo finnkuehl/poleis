@@ -19,6 +19,8 @@ import {
   createStartMenu,
   createTileInfoPanel,
   createToast,
+  createWarningSheet,
+  formatWarning,
   eventLines,
   buildingIcon,
   goodIcon,
@@ -28,6 +30,7 @@ import {
 import { createGameState, type GameEvent } from '../core/state';
 import type { SaveListEntry } from '../save';
 import type { EconomyOverview } from '../core/rules/economy';
+import type { Warning } from '../core/rules/warnings';
 import type { AdvanceCheck } from '../core/rules/advance';
 import type { CityReport, CityStats } from '../core/rules/population';
 import type { BuildingStatus, TurnReport } from '../core/rules/production';
@@ -138,8 +141,6 @@ const bar = createResourceBar(ui, { onOverview: () => economy.open(sampleOvervie
 bar.update(
   { ...stock, drachmas: 7, grapes: 2, wine: 1 },
   { wood: 2, stone: -1, grain: 3, planks: 0, drachmas: 3 },
-  3,
-  120,
   { residents: 6, housing: 8 },
   { residents: 6, housing: 8, working: 4, free: 2, missing: 1 },
 );
@@ -165,6 +166,14 @@ const menu = createBuildMenu(ui, {
   },
   onClose: () => bottom.setMode('idle'),
 });
+const sampleWarnings: Warning[] = [
+  { kind: 'cityFull', cityId: 1, nameIndex: 0 },
+  { kind: 'foodRunsOut', turns: 3 },
+  { kind: 'idleWorkers', count: 14 },
+  { kind: 'notConnected', count: 2, hex: { q: 0, r: 0 } },
+  { kind: 'missingInput', count: 1, building: 'sawmill', good: 'wood' },
+];
+const warningSheet = createWarningSheet(ui, { onPick: (w) => toast.show(formatWarning(w)) });
 const bottom = createBottomBar(ui, {
   onBuild: () => {
     bottom.setMode('build');
@@ -176,8 +185,10 @@ const bottom = createBottomBar(ui, {
     toast.show('Units mode');
   },
   onEndTurn: () => toast.show('Turn ended'),
+  onWarnings: () => warningSheet.open(sampleWarnings),
 });
-bottom.setTurn(3);
+bottom.setTurn(3, 120);
+bottom.setWarnings(sampleWarnings.length);
 bottom.setUndoEnabled(true);
 bottom.setMode('idle');
 
