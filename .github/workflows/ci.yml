@@ -26,3 +26,5 @@ jobs:
       - run: npm test
       # Make sure the game can be built
       - run: npm run build
+      # The public build must not contain the director mode (src/regie/)
+      - run: '! grep -rq "__poleisRegie" dist'
