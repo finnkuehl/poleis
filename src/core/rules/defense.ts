@@ -91,3 +91,17 @@ export function runDefense(state: GameState, player: PlayerId): void {
     if (killed) pruneUnits(state);
   }
 }
+
+/**
+ * Start of the player's turn: damaged watchtowers of the player regain `towerRepair` health.
+ * At full health the `hp` field is removed again (keeps saves small). Mutates.
+ */
+export function repairTowers(state: GameState, player: PlayerId): void {
+  const cfg = militaryConfig.defense;
+  for (const b of state.buildings) {
+    if (b.owner !== player || b.type !== 'borderTower' || b.hp === undefined) continue;
+    const hp = Math.min(cfg.towerHp, b.hp + cfg.towerRepair);
+    if (hp >= cfg.towerHp) delete b.hp;
+    else b.hp = hp;
+  }
+}

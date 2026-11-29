@@ -5,7 +5,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyAction } from '../core/actions';
-import { neighbors, type Hex } from '../core/hex';
+import { distance, neighbors, type Hex } from '../core/hex';
 import { hexAtIndex, tileIndex } from '../core/map';
 import { visibleTiles } from '../core/rules';
 import { type GameEvent, type GameState, type PlayerId } from '../core/state';
@@ -75,7 +75,7 @@ function runOf(seed: string, defended: boolean): Run {
     },
     onRound: (round, s) => {
       events.push(...s.events);
-      if ([20, 36, 40, 60].includes(round)) snapshots.set(round, s);
+      if ([20, 36, 40, 41, 60].includes(round)) snapshots.set(round, s);
     },
   });
   return { result, events, startExplored, snapshots };
@@ -271,5 +271,45 @@ describe('fairness: unseen enemy units change nothing', () => {
     )!;
     addUnit(copy, 'spearman', 0, spot);
     expect(log(copy)).not.toEqual(reference);
+  });
+});
+
+describe('AI attacks watchtowers', () => {
+  it('a unit next to a visible enemy watchtower attacks it', () => {
+    const state = runs.get('3:defended')!.snapshots.get(41)!;
+    const ended = applyAction(state, { type: 'endTurn' });
+    if (!ended.ok) throw new Error('could not end the turn');
+    const copy = structuredClone(ended.state);
+    const me = copy.currentPlayer;
+    // Peace time must be over.
+    copy.turn = Math.max(copy.turn, aiConfig.peaceUntilTurn + 1);
+    const free = (h: Hex): boolean =>
+      TERRAIN[copy.map.tiles[tileIndex(copy.map, h)]]?.moveCost !== null &&
+      !copy.units.some((u) => u.hex.q === h.q && u.hex.r === h.r) &&
+      !copy.buildings.some((b) => b.hex.q === h.q && b.hex.r === h.r);
+    const center = copy.cities.find((c) => c.owner === me)!.center;
+    // Free tiles around the city, nearest first (the city itself is built up).
+    const spots: Hex[] = [];
+    for (let dq = -4; dq <= 4; dq++) {
+      for (let dr = -4; dr <= 4; dr++) {
+        const h = { q: center.q + dq, r: center.r + dr };
+        if (distance(center, h) <= 4 && tileIndex(copy.map, h) >= 0) spots.push(h);
+      }
+    }
+    spots.sort((a, b) => distance(center, a) - distance(center, b));
+    const spot = spots.find((h) => free(h) && neighbors(h).some((x) => free(x)))!;
+    const towerHex = neighbors(spot).find(free)!;
+    const towerId = copy.nextId++;
+    copy.buildings.push({
+      id: towerId,
+      type: 'borderTower',
+      owner: 0,
+      hex: towerHex,
+      paused: false,
+    });
+    addUnit(copy, 'spearman', me, spot);
+    const actions: string[] = [];
+    takeAiTurn(copy, me, { onAction: (c: Candidate) => actions.push(c.action?.type ?? '') });
+    expect(actions).toContain('attackTower');
   });
 });

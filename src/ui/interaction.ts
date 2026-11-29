@@ -7,6 +7,9 @@ import { TERRAIN, type TerrainId } from '../data/terrain';
 import {
   advanceCheck,
   attackTargets,
+  towerCombatPreview,
+  towerHp,
+  towerTargets,
   checkFoundCity,
   combatPreview,
   isVisible,
@@ -39,7 +42,9 @@ import {
   type BuildingStatus,
   type OrderPlan,
 } from '../core/rules';
-import type { GameState, Unit } from '../core/state';
+import type { Building, GameState, Unit } from '../core/state';
+import { militaryConfig } from '../data';
+import { healthText } from './buildingText';
 import {
   BUILDING_IDS,
   BUILDINGS,
@@ -513,6 +518,10 @@ export async function createGame(
         type: building.type,
         status: statuses[building.id] ?? { kind: 'noProduction' },
         workers: { assigned: assigned[building.id] ?? 0, needed: workersNeeded(building) },
+        health:
+          building.type === 'borderTower'
+            ? { hp: towerHp(building), max: militaryConfig.defense.towerHp }
+            : undefined,
         paused: building.paused,
         onTogglePause: () => {
           const name = en.buildings[building.type];
@@ -840,7 +849,10 @@ export async function createGame(
     ) {
       return true;
     }
-    return attackTargets(state, unit.id).some((t) => isVisible(state, PLAYER, t.hex));
+    return (
+      attackTargets(state, unit.id).some((t) => isVisible(state, PLAYER, t.hex)) ||
+      visibleTowerTargets(unit).length > 0
+    );
   }
 
   /** Units button: the next own unit (by id, after the current one, wrapping) that can still act. */
@@ -893,6 +905,7 @@ export async function createGame(
       hex &&
       !hexEquals(hex, unit.hex) &&
       !visibleTargets(unit).some((t) => hexEquals(t.hex, hex)) &&
+      !towerTargetAt(unit, hex) &&
       !reachableTiles(state, unit.id, { ignoreHiddenUnits: true }).some((r) =>
         hexEquals(r.hex, hex),
       )
@@ -919,6 +932,11 @@ export async function createGame(
       const target = visibleTargets(unit).find((t) => hexEquals(t.hex, hex));
       if (target) {
         attackUnit(unit, target);
+        return;
+      }
+      const tower = towerTargetAt(unit, hex);
+      if (tower) {
+        attackTower(unit, tower);
         return;
       }
       if (
@@ -1007,13 +1025,53 @@ export async function createGame(
       reach.filter((r) => r.kind === 'board').map((r) => r.hex),
     );
     renderer.setAttackTargets(
-      visibleTargets(unit).map((t) => ({
-        hex: t.hex,
-        label: attackLabel(combatPreview(state, unit.id, t.id)),
-      })),
+      visibleTargets(unit)
+        .map((t) => ({
+          hex: t.hex,
+          label: attackLabel(combatPreview(state, unit.id, t.id)),
+        }))
+        .concat(
+          visibleTowerTargets(unit)
+            .filter((b) => towerTargetAt(unit, b.hex))
+            .map((b) => ({
+              hex: b.hex,
+              label: attackLabel(towerCombatPreview(state, unit.id, b.id)),
+            })),
+        ),
     );
     showUnitPanel(unit);
     showOrderPaths();
+  }
+
+  /** Enemy watchtowers in reach on tiles the player currently sees. */
+  function visibleTowerTargets(unit: Unit): Building[] {
+    return towerTargets(state, unit.id).filter((b) => isVisible(state, PLAYER, b.hex));
+  }
+
+  /** The tower to attack on this hex (only if no attackable enemy unit stands there: unit first). */
+  function towerTargetAt(unit: Unit, hex: Hex): Building | undefined {
+    if (visibleTargets(unit).some((t) => hexEquals(t.hex, hex))) return undefined;
+    // A tap on an own unit standing on an enemy tower selects that unit, it never attacks.
+    if (state.units.some((u) => u.owner === PLAYER && hexEquals(u.hex, hex))) return undefined;
+    return visibleTowerTargets(unit).find((b) => hexEquals(b.hex, hex));
+  }
+
+  /** Attacks a watchtower at once (no confirmation, not undoable). */
+  function attackTower(attacker: Unit, tower: Building): void {
+    const preview = towerCombatPreview(state, attacker.id, tower.id);
+    const max = militaryConfig.defense.towerHp;
+    if (commit({ type: 'attackTower', unitId: attacker.id, buildingId: tower.id })) {
+      const message = preview.defenderDies
+        ? en.attack.towerDestroyed
+        : fill(en.attack.towerDamaged, {
+            n: preview.damage,
+            hp: Math.max(0, towerHp(tower) - preview.damage),
+            max,
+          });
+      afterUnitAction(attacker.id, message);
+    } else {
+      refreshUnitMode();
+    }
   }
 
   function visibleTargets(unit: Unit): Unit[] {
@@ -1031,6 +1089,11 @@ export async function createGame(
     const target = visibleTargets(unit).find((t) => hexEquals(t.hex, hex));
     if (target) {
       attackUnit(unit, target);
+      return;
+    }
+    const tower = towerTargetAt(unit, hex);
+    if (tower) {
+      attackTower(unit, tower);
       return;
     }
     if (
@@ -1064,12 +1127,23 @@ export async function createGame(
       const rival = state.buildings.find(
         (b) => b.type === 'cityCenter' && b.owner !== PLAYER && hexEquals(b.hex, hex),
       );
+      const tower = state.buildings.find(
+        (b) => b.type === 'borderTower' && b.owner !== PLAYER && hexEquals(b.hex, hex),
+      );
+      // The current health of an enemy tower is only known while the tile is in sight
+      const towerNote =
+        tower &&
+        (isVisible(state, PLAYER, hex)
+          ? `${fill(en.tileInfo.enemyTower, { civ: civName(state, tower.owner) })} \u2013 ${healthText(towerHp(tower), militaryConfig.defense.towerHp)}`
+          : fill(en.tileInfo.enemyTower, { civ: civName(state, tower.owner) }));
       panel.showTerrain(hex, terrain, {
         note: rival
           ? fill(en.tileInfo.enemyCity, { civ: civName(state, rival.owner) })
-          : TERRAIN[terrain].isWater
-            ? undefined
-            : en.tileInfo.outsideNote,
+          : towerNote
+            ? towerNote
+            : TERRAIN[terrain].isWater
+              ? undefined
+              : en.tileInfo.outsideNote,
       });
       return;
     }

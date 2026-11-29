@@ -4,7 +4,7 @@
 // a higher number = the AI wants it more / earlier. Scores are compared with each other, so
 // only the relation matters (100 beats 60).
 
-import type { BuildingId } from './buildings';
+import type { BuildingId, CityLevel } from './buildings';
 import type { CivId } from './game';
 import type { Goods } from './goods';
 import type { UnitId } from './units';
@@ -182,6 +182,9 @@ export const aiConfig = {
   towerMinGain: 3,
   // The most towers per civilization.
   maxTowers: 12,
+  // The AI builds at most this many watchtowers per city (by city level), below the real limit
+  // in cityLevels.ts, so it keeps its early planks for the barracks.
+  towersPerCity: { settlement: 1, polis: 3, metropolis: 6 } as Record<CityLevel, number>,
   // Value of a newly claimed tile by terrain; terrain a wish needs counts `neededTerrainValue`.
   tileValue: { plains: 1.5, forest: 1, hills: 1, mountains: 1, coast: 0.1, ocean: 0.1 },
   neededTerrainValue: 6,
@@ -261,6 +264,9 @@ export const aiConfig = {
     attackDamageWeight: 10,
     attackCounterWeight: 5,
     attackKillBonus: 100,
+    // Attacking an enemy watchtower: its utility is multiplied by this (below 1, so an attack on
+    // a good unit target usually wins). A tower that would collapse still gets attackKillBonus.
+    attackTowerFactor: 0.6,
     // Enemies farther than this (tiles) are not considered for moving into attack position.
     attackSearchRange: 8,
     // Attack position value: damage - counter + terrain cover + kill bonus - move cost x penalty.

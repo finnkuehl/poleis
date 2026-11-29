@@ -94,7 +94,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 | Mine | on mountains | 5 wood, 3 stone | 2 | +2 ore | Settlement |
 | Smelter | Plains | 2 planks, 4 stone | 1 | 2 ore + 1 wood → 1 bronze | Settlement |
 | Barracks | Plains | 6 planks, 4 stone | 0 | trains land units | Settlement |
-| Watchtower (id `borderTower`) | Plains or hills, inside own territory | 2 wood, 4 stone | 0 | claims territory radius 2 around the tower (only unclaimed tiles); sees 3 tiles and **shoots at enemy units within 2 tiles (2 damage per turn)**; the new land belongs to the tower's city; **limit per city: 1 as a Settlement, 3 as a Polis, 6 as a Metropolis** | Settlement |
+| Watchtower (id `borderTower`) | Plains or hills, inside own territory | 2 wood, 4 stone | 0 | claims territory radius 2 around the tower (only unclaimed tiles); sees 3 tiles and **shoots at enemy units within 2 tiles (2 damage per turn)**; the new land belongs to the tower's city; **limit per city: 3 as a Settlement, 6 as a Polis, 9 as a Metropolis**; has 10 health and can be attacked and destroyed (section 7) | Settlement |
 | Vineyard | Hills | 4 planks, 2 stone | 1 | +2 grapes | Polis |
 | Winery | Plains | 4 planks, 4 stone | 1 | 2 grapes → 2 wine | Polis |
 | Harbor | Plains at coastal water | 8 planks, 4 stone | 1 | builds ships; road connection point like a storehouse | Polis |
@@ -112,7 +112,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 **Detailed rules (decided in M2)**
 - **Start:** stock of **20 wood and 10 stone**. The first city center is placed **automatically** on plains on the mainland; its territory (radius 2) is guaranteed to contain forest, hills or mountains and enough plains. The camera starts there.
 - **Resource placement (balance pass after M3):** resource buildings may stand on their resource. Woodcutter: on forest, or on plains/hills next to forest. Quarry: on hills or mountains, or on plains next to them. Mine: on mountains only (a city without mountains reaches them with a border tower). Fishery: plains next to coastal water.
-- **Watchtower limit:** each city may have at most 1 watchtower as a Settlement, 3 as a Polis and 6 as a Metropolis (counted on the tiles of that city). A city captured with more keeps them but cannot build new ones until it is below its limit.
+- **Watchtower limit:** each city may have at most 3 watchtowers as a Settlement, 6 as a Polis and 9 as a Metropolis (counted on the tiles of that city). A city captured with more keeps them but cannot build new ones until it is below its limit.
 - **Territory grows with border towers (watchtowers)** (moved forward from M4): a city claims radius 2; border towers claim radius 2 around themselves. Ordinary buildings do not expand territory – expanding stays a deliberate, paid choice.
 - **One thing per tile:** a tile holds either one building or one road.
 - **Roads** only on walkable land in the player's own territory (plains, forest, hills – not mountains, not water). A road may pass through the player's own buildings at no cost.
@@ -190,6 +190,14 @@ At the start of its owner's turn, **every city center and every watchtower shoot
 - The sequence at the start of a turn: capture, elimination, **city and tower fire**, healing/new units, move orders, production. A city captured this turn already shoots for its new owner.
 - Shooting needs no extra vision (city and tower vision is 3, range 2). The turn summary reports shots on your units and your shots at enemies.
 
+### Attacking watchtowers
+Enemy **watchtowers can be attacked and destroyed** like a unit (numbers in `src/data/military.ts`):
+- A watchtower has **10 health** and **defense 2** (plus the terrain bonus, hills ×1.5). The combat formula above applies, but there is **no counterattack** (the tower already shoots each turn).
+- It is attacked from another tile within the unit's range, like a unit (a unit standing on the tower's tile has to step off first). Tapping your own unit that stands on an enemy tower selects the unit; it never attacks.
+- At 0 health the tower collapses. **The land it claimed stays** with its city, and the buildings on it keep working. The owner may build a new tower (the slot is free again).
+- A damaged tower **repairs 2 health** at the start of its owner's turn, up to full.
+- Only watchtowers can be attacked this way; city centers are taken by capturing.
+
 ### Capturing cities
 An enemy land unit that stands on a city center undisturbed for one turn takes over the city, including the buildings in its territory.
 
@@ -227,7 +235,7 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 - City center: territory radius 2. Border tower: radius 2 around the tower (must border your own territory).
 - Tiles belong to the civilization that claimed them first.
 - **Fog of war:** unexplored tiles black; explored but currently not visible tiles darkened. Vision range: units 2, city center/border tower 3.
-- **Watchtowers (border towers) also shoot:** like the city center, each watchtower fires once per turn at an enemy unit within 2 tiles for 2 damage (see section 7, city and tower fire).
+- **Watchtowers (border towers) also shoot:** like the city center, each watchtower fires once per turn at an enemy unit within 2 tiles for 2 damage (see section 7, city and tower fire). Enemy units can destroy watchtowers (section 7, attacking watchtowers); the land stays.
 
 ## 9. AI civilizations
 
@@ -275,7 +283,7 @@ Individually selectable at game start:
 - **Tap an empty tile in your territory** → the panel lists every building that fits on that tile ("Build here"); **one tap builds it** right away. Unaffordable ones are muted with what is missing, higher-level ones show "From Polis". A "Road from here" row at the end of the list starts a road on that tile.
 - Building via the "Build" button: choose a building → valid tiles are highlighted → tap a tile → confirm.
 - Road: "Build" → "Road" (or "Road from here"): tap the start tile, tap the target tile → preview of the path with cost → confirm. There is no separate Road button.
-- **Units, one tap:** tap a unit → reachable tiles highlighted, attackable enemies marked red with the expected result on them ("−3", "−3 ☠" when it kills, "−3 ↩2" when a counterattack follows). A tap on a reachable tile moves the unit, a tap on a far tile gives the move order, a tap on an attackable enemy attacks – all at once, without a confirmation sheet.
+- **Units, one tap:** tap a unit → reachable tiles highlighted, attackable enemies marked red with the expected result on them ("−3", "−3 ☠" when it kills, "−3 ↩2" when a counterattack follows). A tap on a reachable tile moves the unit, a tap on a far tile gives the move order, a tap on an attackable enemy attacks – all at once, without a confirmation sheet. Enemy watchtowers in range are marked the same way ("−5", "−5 ☠" when it collapses) and attacked with one tap; if an enemy unit stands on the tower, the tap attacks the unit. A damaged tower shows a health bar; its panel shows "Health 6 / 10".
 - **Undo:** the "Undo" button takes back the last move (move or move order; not attacks, founding, boarding/landing, training or building), but only if that move revealed no new tile and no new enemy unit. Ending the turn or any other action clears it.
 - When a unit is done (no moves left and no order), the next unit that can still act is selected automatically; when none is left, a hint says so.
 
