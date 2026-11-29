@@ -9,8 +9,8 @@ import { fill, formatTurns } from '../i18n/format';
 /** Where a tapped warning leads. */
 export type WarningAction =
   | { kind: 'build' }
-  /** Go straight to placing this building (falls back to the build menu if it cannot be placed). */
-  | { kind: 'place'; building: BuildingId }
+  /** Go straight to placing this building in that city (falls back to the build menu / a note). */
+  | { kind: 'place'; building: BuildingId; cityId: number }
   | { kind: 'overview' }
   | { kind: 'tile'; hex: Hex };
 
@@ -28,6 +28,13 @@ export function formatWarning(w: Warning): string {
         ? en.warnings.payRunsOutNow
         : fill(en.warnings.payRunsOut, { turns: formatTurns(w.turns) });
     case 'idleWorkers':
+      if (w.paused > 0) {
+        const head =
+          w.count === 1 ? en.warnings.idleHeadOne : fill(en.warnings.idleHeadMany, { n: w.count });
+        const paused =
+          w.paused === 1 ? en.warnings.pausedOne : fill(en.warnings.pausedMany, { n: w.paused });
+        return fill(en.warnings.idleWorkersPaused, { head, paused });
+      }
       return w.count === 1
         ? en.warnings.idleWorkersOne
         : fill(en.warnings.idleWorkersMany, { n: w.count });
@@ -50,12 +57,14 @@ export function formatWarning(w: Warning): string {
 export function warningAction(w: Warning): WarningAction {
   switch (w.kind) {
     case 'cityFull':
-      return { kind: 'place', building: 'house' };
+      return { kind: 'place', building: 'house', cityId: w.cityId };
     case 'idleWorkers':
+      // Paused buildings could use the workers: switch them on in the overview.
+      return w.paused > 0 ? { kind: 'overview' } : { kind: 'build' };
+    case 'foodRunsOut':
       return { kind: 'build' };
     case 'notConnected':
       return { kind: 'tile', hex: w.hex };
-    case 'foodRunsOut':
     case 'payRunsOut':
     case 'missingInput':
       return { kind: 'overview' };

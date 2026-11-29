@@ -59,7 +59,19 @@ describe('warnings', () => {
   it('idleWorkers: free residents reach the threshold', () => {
     const s = healthy(economyConfig.warnings.idleWorkers + 1);
     const w = warnings(s, 0).find((x) => x.kind === 'idleWorkers');
-    expect(w).toEqual({ kind: 'idleWorkers', count: economyConfig.warnings.idleWorkers + 1 });
+    expect(w).toEqual({
+      kind: 'idleWorkers',
+      count: economyConfig.warnings.idleWorkers + 1,
+      paused: 0,
+    });
+  });
+
+  it('idleWorkers: counts paused buildings that could use the workers', () => {
+    const s = healthy(economyConfig.warnings.idleWorkers + 1);
+    const farm = addBuilding(s, 'farm', at(2, 3));
+    s.buildings.find((b) => b.id === farm)!.paused = true;
+    const w = warnings(s, 0).find((x) => x.kind === 'idleWorkers');
+    expect(w).toMatchObject({ kind: 'idleWorkers', paused: 1 });
   });
 
   it('notConnected: counts buildings without a road and names the first one', () => {

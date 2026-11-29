@@ -144,6 +144,7 @@ bar.update(
   { residents: 6, housing: 8 },
   { residents: 6, housing: 8, working: 4, free: 2, missing: 1 },
 );
+bar.setTurn(3, 120);
 createSeedLabel(ui, '12345');
 const toast = createToast(ui);
 const panel = createTileInfoPanel(ui, () => toast.show('Panel closed'));
@@ -169,7 +170,7 @@ const menu = createBuildMenu(ui, {
 const sampleWarnings: Warning[] = [
   { kind: 'cityFull', cityId: 1, nameIndex: 0 },
   { kind: 'foodRunsOut', turns: 3 },
-  { kind: 'idleWorkers', count: 14 },
+  { kind: 'idleWorkers', count: 14, paused: 0 },
   { kind: 'notConnected', count: 2, hex: { q: 0, r: 0 } },
   { kind: 'missingInput', count: 1, building: 'sawmill', good: 'wood' },
 ];

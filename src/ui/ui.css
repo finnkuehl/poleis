@@ -90,8 +90,15 @@
   flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px 6px;
   min-width: 0;
+}
+.resource-bar__turn {
+  display: none;
+  color: var(--marble);
+  font: 600 16px/1 var(--font-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .resource-chip {
   flex: none;
@@ -109,11 +116,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
-/* Goods chip: compact (32 px). The tap area is still 44 px high: ::after reaches 6 px past the
-   chip above and below (the row gap is 6 px, so neighbouring areas just touch). */
+/* Goods chip: compact (36 px). The tap area is a true 44 px high: ::after reaches 4 px past the
+   chip above and below and the row gap is 8 px, so neighbouring areas touch without overlapping. */
 .resource-chip--good {
   position: relative;
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 8px 0 6px;
   gap: 4px;
   font-size: 15px;
@@ -122,7 +129,7 @@
 .resource-chip--good::after {
   content: '';
   position: absolute;
-  inset: -6px -3px;
+  inset: -4px -3px;
 }
 /* A good that shrinks every turn gets a wine-red frame. */
 .resource-chip--good.is-shrinking {
@@ -450,6 +457,14 @@
   pointer-events: auto;
   z-index: 5;
   animation: sheet-in 150ms ease-out;
+  /* Never reach under the (variable height) top bar; long content scrolls. */
+  max-height: calc(
+    100vh - var(--bar-h-live) - var(--bottom-h) - var(--safe-top) - var(--safe-bottom) - 24px
+  );
+  max-height: calc(
+    100dvh - var(--bar-h-live) - var(--bottom-h) - var(--safe-top) - var(--safe-bottom) - 24px
+  );
+  overflow-y: auto;
 }
 .sheet__header {
   display: flex;
@@ -511,8 +526,12 @@
 
 /* Build menu */
 .build-menu {
-  max-height: 70vh;
-  max-height: 70dvh;
+  max-height: calc(
+    100vh - var(--bar-h-live) - var(--bottom-h) - var(--safe-top) - var(--safe-bottom) - 24px
+  );
+  max-height: calc(
+    100dvh - var(--bar-h-live) - var(--bottom-h) - var(--safe-top) - var(--safe-bottom) - 24px
+  );
   display: flex;
   flex-direction: column;
 }
@@ -783,8 +802,12 @@
   .build-menu {
     max-height: calc(100vh - var(--bar-h-live) - var(--bottom-h) - var(--safe-top) - 24px);
   }
+  /* The disc is too small for the turn line: the turn chip in the bar shows it instead. */
   .end-turn__turn {
     display: none;
+  }
+  .resource-bar__turn {
+    display: inline;
   }
 }
 
@@ -1900,10 +1923,20 @@
 }
 
 /* ---------- Warning list sheet ---------- */
+.warning-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow-y: visible;
+}
 .warning-list {
+  flex: 1;
+  min-height: 0;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 .warning-list__item + .warning-list__item {
   border-top: 1px solid var(--marble-edge);

@@ -6,7 +6,7 @@ import type { Hex } from '../hex';
 import type { GameState, PlayerId } from '../state';
 import { economyOverview, type EconomyOverview } from './economy';
 import { previewProduction, type TurnReport } from './production';
-import { housing } from './workers';
+import { housing, workersNeeded } from './workers';
 
 export type Warning =
   /** A city has no room left and would otherwise grow. */
@@ -15,8 +15,8 @@ export type Warning =
   | { kind: 'foodRunsOut'; turns: number }
   /** Drachmas are shrinking (soldiers' pay) and run out in `turns` turns (0 = this turn). */
   | { kind: 'payRunsOut'; turns: number }
-  /** `count` residents have no job. */
-  | { kind: 'idleWorkers'; count: number }
+  /** `count` residents have no job; `paused` = paused buildings that need workers (could use them). */
+  | { kind: 'idleWorkers'; count: number; paused: number }
   /** `count` buildings have no road to a storehouse; `hex` is the first one. */
   | { kind: 'notConnected'; count: number; hex: Hex }
   /** `count` workshops lack input; the first one is `building` and lacks `good`. */
@@ -76,7 +76,10 @@ export function warnings(
   }
 
   if (overview.workers.free >= cfg.idleWorkers) {
-    list.push({ kind: 'idleWorkers', count: overview.workers.free });
+    const paused = state.buildings.filter(
+      (b) => b.owner === player && b.paused && workersNeeded(b) > 0,
+    ).length;
+    list.push({ kind: 'idleWorkers', count: overview.workers.free, paused });
   }
 
   // Building problems, in building-id order.

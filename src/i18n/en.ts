@@ -107,6 +107,13 @@ export const en = {
     payRunsOutNow: "Soldiers' pay runs out this turn",
     idleWorkersOne: '1 worker is idle \u2013 build something that needs workers',
     idleWorkersMany: '{n} workers are idle \u2013 build something that needs workers',
+    /** Idle workers while paused buildings could use them: "6 workers are idle \u2013 2 paused buildings could use them". */
+    idleHeadOne: '1 worker is idle',
+    idleHeadMany: '{n} workers are idle',
+    idleWorkersPaused: '{head} \u2013 {paused} could use them',
+    pausedOne: '1 paused building',
+    pausedMany: '{n} paused buildings',
+    noSpot: 'No free spot in {city} \u2013 a watchtower can claim more land',
     notConnectedOne: '1 building has no road',
     notConnectedMany: '{n} buildings have no road',
     missingInput: '{building} is missing {good}',

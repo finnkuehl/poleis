@@ -4,7 +4,7 @@
 // the CSS variable --bar-h-live, which everything below the bar uses.
 import { GOOD_IDS, type Goods, type GoodId, type Stock } from '../data';
 import { en } from '../i18n/en';
-import { formatGoodLabel } from '../i18n/format';
+import { fill, formatGoodLabel, formatTurnOf } from '../i18n/format';
 import type { WorkerSummary } from '../core/rules/economy';
 import { goodIcon } from './art';
 import { button, el } from './dom';
@@ -31,10 +31,13 @@ export function createResourceBar(
     people: { residents: number; housing: number },
     workers: WorkerSummary,
   ): void;
+  /** Turn chip in the status row; shown only in short landscape (the disc hides its line there). */
+  setTurn(turn: number, limit: number | null): void;
 } {
   const bar = el('header', 'resource-bar');
   const rows = el('div', 'resource-bar__rows');
   const status = el('div', 'resource-bar__status');
+  const turnChip = el('span', 'resource-bar__turn');
   const goods = el('div', 'resource-bar__goods');
   goods.setAttribute('role', 'list');
   const label = el('div', 'resource-bar__label');
@@ -59,7 +62,7 @@ export function createResourceBar(
   overviewBtn.setAttribute('aria-label', en.economy.button);
   overviewBtn.addEventListener('click', h.onOverview);
   if (h.onMenu) status.appendChild(createMenuButton(h.onMenu));
-  status.append(residentsChip, workersChip, overviewBtn);
+  status.append(residentsChip, workersChip, overviewBtn, turnChip);
 
   const chips = new Map<GoodId, Chip>();
   let labelTimer: number | undefined;
@@ -102,6 +105,10 @@ export function createResourceBar(
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(publishHeight).observe(rows);
 
   return {
+    setTurn(turn, limit) {
+      turnChip.textContent =
+        limit === null ? fill(en.ui.turnShort, { turn }) : formatTurnOf(turn, limit);
+    },
     update(stock, delta, people, workers) {
       residentsAmount.textContent = `${people.residents} / ${people.housing}`;
       residentsChip.setAttribute(

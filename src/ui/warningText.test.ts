@@ -23,10 +23,18 @@ describe('formatWarning', () => {
     );
   });
   it('uses singular and plural', () => {
-    expect(formatWarning({ kind: 'idleWorkers', count: 14 })).toBe(
+    expect(formatWarning({ kind: 'idleWorkers', count: 14, paused: 0 })).toBe(
       '14 workers are idle – build something that needs workers',
     );
-    expect(formatWarning({ kind: 'idleWorkers', count: 1 })).toContain('1 worker is idle');
+    expect(formatWarning({ kind: 'idleWorkers', count: 1, paused: 0 })).toContain(
+      '1 worker is idle',
+    );
+    expect(formatWarning({ kind: 'idleWorkers', count: 6, paused: 2 })).toBe(
+      '6 workers are idle \u2013 2 paused buildings could use them',
+    );
+    expect(formatWarning({ kind: 'idleWorkers', count: 1, paused: 1 })).toBe(
+      '1 worker is idle \u2013 1 paused building could use them',
+    );
     const hex = { q: 0, r: 0 };
     expect(formatWarning({ kind: 'notConnected', count: 1, hex })).toBe('1 building has no road');
     expect(formatWarning({ kind: 'notConnected', count: 2, hex })).toBe('2 buildings have no road');
@@ -46,9 +54,12 @@ describe('warningAction', () => {
     expect(warningAction({ kind: 'cityFull', cityId: 1, nameIndex: 0 })).toEqual({
       kind: 'place',
       building: 'house',
+      cityId: 1,
     });
-    expect(warningAction({ kind: 'idleWorkers', count: 4 }).kind).toBe('build');
-    expect(warningAction({ kind: 'foodRunsOut', turns: 1 }).kind).toBe('overview');
+    expect(warningAction({ kind: 'idleWorkers', count: 4, paused: 0 }).kind).toBe('build');
+    expect(warningAction({ kind: 'idleWorkers', count: 4, paused: 2 }).kind).toBe('overview');
+    expect(warningAction({ kind: 'foodRunsOut', turns: 1 }).kind).toBe('build');
+    expect(warningAction({ kind: 'payRunsOut', turns: 1 }).kind).toBe('overview');
     expect(warningAction({ kind: 'notConnected', count: 1, hex })).toEqual({ kind: 'tile', hex });
   });
 });

@@ -197,17 +197,36 @@ export async function createGame(
   });
   const warningSheet = createWarningSheet(uiContainer, {
     onPick: (w) => {
+      if (state.result) return;
       const action = warningAction(w);
       resetToIdle();
       if (action.kind === 'build') toggleBuildMenu();
       else if (action.kind === 'place') {
-        // Straight to placing (e.g. a house for a full city); the build menu explains why not.
+        // Straight to placing (a house for a full city) on that city's free tiles only.
         const id = action.building;
-        if (placementStatus(state, PLAYER, id).ok && canAfford(stockOf(state), BUILDINGS[id].cost))
-          startPlacing(id);
+        const spots = validPlacements(state, PLAYER, id).filter(
+          (h) => state.tileCity[tileIndex(state.map, h)] === action.cityId,
+        );
+        const city = state.cities.find((c) => c.id === action.cityId);
+        if (spots.length === 0) {
+          toast.show(
+            fill(en.warnings.noSpot, {
+              city: city ? cityName(city.nameIndex) : en.cityPanel.fallbackName,
+            }),
+            'error',
+          );
+          toggleBuildMenu();
+        } else if (canAfford(stockOf(state), BUILDINGS[id].cost)) startPlacing(id, spots);
         else toggleBuildMenu();
       } else if (action.kind === 'overview') economySheet.open(economyOverview(state, PLAYER));
-      else onTileTap(action.hex);
+      else {
+        // The first building without a road: select the BUILDING (not a unit on it) and show it.
+        selected = action.hex;
+        preferBuilding = true;
+        renderer.selectTile(action.hex);
+        showPanel();
+        centerAbovePanel(action.hex);
+      }
     },
   });
   let currentWarnings: Warning[] = [];
@@ -270,6 +289,7 @@ export async function createGame(
       selectNextUnit();
     },
     onWarnings: () => {
+      if (state.result) return;
       if (warningSheet.isOpen()) {
         warningSheet.close();
         return;
@@ -472,7 +492,9 @@ export async function createGame(
       if (currentWarnings.length > 0) warningSheet.open(currentWarnings);
       else warningSheet.close();
     }
-    bottomBar.setTurn(state.turn, state.settings.victory.points ? state.settings.turnLimit : null);
+    const turnLimit = state.settings.victory.points ? state.settings.turnLimit : null;
+    bottomBar.setTurn(state.turn, turnLimit);
+    resourceBar.setTurn(state.turn, turnLimit);
     bottomBar.setGameOver(state.result !== null);
     if (state.result && !endScreenShown) {
       endScreenShown = true;
@@ -1346,11 +1368,11 @@ export async function createGame(
     });
   }
 
-  function startPlacing(id: BuildingId): void {
+  function startPlacing(id: BuildingId, only?: Hex[]): void {
     menuOpen = false;
     menu.close();
     mode = { kind: 'placing', building: id };
-    renderer.setHighlights(validPlacements(state, PLAYER, id));
+    renderer.setHighlights(only ?? validPlacements(state, PLAYER, id));
     banner.show(fill(en.flow.placePrompt, { building: en.buildings[id] }));
     bottomBar.setMode('build');
   }

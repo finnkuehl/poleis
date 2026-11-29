@@ -61,6 +61,7 @@ export function createBottomBar(
   let unitsAllowed = true;
   let undoAllowed = false;
   let gameOver = false;
+  let warningCount = 0;
 
   return {
     setMode(m) {
@@ -77,7 +78,8 @@ export function createBottomBar(
       endTurn.classList.toggle('end-turn__turn--limit', limit !== null);
     },
     setWarnings(count) {
-      warnBtn.hidden = count <= 0;
+      warningCount = count;
+      warnBtn.hidden = gameOver || count <= 0;
       warnCount.textContent = String(count);
       warnBtn.setAttribute('aria-label', fill(en.warnings.badgeLabel, { n: count }));
     },
@@ -91,6 +93,7 @@ export function createBottomBar(
     setGameOver(over) {
       buildBtn.disabled = over;
       gameOver = over;
+      warnBtn.hidden = over || warningCount <= 0;
       undoBtn.disabled = !barEnabled || over || !undoAllowed;
       unitsBtn.disabled = !barEnabled || over || !unitsAllowed;
       endBtn.classList.toggle('is-disabled', over);
