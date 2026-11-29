@@ -14,6 +14,7 @@ import {
   type GoodId,
   type Goods,
   type Stock,
+  type TrainingBuildingId,
   type UnitId,
 } from '../data';
 import type { Unit } from '../core/state';
@@ -49,9 +50,11 @@ import {
   cargoText,
   type AboardState,
   onTheWayText,
+  trainBusyText,
   unitStatLine,
   unitStatus,
   unitStatusText,
+  upkeepText,
   type TrainOption,
 } from './unitText';
 
@@ -118,6 +121,8 @@ export interface TrainInfo {
   options: TrainOption[];
   /** Unit already ordered this turn (one order per barracks): the list is disabled. */
   pending: UnitId | null;
+  /** Which building trains (its name is shown while it is busy). */
+  building: TrainingBuildingId;
   onTrain(id: UnitId): void;
 }
 
@@ -133,7 +138,7 @@ export interface UnitInfo {
    * Own units walking on a move order: `turns` = estimated turns until arrival (null = unknown),
    * `onStop` cancels the order. Shown instead of the usual status, plus a "Stop" button.
    */
-  order?: { turns: number | null; onStop(): void } | null;
+  order?: { turns: number | null; guess?: boolean; onStop(): void } | null;
   /** Settlers only: the "Found city here" button. */
   found?: { ok: boolean; reason?: string; onFound(): void };
   /** Own transport ships: the passengers (each a button that selects it). */
@@ -184,6 +189,11 @@ export interface TerrainExtra {
   /** If set, a "Road from here" row is shown in the build list. */
   onRoadFrom?: () => void;
   note?: string;
+  /**
+   * An enemy building the player can see on this tile: the panel is titled with the building's
+   * name and owner. `health` is only set while the tile is in sight.
+   */
+  enemyBuilding?: { type: BuildingId; owner: string; health?: string };
 }
 
 export interface TileInfoPanel {
@@ -349,6 +359,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         el('p', 'tile-info__hint', fill(en.unitText.training, { unit: en.units[t.pending] })),
       );
     }
+    wrap.appendChild(el('p', 'tile-info__hint', upkeepText()));
     for (const o of t.options) {
       const def = UNITS[o.id];
       const ok = o.state === 'ok' && !t.pending;
@@ -379,8 +390,13 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       }
       body.appendChild(sub);
       body.appendChild(el('span', 'build-item__stats', unitStatLine(o.id)));
-      if (o.state === 'ok')
-        body.appendChild(el('span', 'build-item__gain', en.unitText.readyNextTurn));
+      if (o.state === 'ok') {
+        body.appendChild(
+          t.pending
+            ? el('span', 'build-item__stats', trainBusyText(t.building))
+            : el('span', 'build-item__gain', en.unitText.readyNextTurn),
+        );
+      }
       item.append(icon, body);
       if (ok) item.addEventListener('click', () => t.onTrain(o.id));
       wrap.appendChild(item);
@@ -446,7 +462,9 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         ),
       );
       const status = unitStatus(o.unit, o.hasTargets ?? false);
-      const statusText = o.order ? onTheWayText(o.order.turns) : unitStatusText(status);
+      const statusText = o.order
+        ? onTheWayText(o.order.turns, o.order.guess)
+        : unitStatusText(status);
       const tone = o.order || status !== 'done' ? 'ok' : 'neutral';
       const row = el('p', `tile-info__status is-${tone}`);
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
@@ -680,7 +698,9 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
   }
 
   function showTerrain(h: Hex, terrain: TerrainId, extra: TerrainExtra = {}): void {
-    setHeader(h, en.terrain[terrain], null, terrain);
+    const enemy = extra.enemyBuilding;
+    if (enemy) setHeader(h, en.buildings[enemy.type], buildingIcon(enemy.type), terrain);
+    else setHeader(h, en.terrain[terrain], null, terrain);
     const list = el('dl', 'tile-info__rows');
     for (const r of tileInfoRows(terrain)) {
       const wrap = el('div', 'tile-info__row');
@@ -688,6 +708,10 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       list.appendChild(wrap);
     }
     const nodes: HTMLElement[] = [list, el('p', 'tile-info__note', en.terrainNote[terrain])];
+    if (enemy) {
+      nodes.unshift(el('p', 'tile-info__line', enemy.owner), terrainLine(terrain));
+      if (enemy.health) nodes.splice(2, 0, el('p', 'tile-info__line', enemy.health));
+    }
     if (extra.note) nodes.push(el('p', 'tile-info__hint', extra.note));
     const build = extra.build;
     if ((build && build.options.length > 0) || extra.onRoadFrom) {

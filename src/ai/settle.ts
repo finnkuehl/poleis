@@ -143,7 +143,7 @@ export function settlerCandidates(ctx: AiContext): Candidate[] {
     sites.forEach((site, k) => {
       if (hexEquals(site.hex, u.hex)) return;
       // Only sites the settler can really walk to (other units may block the way).
-      if (!planMoveOrder(view.state, u.id, site.hex).ok) return;
+      if (!planMoveOrder(view.state, u.id, site.hex, { knownOnly: true }).ok) return;
       out.push({
         action: { type: 'setOrder', unitId: u.id, to: site.hex },
         utility: M.utility.settleWalk - k,

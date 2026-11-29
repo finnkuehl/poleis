@@ -3,7 +3,7 @@
 ## Next
 
 1. **Gameplay pass** (plan agreed with the user): PR 1 "Simpler economy" (done, `v0.6.1`) → PR 2 "Armies cost money, cities shoot back" (done, `v0.6.2`) → PR 3 "One-tap controls" (done, `v0.6.3`) → attackable watchtowers, limit 3 / 6 / 9 (done, `v0.6.4`). The gameplay pass is complete.
-2. **UX & gameflow pass** (after a Chrome playtest, plan agreed with the user): PR A "Clear building rules" (`v0.6.5`) → PR B "Useful Overview" (`v0.6.6`) → PR C "Exploring and fights" → PR D "Misty fog".
+2. **UX & gameflow pass** (after a Chrome playtest, plan agreed with the user): PR A "Clear building rules" (`v0.6.5`) → PR B "Useful Overview" (`v0.6.6`) → PR C+D "Exploring, fights and misty fog" (`v0.6.7`).
 3. **Rest of M7**: sound, animations, tutorial hints, PWA; seafaring AI later. Check phone smoothness first.
 
 **Handover for a new session:** see `docs/HANDOVER.md`.
@@ -37,6 +37,8 @@
 - **Clear building rules** (`v0.6.5`, UX pass PR A): nature rule – raw-material buildings need their terrain, every other building fits on plains or hills (farms stay on plains; fishery and harbor on coastal plains or hills); the marketplace is open from the start; every build-menu entry says where it fits; entries without any free tile are greyed out with the reason ("No mountains in your land – a watchtower can claim more land"); menu order Food → Raw materials → Workshops → City; a spot that is not connected offers "Build + road (N wood)" in the confirm sheet and "+ road: N wood" in the Build-here list (one tap builds both).
 
 - **Useful Overview** (`v0.6.6`, UX pass PR B): the 📊 Overview lists one row per building type (grouped Food / Raw materials / Workshops / City) with count, workers, output per turn and problems, plus "2 of 3 on [−] [+]" to pause the newest or wake the oldest building of that type; a compact "Goods per turn" summary on top; the top bar shows the same next-turn forecast and updates right away; the old "low priority per good" switch is gone (saves upgrade to version 5).
+
+- **Exploring, fights and misty fog** (`v0.6.7`, UX pass PR C+D): units can be sent into unexplored land with one tap (route planned as if unknown tiles were open land, re-planned after every step, goes around revealed obstacles, stops if no way is known; "about N turns"); after an attack the camera stays on the fight for a second; training lists show the upkeep and "Barracks busy – one order per turn"; tapping a visible enemy building shows its name and owner; unexplored land is a soft light-grey mist with cloud banks instead of dark sea blue.
 
 ## Known limitations
 

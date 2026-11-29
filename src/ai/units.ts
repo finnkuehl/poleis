@@ -154,7 +154,7 @@ function peaceGuard(view: View): Candidate[] {
       }
     }
     if (u.order && !ctx.skip.has(`guard:${u.id}`)) {
-      const plan = planMoveOrder(state, u.id, u.order.to);
+      const plan = planMoveOrder(state, u.id, u.order.to, { knownOnly: true });
       if (plan.ok && riskyPlan(view, plan.plan)) {
         out.push({
           action: { type: 'cancelOrder', unitId: u.id },
@@ -194,7 +194,7 @@ function exploreCandidates(view: View, roles: Roles): Candidate[] {
       // Scouts explore; they never stand on an enemy city (that would capture it).
       if (isEnemyCenter(view, tile)) continue;
       if (nearestDistance(tile, others) < M.scoutSpread) continue;
-      const plan = planMoveOrder(state, u.id, tile);
+      const plan = planMoveOrder(state, u.id, tile, { knownOnly: true });
       if (!plan.ok || stopsOnEnemyCity(view, plan.plan)) continue;
       // Soft penalty: do not end the move where known enemy cities or towers can shoot.
       const shot = shooters.some((b) => distance(b.hex, tile) <= militaryConfig.defense.range);
@@ -223,7 +223,7 @@ function defendPosts(view: View, roles: Roles): Candidate[] {
     if (distance(u.hex, city.center) <= 1) continue;
     // Only a post the unit can actually walk to (a defender may be cut off on another island).
     const post = [city.center, ...neighbors(city.center)].find(
-      (h) => freeKnown(view, h) && planMoveOrder(view.ctx.state, u.id, h).ok,
+      (h) => freeKnown(view, h) && planMoveOrder(view.ctx.state, u.id, h, { knownOnly: true }).ok,
     );
     if (!post) continue;
     out.push(
@@ -445,7 +445,7 @@ function armyCandidates(view: View, roles: Roles): Candidate[] {
         const to = stage[k % stage.length];
         if (hexEquals(to, u.hex)) return;
         // No way there (e.g. a city on another island): do not order a march that must fail.
-        const planned = planMoveOrder(state, u.id, to);
+        const planned = planMoveOrder(state, u.id, to, { knownOnly: true });
         if (!planned.ok && planned.error.code === 'noPath') return;
         out.push(
           cmd(

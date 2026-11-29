@@ -57,6 +57,7 @@ import {
   type CityLevel,
   type Goods,
   type Stock,
+  type TrainingBuildingId,
   type UnitId,
 } from '../data';
 import { cityName } from '../i18n/cityNames';
@@ -76,6 +77,7 @@ import {
   formatTerritoryGain,
 } from '../i18n/format';
 import { createRenderer, type OrderPath } from '../render/app';
+import { cameraConfig } from '../render/config';
 import { browserStorage, listSaves, saveGame } from '../save';
 import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
 import { levelReached } from './buildingText';
@@ -146,6 +148,16 @@ export async function createGame(
   // States before the player's last moves (newest last). Only moves that revealed nothing new are
   // kept; every other action, ending the turn or loading clears the stack.
   const undoStack: { before: GameState; unitId: number }[] = [];
+
+  // Delayed camera glide to the next unit after an attack (null = none pending).
+  let glideTimer: ReturnType<typeof setTimeout> | null = null;
+  function cancelGlide(): void {
+    if (glideTimer !== null) clearTimeout(glideTimer);
+    glideTimer = null;
+  }
+  // Touching or scrolling the map cancels a pending glide.
+  appContainer.addEventListener('pointerdown', cancelGlide, true);
+  appContainer.addEventListener('wheel', cancelGlide, { capture: true, passive: true });
 
   // Seed label first: later elements stack above it.
   createSeedLabel(uiContainer, state.seedText, testMode, watch);
@@ -655,22 +667,25 @@ export async function createGame(
   function trainInfo(building: GameState['buildings'][number]): {
     options: ReturnType<typeof trainOptions>;
     pending: UnitId | null;
+    building: TrainingBuildingId;
     onTrain(id: UnitId): void;
   } {
     const city = state.cities.find((c) => c.id === cityIdOf(state, building));
+    const trainBuildingId: TrainingBuildingId =
+      building.type === 'harbor'
+        ? 'harbor'
+        : building.type === 'cityCenter'
+          ? 'cityCenter'
+          : 'barracks';
     return {
       options: trainOptions({
         cityLevel: city?.level ?? 'settlement',
         residents: city?.residents ?? 0,
         stock: stockOf(state),
-        building:
-          building.type === 'harbor'
-            ? 'harbor'
-            : building.type === 'cityCenter'
-              ? 'cityCenter'
-              : 'barracks',
+        building: trainBuildingId,
       }),
       pending: state.training.find((t) => t.barracksId === building.id)?.unit ?? null,
+      building: trainBuildingId,
       onTrain: (id) => {
         if (commit({ type: 'train', barracksId: building.id, unit: id })) {
           toast.show(fill(en.flow.trainOrdered, { unit: en.units[id] }));
@@ -743,10 +758,11 @@ export async function createGame(
   }
 
   /** Panel data of a unit on a move order: turns until arrival and the "Stop" action. */
-  function orderInfo(unit: Unit): { turns: number | null; onStop(): void } {
+  function orderInfo(unit: Unit): { turns: number | null; guess: boolean; onStop(): void } {
     const planned = unit.order ? planMoveOrder(state, unit.id, unit.order.to) : null;
     return {
       turns: planned?.ok ? planned.plan.turns : null,
+      guess: planned?.ok ? planned.plan.guess : false,
       onStop: () => {
         if (commit({ type: 'cancelOrder', unitId: unit.id })) {
           toast.show(en.orders.stopped);
@@ -777,10 +793,16 @@ export async function createGame(
         path: planned.plan.path,
         stops: planned.plan.stops,
         style: u.id === selectedId ? 'active' : 'faint',
+        guess: planned.plan.guess,
       });
     }
     if (preview) {
-      paths.push({ path: preview.plan.path, stops: preview.plan.stops, style: 'active' });
+      paths.push({
+        path: preview.plan.path,
+        stops: preview.plan.stops,
+        style: 'active',
+        guess: preview.plan.guess,
+      });
     }
     renderer.setOrderPaths(paths);
   }
@@ -788,7 +810,8 @@ export async function createGame(
   /** Plan for a far tile if it is worth an order (at least one more turn), else null. */
   function farPlan(unit: Unit, hex: Hex): OrderPlan | null {
     const planned = planMoveOrder(state, unit.id, hex);
-    return planned.ok && planned.plan.turns >= 1 ? planned.plan : null;
+    // A route into the fog is always worth an order (its turn count is only a guess).
+    return planned.ok && (planned.plan.turns >= 1 || planned.plan.guess) ? planned.plan : null;
   }
 
   /** Sets the move order at once (no confirmation); reports it if the walk of this turn stopped. */
@@ -822,7 +845,7 @@ export async function createGame(
   function attackUnit(attacker: Unit, defender: Unit): void {
     const preview = combatPreview(state, attacker.id, defender.id);
     if (commit({ type: 'attack', unitId: attacker.id, targetId: defender.id })) {
-      afterUnitAction(attacker.id, formatAttacked(en.units[attacker.type], preview));
+      afterUnitAction(attacker.id, formatAttacked(en.units[attacker.type], preview), 'info', true);
     } else {
       refreshUnitMode();
     }
@@ -842,6 +865,7 @@ export async function createGame(
     unitId: number,
     message?: string,
     kind: 'info' | 'error' = 'info',
+    holdCamera = false,
   ): void {
     const unit = state.units.find((u) => u.id === unitId && u.owner === PLAYER);
     if (unit && !unit.order && canAct(unit)) {
@@ -855,7 +879,20 @@ export async function createGame(
     ];
     const next = ordered.find(isWaiting);
     if (next) {
-      enterUnitMode(next);
+      if (holdCamera) {
+        // After an attack the camera stays on the fight for a moment, then glides to the next unit.
+        enterUnitMode(next, false);
+        const nextId = next.id;
+        glideTimer = setTimeout(() => {
+          glideTimer = null;
+          if (mode.kind === 'unit' && mode.unitId === nextId) {
+            const u = state.units.find((x) => x.id === nextId);
+            if (u) centerAbovePanel(u.hex);
+          }
+        }, cameraConfig.attackHoldMs);
+      } else {
+        enterUnitMode(next);
+      }
       if (message) toast.show(message, kind);
       return;
     }
@@ -1006,6 +1043,7 @@ export async function createGame(
   }
 
   function enterUnitMode(unit: Unit, center = true): void {
+    cancelGlide();
     resetToIdle();
     mode = { kind: 'unit', unitId: unit.id };
     selected = unit.hex;
@@ -1108,7 +1146,7 @@ export async function createGame(
             hp: Math.max(0, towerHp(tower) - preview.damage),
             max,
           });
-      afterUnitAction(attacker.id, message);
+      afterUnitAction(attacker.id, message, 'info', true);
     } else {
       refreshUnitMode();
     }
@@ -1164,26 +1202,18 @@ export async function createGame(
   /** Panel for a tile without building and road: build list in own territory, else a hint. */
   function showEmptyTile(hex: Hex, terrain: TerrainId): void {
     if (ownerAt(state, hex) !== PLAYER) {
-      const rival = state.buildings.find(
-        (b) => b.type === 'cityCenter' && b.owner !== PLAYER && hexEquals(b.hex, hex),
-      );
-      const tower = state.buildings.find(
-        (b) => b.type === 'borderTower' && b.owner !== PLAYER && hexEquals(b.hex, hex),
-      );
+      // Any enemy building on an explored tile (the tile is explored, or it could not be tapped).
+      const enemy = state.buildings.find((b) => b.owner !== PLAYER && hexEquals(b.hex, hex));
       // The current health of an enemy tower is only known while the tile is in sight
-      const towerNote =
-        tower &&
-        (isVisible(state, PLAYER, hex)
-          ? `${fill(en.tileInfo.enemyTower, { civ: civName(state, tower.owner) })} \u2013 ${healthText(towerHp(tower), militaryConfig.defense.towerHp)}`
-          : fill(en.tileInfo.enemyTower, { civ: civName(state, tower.owner) }));
+      const health =
+        enemy?.type === 'borderTower' && isVisible(state, PLAYER, hex)
+          ? healthText(towerHp(enemy), militaryConfig.defense.towerHp)
+          : undefined;
       panel.showTerrain(hex, terrain, {
-        note: rival
-          ? fill(en.tileInfo.enemyCity, { civ: civName(state, rival.owner) })
-          : towerNote
-            ? towerNote
-            : TERRAIN[terrain].isWater
-              ? undefined
-              : en.tileInfo.outsideNote,
+        enemyBuilding: enemy
+          ? { type: enemy.type, owner: civName(state, enemy.owner), health }
+          : undefined,
+        note: enemy || TERRAIN[terrain].isWater ? undefined : en.tileInfo.outsideNote,
       });
       return;
     }

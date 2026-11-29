@@ -24,6 +24,8 @@ export interface OrderPlan {
   stops: OrderStop[];
   /** Turn of the last stop = turns until arrival (0 = arrives this turn). */
   turns: number;
+  /** True if the route crosses unexplored tiles: `turns` is then only an estimate. */
+  guess: boolean;
 }
 
 export type OrderOutcome = 'underway' | 'arrived' | 'blocked' | 'enemySpotted';
@@ -58,39 +60,89 @@ function stepsThisTurn(
   return steps;
 }
 
-/** Plans the walk to `to` without changing anything. */
+/**
+ * Cost of entering `to` for ROUTE PLANNING. Explored tiles use the real step cost. Unexplored
+ * tiles are assumed passable at `fogStepCost`: nothing is read from them (neither terrain nor
+ * units), so planning leaks no hidden information. Land units assume walkable land and ships
+ * assume water. Real steps still use `stepCost` and never enter an unexplored tile.
+ */
+function planningCost(
+  state: GameState,
+  unit: Unit,
+  from: Hex,
+  to: Hex,
+  hidden: ReadonlySet<number>,
+  knownOnly = false,
+): number | null {
+  if (!inBounds(state.map, to)) return null;
+  if (!state.players[unit.owner]?.explored[tileIndex(state.map, to)]) {
+    return knownOnly ? null : militaryConfig.fogStepCost;
+  }
+  return stepCost(state, unit, from, to, hidden);
+}
+
+/** Cheapest path from the unit to `to` over known and assumed tiles, or the reason there is none. */
+function findOrderPath(
+  state: GameState,
+  unit: Unit,
+  to: Hex,
+  hidden: ReadonlySet<number>,
+  knownOnly = false,
+): { ok: true; path: Hex[] } | { ok: false; error: RuleError } {
+  const noPath = { ok: false as const, error: { code: 'noPath' as const } };
+  if (hexEquals(unit.hex, to) || !inBounds(state.map, to)) return noPath;
+  // Only an explored destination can be checked; an unexplored one is assumed fine.
+  const targetKnown = state.players[unit.owner]?.explored[tileIndex(state.map, to)];
+  if (knownOnly && !targetKnown) return noPath;
+  if (targetKnown) {
+    const terrain = terrainAt(state.map, to);
+    // Ships sail to water tiles, land units walk to walkable land tiles.
+    if (!terrain) return noPath;
+    if (isShip(unit) ? !TERRAIN[terrain].isWater : TERRAIN[terrain].moveCost === null) {
+      return noPath;
+    }
+    if (
+      state.units.some(
+        (u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !hidden.has(u.id),
+      )
+    ) {
+      return { ok: false, error: { code: 'destinationOccupied' } };
+    }
+  }
+  const found = findPath(
+    unit.hex,
+    to,
+    (a, b) => planningCost(state, unit, a, b, hidden, knownOnly),
+    {
+      minStepCost: militaryConfig.minStepCost,
+    },
+  );
+  return found ? { ok: true, path: found.path } : noPath;
+}
+
+/**
+ * Plans the walk to `to` without changing anything. With `knownOnly` unexplored tiles do not
+ * count as passable (the route must lead over explored tiles only; AI reachability checks).
+ */
 export function planMoveOrder(
   state: GameState,
   unitId: number,
   to: Hex,
+  options: { knownOnly?: boolean } = {},
 ): { ok: true; plan: OrderPlan } | { ok: false; error: RuleError } {
   const unit = state.units.find((u) => u.id === unitId);
   if (!unit) return { ok: false, error: { code: 'notOwnUnit' } };
   // Passengers have no move orders (they land first).
   if (unit.aboard !== null) return { ok: false, error: { code: 'passengerCannotAct' } };
-  const noPath = { ok: false as const, error: { code: 'noPath' as const } };
-  if (hexEquals(unit.hex, to) || !inBounds(state.map, to)) return noPath;
-  if (!state.players[unit.owner]?.explored[tileIndex(state.map, to)]) return noPath;
-  const terrain = terrainAt(state.map, to);
-  // Ships sail to water tiles, land units walk to walkable land tiles.
-  if (!terrain) return noPath;
-  if (isShip(unit) ? !TERRAIN[terrain].isWater : TERRAIN[terrain].moveCost === null) return noPath;
   const hidden = hiddenEnemyIds(state, unit);
-  if (
-    state.units.some(
-      (u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !hidden.has(u.id),
-    )
-  ) {
-    return { ok: false, error: { code: 'destinationOccupied' } };
-  }
-  const found = findPath(unit.hex, to, (a, b) => stepCost(state, unit, a, b, hidden), {
-    minStepCost: militaryConfig.minStepCost,
-  });
-  if (!found) return noPath;
+  const found = findOrderPath(state, unit, to, hidden, options.knownOnly);
+  if (!found.ok) return found;
   const path = found.path;
+  const explored = state.players[unit.owner]?.explored;
+  const guess = path.slice(1).some((h) => !explored?.[tileIndex(state.map, h)]);
   const costs: number[] = [];
   for (let i = 0; i + 1 < path.length; i++) {
-    costs.push(stepCost(state, unit, path[i], path[i + 1], hidden) ?? 0);
+    costs.push(planningCost(state, unit, path[i], path[i + 1], hidden, options.knownOnly) ?? 0);
   }
   const stops: OrderStop[] = [];
   let idx = 0;
@@ -106,7 +158,7 @@ export function planMoveOrder(
     if (steps > 0) stops.push({ hex: path[idx], turn });
     if (idx < costs.length) turn++;
   }
-  return { ok: true, plan: { path, stops, turns: turn } };
+  return { ok: true, plan: { path, stops, turns: turn, guess } };
 }
 
 /** Ids of enemy units within the unit's vision, ascending. */
@@ -134,15 +186,21 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
     unit.order = null;
     return 'enemySpotted';
   }
-  const planned = planMoveOrder(state, unit.id, order.to);
-  if (!planned.ok) {
+  // Each step re-plans from the current tile with what the owner knows by then: a tile revealed
+  // on the way (mountain, water, the target itself) can close the route. No other way = stop.
+  if (!findOrderPath(state, unit, order.to, hiddenEnemyIds(state, unit)).ok) {
     unit.order = null;
     return 'blocked';
   }
-  const { path } = planned.plan;
-  const hidden = hiddenEnemyIds(state, unit);
-  for (let i = 1; i < path.length && !unit.attacked; i++) {
-    const next = path[i];
+  while (!unit.attacked && !hexEquals(unit.hex, order.to)) {
+    const hidden = hiddenEnemyIds(state, unit);
+    const found = findOrderPath(state, unit, order.to, hidden);
+    if (!found.ok) {
+      unit.order = null;
+      return 'blocked';
+    }
+    const next = found.path[1];
+    // Null for an unexplored tile: a unit never steps into the fog (vision normally prevents this).
     const cost = stepCost(state, unit, unit.hex, next, hidden);
     if (cost === null) {
       unit.order = null;

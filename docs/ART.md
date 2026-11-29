@@ -216,6 +216,9 @@ are faint. Everything must stay smooth (60 fps) on a 40 × 40 map on a mid-range
 - **Ships** use the unit art (transport, trireme) on their water tokens; passengers show as a small
   marker on the ship.
 
+### Fog of war: misty clouds (decided with the user after v0.6.4)
+Unexplored land used to be the same dark navy as the deep sea, so a fresh start looked like a tiny island. Unexplored tiles are now an **opaque, soft light-grey mist** with large cloud banks (smooth noise across tiles, no hex pattern) and a feathered edge where the clouds roll over the known land. Known-but-not-visible land keeps the darker tint. The mist must read as "unknown" – not as snow and not as sea.
+
 ## Where the art comes from
 
 All graphics are original work made for Poleis (no downloads). Origin and license of every

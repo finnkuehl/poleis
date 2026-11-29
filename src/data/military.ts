@@ -19,6 +19,9 @@ export const militaryConfig = {
   roadFactor: 0.5,
   // Movement points a ship spends per water tile (roads do not matter at sea).
   seaStepCost: 1,
+  // Movement points a move order assumes for entering an UNEXPLORED tile when it plans a route
+  // (1 = like plains). Only a guess: the real cost is paid once the tile is explored.
+  fogStepCost: 1,
   // No single step costs less than this, even with a road.
   minStepCost: 0.5,
   // Combat damage = share of attack power x attack x this factor.

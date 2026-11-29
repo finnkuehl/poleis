@@ -13,6 +13,8 @@ export interface OrderPath {
   stops: readonly OrderStop[];
   /** 'faint' = a unit on its way that is not selected; 'active' = the selected unit's order or the destination preview. */
   style: 'faint' | 'active';
+  /** The route crosses unexplored tiles: the turn number at the destination is only a guess ("~3"). */
+  guess?: boolean;
 }
 
 export interface OrderLayers {
@@ -37,7 +39,7 @@ export function createOrderLayers(): OrderLayers {
   const pool: Text[] = [];
   let used = 0;
 
-  function label(value: number, x: number, y: number): void {
+  function label(value: number | string, x: number, y: number): void {
     let t = pool[used];
     if (!t) {
       t = new Text({
@@ -134,10 +136,13 @@ export function createOrderLayers(): OrderLayers {
         flag(sp.x - shift, sp.y + r * 0.6, 1);
         flagDrawn = true;
       }
-      g.circle(bx, sp.y, r)
+      const text = isDest && p.guess ? `~${stop.turn}` : String(stop.turn);
+      // A longer label ("~12") gets a pill instead of a circle so the text stays inside.
+      const half = Math.max(r, text.length * r * 0.62);
+      g.roundRect(bx - half, sp.y - r, half * 2, r * 2, r)
         .fill(theme.orderDarkColor)
         .stroke({ color: theme.orderMarbleColor, width: theme.orderBadgeRimWidth });
-      label(stop.turn, bx, sp.y);
+      label(text, bx, sp.y);
     }
     if (!flagDrawn) flag(dp.x, dp.y, 1);
   }
