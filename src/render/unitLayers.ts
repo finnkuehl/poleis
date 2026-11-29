@@ -29,6 +29,13 @@ export interface AttackTarget {
   label: string;
 }
 
+/** Director mode: a unit drawn away from its tile (world px, tile-center based) and/or faded. */
+export interface UnitStaging {
+  x: number;
+  y: number;
+  alpha: number;
+}
+
 export interface UnitLayers {
   /** Layers in drawing order: units, fog, attack targets (outlines and result labels). */
   units: Container;
@@ -40,6 +47,8 @@ export interface UnitLayers {
   /** Test option: no fog, enemy units drawn everywhere. Takes effect on the next update. */
   setRevealAll(value: boolean): void;
   setAttackTargets(targets: readonly AttackTarget[]): void;
+  /** Director mode: per unit id a staged position and alpha; null = none. Redraws the units at once. */
+  setStaging(staging: ReadonlyMap<number, UnitStaging> | null): void;
   /** Semi-transparent ghost token at world position (x, y); null hides it. */
   setGhost(unit: { type: string; owner: number } | null, x?: number, y?: number): void;
 }
@@ -252,6 +261,9 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
   let revealAll = false;
   /** Latest state, for the colors of the drag ghost. */
   let lastState: GameState | null = null;
+  let lastViewer: PlayerId | null = null;
+  /** Director mode: staged position and alpha per unit id. */
+  let staging: ReadonlyMap<number, UnitStaging> | null = null;
 
   function drawUnits(state: GameState, viewer: PlayerId, visible: readonly boolean[] | null): void {
     tokens.clear();
@@ -271,12 +283,13 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
       const idx = tileIndex(state.map, u.hex);
       seen.add(u.id);
       const def = UNITS[u.type];
-      const base = hexToPixel(u.hex, hexSize);
+      const staged = staging?.get(u.id);
+      const base = staged ? { x: staged.x, y: staged.y } : hexToPixel(u.hex, hexSize);
       const cx = base.x;
       const front = buildingTiles.has(idx);
       const cy = base.y + (front ? theme.ground.unitFrontOffset * hexSize : 0);
       const done = u.owner === viewer && u.movesLeft === 0 && (u.attacked || u.hasMoved);
-      const alpha = done ? theme.unitDoneAlpha : 1;
+      const alpha = (done ? theme.unitDoneAlpha : 1) * (staged ? staged.alpha : 1);
       const color = playerColorOf(state, u.owner);
 
       let v = visuals.get(u.id);
@@ -523,8 +536,15 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
       revealAll = value;
       fogSig = '';
     },
+    setStaging(next) {
+      staging = next;
+      if (lastState === null || lastViewer === null) return;
+      // Units only; the fog stays as the last update drew it
+      drawUnits(lastState, lastViewer, revealAll ? null : visibleTiles(lastState, lastViewer));
+    },
     update(state, viewer) {
       lastState = state;
+      lastViewer = viewer;
       if (revealAll) {
         drawUnits(state, viewer, null);
         fog.clear();

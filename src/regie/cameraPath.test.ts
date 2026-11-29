@@ -87,7 +87,7 @@ describe('coverZoom', () => {
 
 describe('resolveKeyframes with end state', () => {
   const start = createGameState('cam-test', { settings: { aiCount: 1, mapSize: 'small' } });
-  const place = (p: 'groessteStadt' | 'land' | 'hauptstadt'): CameraKeyframe[] => [
+  const place = (p: 'groessteStadt' | 'land' | 'hauptstadt' | 'ereignis'): CameraKeyframe[] => [
     { t: 0, target: { kind: 'place', place: p }, zoom: 1 },
   ];
   const city = (id: number, residents: number, i: number): City => ({
@@ -105,6 +105,17 @@ describe('resolveKeyframes with end state', () => {
     const [r] = resolveKeyframes(place('groessteStadt'), start, withCities([a, b]));
     expect(r.x).toBeCloseTo(posOf(b).x);
     expect(r.y).toBeCloseTo(posOf(b).y);
+  });
+
+  it('ereignis resolves to the event position, or the map center without one', () => {
+    const world = mapWorldBounds(start.map, hexSize);
+    const [r] = resolveKeyframes(place('ereignis'), start, start, { x: 12, y: 34 });
+    expect(r).toMatchObject({ x: 12, y: 34 });
+    for (const none of [null, undefined]) {
+      const [c] = resolveKeyframes(place('ereignis'), start, start, none);
+      expect(c.x).toBeCloseTo(world.x + world.width / 2);
+      expect(c.y).toBeCloseTo(world.y + world.height / 2);
+    }
   });
 
   it('groessteStadt breaks ties by the lowest id', () => {
