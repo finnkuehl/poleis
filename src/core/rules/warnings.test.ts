@@ -111,4 +111,17 @@ describe('warnings', () => {
     addBuilding(s, 'farm', at(0, 0), 1);
     expect(kinds(s)).not.toContain('notConnected');
   });
+
+  it('settlerWaiting disappears when the settler has an order or has moved', () => {
+    const s = healthy();
+    const id = addUnit(s, 'settler', at(0, 0));
+    const unit = s.units.find((u) => u.id === id)!;
+    unit.idleTurns = 99;
+    expect(kinds(s)).toContain('settlerWaiting');
+    unit.order = { to: at(4, 4), seenEnemies: [] };
+    expect(kinds(s)).not.toContain('settlerWaiting');
+    unit.order = null;
+    unit.hasMoved = true;
+    expect(kinds(s)).not.toContain('settlerWaiting');
+  });
 });

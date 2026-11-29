@@ -160,23 +160,33 @@ describe('orders and fire', () => {
     expect(unitOf(s, id).order?.shot).toBeUndefined();
   });
 
-  it('stops before entering a tower zone discovered on the way (fireAhead)', () => {
+  it('stops a unit outside the zone whose walk would end inside a newly known zone (fireAhead)', () => {
     const s = makeTestState(['pppppppppppp', 'pppppppppppp', 'pppppppppppp'], {
       explored: false,
     });
     addEnemy(s);
     addBuilding(s, 'borderTower', at(7, 1), 1);
-    const id = addUnit(s, 'scout', at(0, 1));
+    const id = addUnit(s, 'scout', at(3, 1));
     updateExplored(s, 0);
     const unit = unitOf(s, id);
     unit.order = { to: at(11, 1), seenEnemies: [] };
-    // First walk: the tower is still hidden.
-    expect(walkOrder(s, unit)).toBe('underway');
-    unit.movesLeft = 3;
-    unit.hasMoved = false;
+    // Another source of sight reveals the tower tile.
+    s.players[0].explored[idx(s, 7, 1)] = true;
+    expect(fireZone(s, 0)[idx(s, 3, 1)]).toBe(false);
     expect(walkOrder(s, unit)).toBe('fireAhead');
     expect(unit.order).toBeNull();
-    expect(distance(unit.hex, at(7, 1))).toBeGreaterThan(0);
+    expect(unit.hex).toEqual(at(3, 1));
+  });
+
+  it('a unit already inside a zone keeps walking (no fireAhead)', () => {
+    const s = makeTestState(['pppppppppppp']);
+    addEnemy(s);
+    addCity(s, at(6, 0), { owner: 1, radius: 0 });
+    const id = addUnit(s, 'scout', at(4, 0));
+    const unit = unitOf(s, id);
+    unit.order = { to: at(8, 0), seenEnemies: [] };
+    expect(walkOrder(s, unit)).toBe('underway');
+    expect(unit.hex).toEqual(at(7, 0));
   });
 });
 
@@ -242,5 +252,25 @@ describe('groups spread out', () => {
     }
     expect(unit.order).toBeNull();
     expect(distance(unit.hex, at(8, 2))).toBe(1);
+  });
+
+  it('never spreads onto an enemy city center', () => {
+    const s = makeTestState(['pppppppppppp']);
+    addEnemy(s);
+    addCity(s, at(5, 0), { owner: 1, radius: 0 });
+    addUnit(s, 'hoplite', at(6, 0));
+    const b = addUnit(s, 'hoplite', at(7, 0));
+    const r = planMoveOrder(s, b, at(6, 0));
+    // The only free neighbors are the enemy center (5,0) and (7,0) itself, where it stays.
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.plan.path[r.plan.path.length - 1]).toEqual(at(7, 0));
+  });
+
+  it('setOrder reports how the first walk ended', () => {
+    const s = makeTestState(['pppppppppppp']);
+    const id = addUnit(s, 'scout', at(0, 0));
+    const r = applyAction(s, { type: 'setOrder', unitId: id, to: at(2, 0) });
+    expect(r.ok && r.orderOutcome).toBe('arrived');
   });
 });

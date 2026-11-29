@@ -2,7 +2,7 @@
 // Every unit gets at most one movement command per turn (group `cmd:<id>`) and one attack
 // (group `atk:<id>`); both are only offered while the unit can still do them.
 
-import { distance, hexEquals, neighbors, type Hex } from '../core/hex';
+import { distance, findPath, hexEquals, neighbors, type Hex } from '../core/hex';
 import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import {
   attackTargets,
@@ -12,6 +12,7 @@ import {
   combatPreview,
   planMoveOrder,
   reachableTiles,
+  stepCost,
   type CombatPreview,
   type OrderPlan,
 } from '../core/rules';
@@ -446,7 +447,21 @@ function armyCandidates(view: View, roles: Roles): Candidate[] {
         if (hexEquals(to, u.hex)) return;
         // No way there (e.g. a city on another island): do not order a march that must fail.
         const planned = planMoveOrder(state, u.id, to, { knownOnly: true });
-        if (!planned.ok && planned.error.code === 'noPath') return;
+        if (!planned.ok && planned.error.code === 'noPath') {
+          // Maybe an enemy watchtower closes a narrow passage: march up to it, then attack it.
+          const front = towerApproach(view, u, to);
+          if (!front) return;
+          out.push(
+            cmd(
+              u,
+              { type: 'setOrder', unitId: u.id, to: front },
+              M.utility.march - t,
+              `march on the watchtower blocking the way to city ${target.id}`,
+              `march:${target.id}`,
+            ),
+          );
+          return;
+        }
         out.push(
           cmd(
             u,
@@ -461,6 +476,43 @@ function armyCandidates(view: View, roles: Roles): Candidate[] {
     k += 1;
   }
   return out;
+}
+
+/**
+ * Enemy watchtowers block movement, so a tower on a narrow land bridge leaves no path. If a path
+ * exists when the known enemy towers are treated as passable, returns a free reachable tile next
+ * to the first tower on it (the attack on the tower then follows once the unit stands there).
+ * Null if towers are not the problem or the unit already stands next to the tower.
+ */
+function towerApproach(view: View, u: Unit, to: Hex): Hex | null {
+  const { state } = view;
+  const towers = state.buildings.filter(
+    (b) => b.type === 'borderTower' && b.owner !== view.me && view.explored[idx(view, b.hex)],
+  );
+  if (towers.length === 0) return null;
+  const towerAt = (h: Hex): boolean => towers.some((b) => hexEquals(b.hex, h));
+  const found = findPath(
+    u.hex,
+    to,
+    (a, b) => {
+      if (!towerAt(b)) return stepCost(state, u, a, b);
+      const terrain = terrainAt(state.map, b);
+      return terrain ? TERRAIN[terrain].moveCost : null;
+    },
+    { minStepCost: militaryConfig.minStepCost },
+  );
+  if (!found) return null;
+  const at = found.path.findIndex((h) => towerAt(h));
+  if (at < 1) return null;
+  const tower = found.path[at];
+  // The tile in front of the tower on the path, else another free tile next to the tower.
+  const candidates = [found.path[at - 1], ...neighbors(tower)];
+  for (const h of candidates) {
+    if (hexEquals(h, u.hex)) return null;
+    if (!freeKnown(view, h) || towerAt(h)) continue;
+    if (planMoveOrder(state, u.id, h, { knownOnly: true }).ok) return h;
+  }
+  return null;
 }
 
 /** Free tiles next to the target city center, the ones closest to home first. */

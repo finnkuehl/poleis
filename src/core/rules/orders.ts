@@ -120,6 +120,14 @@ function standable(state: GameState, unit: Unit, h: Hex, hidden: ReadonlySet<num
   const terrain = terrainAt(state.map, h);
   if (!terrain) return false;
   if (isShip(unit) ? !TERRAIN[terrain].isWater : TERRAIN[terrain].moveCost === null) return false;
+  // Never an enemy city center: standing on it would start a capture nobody ordered.
+  if (
+    state.buildings.some(
+      (b) => b.type === 'cityCenter' && b.owner !== unit.owner && hexEquals(b.hex, h),
+    )
+  ) {
+    return false;
+  }
   return !state.units.some(
     (u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, h) && !hidden.has(u.id),
   );
@@ -138,12 +146,15 @@ function spreadPath(
   knownOnly: boolean,
   shooters: readonly Building[],
 ): Hex[] | null {
+  // A destination outside the fire zone is not spread into it.
+  const keepOutOfFire = !inFireRange(shooters, to);
   for (let r = 1; r <= militaryConfig.spreadRadius; r++) {
     let best: { path: Hex[]; cost: number; index: number } | null = null;
     for (const h of ring(to, r)) {
       // The unit's own tile is a fine spot as well: it simply stays there.
       const here = hexEquals(h, unit.hex);
       if (!here && !standable(state, unit, h, hidden)) continue;
+      if (keepOutOfFire && !here && inFireRange(shooters, h)) continue;
       const found = here
         ? { path: [unit.hex], cost: 0 }
         : pathTo(state, unit, h, hidden, knownOnly, shooters);
@@ -280,7 +291,6 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
     unit.order = null;
     return 'blocked';
   }
-  let movedHere = false;
   while (!unit.attacked && !hexEquals(unit.hex, order.to)) {
     const hidden = hiddenEnemyIds(state, unit);
     const found = findOrderPath(state, unit, order.to, hidden);
@@ -292,9 +302,9 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
     order.to = found.path[found.path.length - 1];
     if (hexEquals(unit.hex, order.to)) break;
     const next = found.path[1];
-    // Without knowledge of the fire the unit never ends its turn in range of a known shooter
-    // (it may only start there and walk out).
-    if (!order.intoFire && endsInFire(state, unit, found.path, hidden, movedHere)) {
+    // Without knowledge of the fire a unit standing outside the zone never ends its turn inside
+    // it. A unit already inside walks on (the zone cost makes the route leave it quickly).
+    if (!order.intoFire && endsInFire(state, unit, found.path, hidden)) {
       unit.order = null;
       return 'fireAhead';
     }
@@ -311,7 +321,6 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
       return 'blocked';
     }
     moveUnitTo(state, unit, next);
-    movedHere = true;
     unit.movesLeft = Math.max(0, unit.movesLeft - cost);
     unit.hasMoved = true;
     unit.acted = true;
@@ -331,24 +340,22 @@ export function walkOrder(state: GameState, unit: Unit): OrderOutcome {
 
 /**
  * Would the rest of this turn's walk along `path` end on a tile a known enemy shooter reaches?
- * A unit that starts in the zone and has not moved yet may walk out (or onwards) without stopping.
+ * A unit that already stands inside a zone never counts (it is not stopped for `fireAhead`).
  */
 function endsInFire(
   state: GameState,
   unit: Unit,
   path: Hex[],
   hidden: ReadonlySet<number>,
-  movedHere: boolean,
 ): boolean {
   const shooters = knownEnemyShooterBuildings(state, unit.owner);
-  if (shooters.length === 0) return false;
+  if (shooters.length === 0 || inFireRange(shooters, unit.hex)) return false;
   const costs: number[] = [];
   for (let i = 0; i + 1 < path.length; i++) {
     costs.push(planningCost(state, unit, path[i], path[i + 1], hidden) ?? 0);
   }
   const steps = stepsThisTurn(costs, 0, unit.movesLeft, unit.hasMoved);
-  if (steps === 0 || !inFireRange(shooters, path[steps])) return false;
-  return movedHere || !inFireRange(shooters, unit.hex);
+  return steps > 0 && inFireRange(shooters, path[steps]);
 }
 
 /** Walks the orders of all units of the player (ascending unit id). Mutates the state. */
@@ -364,18 +371,21 @@ export function runMoveOrders(state: GameState, player: PlayerId): OrderReport[]
   return reports;
 }
 
-/** Gives the unit an order and walks this turn's part right away. Mutates the state. */
+/**
+ * Gives the unit an order and walks this turn's part right away. Mutates the state.
+ * Returns the error, or the outcome of that first walk (so the UI can say why it stopped).
+ */
 export function setMoveOrder(
   state: GameState,
   player: PlayerId,
   unitId: number,
   to: Hex,
-): RuleError | null {
+): { error: RuleError } | { outcome: OrderOutcome } {
   const unit = state.units.find((u) => u.id === unitId);
-  if (!unit || unit.owner !== player) return { code: 'notOwnUnit' };
-  if (unit.aboard !== null) return { code: 'passengerCannotAct' };
+  if (!unit || unit.owner !== player) return { error: { code: 'notOwnUnit' } };
+  if (unit.aboard !== null) return { error: { code: 'passengerCannotAct' } };
   const planned = planMoveOrder(state, unitId, to);
-  if (!planned.ok) return planned.error;
+  if (!planned.ok) return { error: planned.error };
   const visible = visibleTiles(state, player);
   // The real destination (a free tile next to `to` if an own unit stands on it).
   const destination = planned.plan.path[planned.plan.path.length - 1];
@@ -395,6 +405,5 @@ export function setMoveOrder(
       .map((u) => u.id)
       .sort((a, b) => a - b),
   };
-  walkOrder(state, unit);
-  return null;
+  return { outcome: walkOrder(state, unit) };
 }

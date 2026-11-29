@@ -135,7 +135,12 @@ export function warnings(
   const waiting = state.units
     .filter(
       (u) =>
-        u.owner === player && u.type === 'settler' && (u.idleTurns ?? 0) >= cfg.settlerIdleTurns,
+        u.owner === player &&
+        u.type === 'settler' &&
+        !u.order &&
+        !u.hasMoved &&
+        !u.acted &&
+        (u.idleTurns ?? 0) >= cfg.settlerIdleTurns,
     )
     .sort((a, b) => a.id - b.id);
   if (waiting.length > 0) {

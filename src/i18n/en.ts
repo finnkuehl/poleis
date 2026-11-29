@@ -590,6 +590,8 @@ export const en = {
     /** Big notice (must be dismissed) when one of the player's cities is lost. */
     cityLostOk: 'OK',
     cityLostTitle: '{civ} captured {city}',
+    citiesLostTitle: 'You lost {n} cities',
+    citiesLostLine: '{city} – {civ}',
     cityLostDetail: 'Its residents and buildings now belong to {civ}',
     cityTakenOther: '{civ} captured {city} from {other}',
     cityFounded: '{civ} founded {city}',

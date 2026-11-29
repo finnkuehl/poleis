@@ -19,7 +19,6 @@ import {
   economyOverview,
   warnings,
   type Warning,
-  enemiesInSight,
   passengersOf,
   planMoveOrder,
   fireZone,
@@ -46,6 +45,7 @@ import {
   validPlacements,
   workersNeeded,
   type BuildingStatus,
+  type OrderOutcome,
   type OrderPlan,
 } from '../core/rules';
 import type { CombatPreview } from '../core/rules/combat';
@@ -118,6 +118,7 @@ import {
   aboardState,
   aboardText,
   inUnitCycle,
+  orderOutcomeText,
   trainOptions,
   turnSummary,
 } from './index';
@@ -423,8 +424,8 @@ export async function createGame(
   }
 
   /**
-   * Own cities captured during the rivals' turns: a notice that must be dismissed, one after
-   * the other. Not after the game is over (the end screen handles that).
+   * Own cities captured during the rivals' turns: ONE notice that must be dismissed (OK), for all
+   * cities lost this round. Not after the game is over (the end screen handles that).
    */
   function showLostCities(): void {
     if (state.result) return;
@@ -432,25 +433,39 @@ export async function createGame(
       (e): e is Extract<GameEvent, { type: 'cityCaptured' }> =>
         e.type === 'cityCaptured' && e.from === PLAYER,
     );
-    const next = (i: number): void => {
-      const e = lost[i];
-      if (!e) return;
+    if (lost.length === 0) return;
+    const describe = (e: (typeof lost)[number]) => {
       const city = state.cities.find((c) => c.id === e.cityId);
-      const values = {
+      return {
         civ: civName(state, e.by),
         city: city ? cityName(city.nameIndex) : en.cityPanel.fallbackName,
       };
-      panel.hide();
+    };
+    // A plain notice: OK (or a tap that cancels it) just closes it; it is sticky against resets.
+    const done = (): void => {};
+    panel.hide();
+    if (lost.length === 1) {
+      const values = describe(lost[0]);
       confirm.show({
         title: fill(en.events.cityLostTitle, values),
         lines: [fill(en.events.cityLostDetail, values)],
         confirmLabel: en.events.cityLostOk,
         hideCancel: true,
-        onConfirm: () => next(i + 1),
-        onCancel: () => next(i + 1),
+        sticky: true,
+        onConfirm: done,
+        onCancel: done,
       });
-    };
-    next(0);
+      return;
+    }
+    confirm.show({
+      title: fill(en.events.citiesLostTitle, { n: lost.length }),
+      lines: lost.map((e) => fill(en.events.citiesLostLine, describe(e))),
+      confirmLabel: en.events.cityLostOk,
+      hideCancel: true,
+      sticky: true,
+      onConfirm: done,
+      onCancel: done,
+    });
   }
 
   let autosaveFailureShown = false;
@@ -505,7 +520,7 @@ export async function createGame(
     menuOpen = false;
     menu.close();
     closeSheets();
-    confirm.hide();
+    confirm.hideUnlessSticky();
     banner.hide();
     renderer.setHighlights([]);
     showFireZone(null);
@@ -571,6 +586,9 @@ export async function createGame(
    * `undoUnit`: the action is a move of this unit that can be taken back, provided it revealed
    * nothing new. Every other action clears the undo stack.
    */
+  /** How the first walk of the last accepted move order ended (set by `commit`). */
+  let lastOrderOutcome: OrderOutcome | undefined;
+
   function commit(action: Action, undoUnit?: number): boolean {
     const before = state;
     const result = applyAction(state, action);
@@ -578,6 +596,7 @@ export async function createGame(
       toast.show(formatError(result.error), 'error');
       return false;
     }
+    lastOrderOutcome = result.orderOutcome;
     state = result.state;
     if (action.type === 'endTurn') skippedUnits.clear();
     if (undoUnit !== undefined && revealsNothing(before, state, PLAYER)) {
@@ -985,12 +1004,11 @@ export async function createGame(
       refreshUnitMode();
       return;
     }
-    const after = state.units.find((u) => u.id === unit.id);
+    // The reason the first walk stopped (enemy in sight, blocked, enemy fire ahead), if it did.
+    const outcome = lastOrderOutcome;
     let stopped: string | undefined;
-    if (after && !after.order && !hexEquals(after.hex, hex)) {
-      const text =
-        enemiesInSight(state, after).length > 0 ? en.orders.stoppedEnemy : en.orders.stoppedBlocked;
-      stopped = fill(text, { unit: en.units[after.type] });
+    if (outcome && outcome !== 'underway' && outcome !== 'arrived') {
+      stopped = orderOutcomeText(outcome, unit.type).text;
     }
     afterUnitAction(unit.id, stopped, stopped ? 'error' : 'info');
   }
