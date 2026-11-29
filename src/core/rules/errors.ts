@@ -21,7 +21,6 @@ export type RuleErrorCode =
   // The following codes are used by later steps (roads, demolishing).
   | 'noPath'
   | 'destinationOccupied'
-  | 'fireAhead'
   | 'roadNotAllowed'
   | 'nothingToDemolish'
   | 'cannotDemolishCityCenter'

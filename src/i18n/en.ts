@@ -429,7 +429,6 @@ export const en = {
     invalidAmount: 'Choose an amount of at least 1.',
     noPath: 'There is no path to this tile.',
     destinationOccupied: 'Another unit stands on that tile.',
-    fireAhead: 'Enemy fire ahead: the walk would end in range of an enemy city or watchtower.',
     roadNotAllowed: 'Roads can only be built on walkable land in your territory.',
     nothingToDemolish: 'There is nothing to demolish here.',
     cannotDemolishCityCenter: 'The city center cannot be demolished.',

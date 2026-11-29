@@ -4,7 +4,7 @@
 import { militaryConfig } from '../../data';
 import { distance, type Hex } from '../hex';
 import { hexAtIndex, tileIndex } from '../map';
-import type { Building, GameState, PlayerId } from '../state';
+import { isPassive, type Building, type GameState, type PlayerId } from '../state';
 
 /**
  * Buildings of other alive players that shoot (city centers and watchtowers) and stand on a tile
@@ -13,11 +13,16 @@ import type { Building, GameState, PlayerId } from '../state';
 export function knownEnemyShooterBuildings(state: GameState, player: PlayerId): Building[] {
   const alive = new Set(state.players.filter((p) => p.alive).map((p) => p.id));
   const explored = state.players.find((p) => p.id === player)?.explored;
+  // Nothing fires in peace time (see runDefense). The zone appears one turn early so that units
+  // do not walk in just before the peace ends. The passive test-mode enemy fires from turn 1.
+  const fireStarted = state.turn >= militaryConfig.defense.defenseFromTurn - 1;
+  const passive = new Set(state.players.filter(isPassive).map((p) => p.id));
   return state.buildings
     .filter(
       (b) =>
         b.owner !== player &&
         alive.has(b.owner) &&
+        (fireStarted || passive.has(b.owner)) &&
         (b.type === 'cityCenter' || b.type === 'borderTower') &&
         explored?.[tileIndex(state.map, b.hex)],
     )

@@ -12,11 +12,13 @@ import { planMoveOrder, runMoveOrders, walkOrder } from './orders';
 import { updateExplored } from './vision';
 
 /** Adds the enemy player 1 (without a city: tests add what they need). */
-function addEnemy(s: GameState, explored = true): void {
+function addEnemy(s: GameState, explored = true, civ: 'sparta' | null = 'sparta'): void {
+  // Past the peace time, so towers and cities fire.
+  s.turn = militaryConfig.defense.defenseFromTurn;
   s.players.push({
     id: 1,
     isHuman: false,
-    civ: 'sparta',
+    civ,
     name: '',
     color: 1,
     alive: true,
@@ -96,14 +98,36 @@ describe('routes and fire zones', () => {
     expect(unitOf(r2.state, b).order?.intoFire).toBeUndefined();
   });
 
-  it('refuses an order whose first walk would end in enemy fire', () => {
+  it('marks an order intoFire when a stop of its route lies in the zone, and never refuses it', () => {
     const s = makeTestState(['pppppppppppp']);
     addEnemy(s);
     addCity(s, at(6, 0), { owner: 1, radius: 0 });
     const id = addUnit(s, 'scout', at(2, 0));
+    // The first walk ends at column 5, inside the zone: sent in full knowledge.
     const r = applyAction(s, { type: 'setOrder', unitId: id, to: at(11, 0) });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error.code).toBe('fireAhead');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(unitOf(r.state, id).order?.intoFire).toBe(true);
+    expect(unitOf(r.state, id).hex).toEqual(at(5, 0));
+  });
+});
+
+describe('no fire zones in peace time', () => {
+  function tower(turn: number, civ: 'sparta' | null = 'sparta'): GameState {
+    const s = makeTestState(['pppppppppppp', 'pppppppppppp', 'pppppppppppp']);
+    addEnemy(s, true, civ);
+    s.turn = turn;
+    addBuilding(s, 'borderTower', at(5, 1), 1);
+    return s;
+  }
+
+  it('has no zone at turn 5, a zone at turn 14', () => {
+    expect(fireZone(tower(5), 0).some(Boolean)).toBe(false);
+    expect(fireZone(tower(militaryConfig.defense.defenseFromTurn - 1), 0).some(Boolean)).toBe(true);
+  });
+
+  it('has a zone for the passive test-mode enemy from turn 1', () => {
+    expect(fireZone(tower(1, null), 0).some(Boolean)).toBe(true);
   });
 });
 

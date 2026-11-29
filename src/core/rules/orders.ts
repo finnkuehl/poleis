@@ -379,8 +379,12 @@ export function setMoveOrder(
   const visible = visibleTiles(state, player);
   // The real destination (a free tile next to `to` if an own unit stands on it).
   const destination = planned.plan.path[planned.plan.path.length - 1];
-  const intoFire = inFireRange(knownEnemyShooterBuildings(state, player), destination);
-  const startHex = unit.hex;
+  // Sent in full knowledge of the fire: the destination or a stop of the planned route lies
+  // inside the known fire zone (the player sees the red area and the route). Never refused.
+  const shooters = knownEnemyShooterBuildings(state, player);
+  const intoFire =
+    inFireRange(shooters, destination) ||
+    planned.plan.stops.some((stop) => inFireRange(shooters, stop.hex));
   unit.order = {
     to: destination,
     ...(intoFire ? { intoFire: true } : {}),
@@ -391,8 +395,6 @@ export function setMoveOrder(
       .map((u) => u.id)
       .sort((a, b) => a - b),
   };
-  const outcome = walkOrder(state, unit);
-  // Refused if the unit could not even start because the walk would end in enemy fire.
-  if (outcome === 'fireAhead' && hexEquals(unit.hex, startHex)) return { code: 'fireAhead' };
+  walkOrder(state, unit);
   return null;
 }
