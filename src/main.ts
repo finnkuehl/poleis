@@ -89,6 +89,13 @@ function takeBootIntent(): SaveSlot | null {
 
 function start(appContainer: HTMLElement, uiContainer: HTMLElement): void {
   const params = new URL(window.location.href).searchParams;
+  // Director mode (only in builds made with `--mode regie`; not part of the public bundle)
+  if (import.meta.env.MODE === 'regie' && params.has('regie')) {
+    void import('./regie')
+      .then((m) => m.startRegie(appContainer, uiContainer))
+      .catch((error: unknown) => showError(uiContainer, error));
+    return;
+  }
   const storage = browserStorage();
   const toast = createToast(uiContainer);
   const loadSlot = takeBootIntent();

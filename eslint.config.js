@@ -52,5 +52,29 @@ export default tseslint.config(
       ],
     },
   },
+  // Director mode: the picture must be a pure function of scenario + frame number
+  {
+    files: ['src/regie/**/*.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['Math.random', 'Date.now', 'performance.now'].map((full) => {
+          const [object, property] = full.split('.');
+          return {
+            object,
+            property,
+            message: 'Director mode must be deterministic: no random numbers and no real clocks.',
+          };
+        }),
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'requestAnimationFrame',
+          message: 'Director mode must be deterministic: frames advance only through step().',
+        },
+      ],
+    },
+  },
   prettier,
 );
