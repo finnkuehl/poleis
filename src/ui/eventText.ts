@@ -47,6 +47,32 @@ function eventToLines(state: GameState, viewer: PlayerId, e: GameEvent): Summary
         ),
       ];
     }
+    case 'towerAttack': {
+      // The viewer's own attacks are their own action: no news.
+      if (e.attacker === viewer) return [];
+      const civ = civName(state, e.attacker);
+      const unit = en.units[e.attackerUnit].toLowerCase();
+      if (e.defender === viewer) {
+        return [
+          line(
+            e.destroyed
+              ? fill(en.events.towerDestroyedYou, { civ, unit })
+              : fill(en.events.towerAttackedYou, { civ, unit, damage: e.damage }),
+            'error',
+          ),
+        ];
+      }
+      const other = civName(state, e.defender);
+      return [
+        line(
+          fill(e.destroyed ? en.events.towerDestroyedOther : en.events.towerAttackedOther, {
+            civ,
+            unit,
+            other,
+          }),
+        ),
+      ];
+    }
     case 'defenseShot': {
       const unit = en.units[e.unit].toLowerCase();
       if (e.victim === viewer) {

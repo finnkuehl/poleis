@@ -3,7 +3,7 @@
 import { militaryConfig, TERRAIN, UNITS } from '../../data';
 import { distance, hexEquals } from '../hex';
 import { terrainAt } from '../map';
-import type { GameState, Unit } from '../state';
+import type { Building, GameState, Unit } from '../state';
 
 export interface CombatPreview {
   /** Damage the defender takes. */
@@ -59,5 +59,49 @@ export function attackTargets(state: GameState, unitId: number): Unit[] {
       u.aboard === null &&
       (def.attacksShips || UNITS[u.type].domain === 'land') &&
       distance(unit.hex, u.hex) <= def.range,
+  );
+}
+
+/** Current health of a watchtower (`hp` missing = full health). */
+export function towerHp(b: Building): number {
+  return b.hp ?? militaryConfig.defense.towerHp;
+}
+
+/**
+ * Predicts an attack on an enemy watchtower (no state change). Same formula as a unit fight;
+ * a tower never fires back during the attack (it shoots at the start of its owner's turn).
+ */
+export function towerCombatPreview(
+  state: GameState,
+  attackerId: number,
+  buildingId: number,
+): CombatPreview {
+  const a = state.units.find((u) => u.id === attackerId);
+  const b = state.buildings.find((x) => x.id === buildingId);
+  if (!a || !b) throw new Error('towerCombatPreview: unknown unit or building');
+  const cfg = militaryConfig.defense;
+  const aDef = UNITS[a.type];
+  const terrain = terrainAt(state.map, b.hex);
+  const terrainBonus = (terrain && TERRAIN[terrain].defenseBonus) ?? 1;
+  const hp = towerHp(b);
+  const attackPower = aDef.attack * (a.hp / aDef.hp);
+  const defensePower = cfg.towerDefense * (hp / cfg.towerHp) * terrainBonus;
+  const total = attackPower + defensePower;
+  const damage =
+    total > 0 ? Math.round((attackPower / total) * aDef.attack * militaryConfig.damageFactor) : 0;
+  return { damage, counter: 0, defenderDies: damage >= hp, attackerDies: false };
+}
+
+/**
+ * Enemy watchtowers the unit can attack right now (same preconditions as `attackTargets`:
+ * range > 0, no attack yet this turn, not a passenger).
+ */
+export function towerTargets(state: GameState, unitId: number): Building[] {
+  const unit = state.units.find((u) => u.id === unitId);
+  if (!unit || unit.attacked || unit.aboard !== null) return [];
+  const range = UNITS[unit.type].range;
+  if (range <= 0) return [];
+  return state.buildings.filter(
+    (b) => b.type === 'borderTower' && b.owner !== unit.owner && distance(unit.hex, b.hex) <= range,
   );
 }

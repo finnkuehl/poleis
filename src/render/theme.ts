@@ -838,6 +838,10 @@ export const theme = {
   hpBarGoodColor: 0x4caf50,
   hpBarMidColor: 0xc2902a,
   hpBarLowColor: 0xd6453a,
+  /** Health bar under a damaged watchtower: width and height (fractions of hex size) and its distance below the tile center (fraction of hex size; at the tower's foot, like the unit bars) */
+  towerHpBarWidthFactor: 0.6,
+  towerHpBarHeightFactor: 0.12,
+  towerHpBarOffsetFactor: 0.4,
   /** Attack targets: red outline + light red fill */
   attackColor: 0xd6453a,
   attackWidth: 3,

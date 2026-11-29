@@ -89,3 +89,8 @@ export function levelReached(have: CityLevel, need: CityLevel): boolean {
 export function canPause(id: BuildingId, needed: number = BUILDINGS[id].workers): boolean {
   return needed > 0;
 }
+
+/** Health line of a watchtower, e.g. "Health 6 / 10". */
+export function healthText(hp: number, max: number): string {
+  return fill(en.buildingText.health, { hp, max });
+}

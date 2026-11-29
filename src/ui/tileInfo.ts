@@ -32,7 +32,7 @@ import {
 } from '../i18n/format';
 import { theme } from '../render/theme';
 import type { BuildOption } from './buildOptions';
-import { canPause, costParts, perTurnText, statusTone } from './buildingText';
+import { canPause, costParts, healthText, perTurnText, statusTone } from './buildingText';
 import {
   advanceBlockReason,
   advanceRows,
@@ -97,6 +97,8 @@ export interface BuildingInfo {
   type: BuildingId;
   status: BuildingStatus;
   workers: { assigned: number; needed: number };
+  /** Watchtowers: current and maximum health, shown as a line. */
+  health?: { hp: number; max: number };
   /** If set, a Demolish button is shown. */
   onDemolish?: () => void;
   /** The building is paused by the player (used for the button label). */
@@ -490,6 +492,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         ),
       );
     }
+    if (o.health) nodes.push(el('p', 'tile-info__line', healthText(o.health.hp, o.health.max)));
     if (o.trade) nodes.push(tradeSection(o.trade, () => showBuildingInner(o)));
     if (o.train) nodes.push(trainSection(o.train));
     nodes.push(terrainLine(o.terrain));

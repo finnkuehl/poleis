@@ -35,8 +35,8 @@ export interface CityLevelDef {
 
 export const CITY_LEVEL_DEFS: Record<CityLevel, CityLevelDef> = {
   settlement: {
-    // Watchtower limit per city: 1 as a Settlement, 3 as a Polis, 6 as a Metropolis.
-    maxTowers: 1,
+    // Watchtower limit per city: 3 as a Settlement, 6 as a Polis, 9 as a Metropolis.
+    maxTowers: 3,
     needs: [],
     next: {
       to: 'polis',
@@ -46,7 +46,7 @@ export const CITY_LEVEL_DEFS: Record<CityLevel, CityLevelDef> = {
     },
   },
   polis: {
-    maxTowers: 3,
+    maxTowers: 6,
     needs: [{ good: 'oil', residentsPer: 10 }],
     next: {
       to: 'metropolis',
@@ -56,7 +56,7 @@ export const CITY_LEVEL_DEFS: Record<CityLevel, CityLevelDef> = {
     },
   },
   metropolis: {
-    maxTowers: 6,
+    maxTowers: 9,
     needs: [
       { good: 'oil', residentsPer: 10 },
       { good: 'wine', residentsPer: 10 },

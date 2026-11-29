@@ -6,6 +6,8 @@ import { distance, hexEquals, neighbors, type Hex } from '../core/hex';
 import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import {
   attackTargets,
+  towerCombatPreview,
+  towerTargets,
   shotDamage,
   combatPreview,
   planMoveOrder,
@@ -257,6 +259,22 @@ function attackCandidates(view: View): Candidate[] {
           (p.defenderDies ? M.attackKillBonus : 0),
         reason: `attack ${t.type}`,
         key: `atk:${u.id}:${t.id}`,
+        group: `atk:${u.id}`,
+        once: true,
+      });
+    }
+    // Enemy watchtowers on visible tiles (no counterattack).
+    for (const b of towerTargets(view.state, u.id)) {
+      if (!view.visible[idx(view, b.hex)]) continue;
+      const p = towerCombatPreview(view.state, u.id, b.id);
+      if (p.damage <= 0) continue;
+      out.push({
+        action: { type: 'attackTower', unitId: u.id, buildingId: b.id },
+        utility:
+          (M.utility.attack + p.damage * M.attackDamageWeight) * M.attackTowerFactor +
+          (p.defenderDies ? M.attackKillBonus : 0),
+        reason: 'attack borderTower',
+        key: `atk:${u.id}:t${b.id}`,
         group: `atk:${u.id}`,
         once: true,
       });

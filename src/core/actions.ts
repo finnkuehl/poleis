@@ -20,6 +20,8 @@ import {
   checkFoundCity,
   addEvent,
   combatPreview,
+  towerCombatPreview,
+  towerHp,
   playersSeeing,
   foundCity,
   updateCapturing,
@@ -58,6 +60,7 @@ export type Action =
   | { type: 'setOrder'; unitId: number; to: Hex }
   | { type: 'cancelOrder'; unitId: number }
   | { type: 'attack'; unitId: number; targetId: number }
+  | { type: 'attackTower'; unitId: number; buildingId: number }
   | { type: 'foundCity'; unitId: number }
   | { type: 'train'; barracksId: number; unit: UnitId }
   | { type: 'endTurn' };
@@ -276,6 +279,41 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       });
       // Dead units are gone; the passengers of a sunk ship go down with it.
       pruneUnits(next);
+      return { ok: true, state: next };
+    }
+    case 'attackTower': {
+      const unit = next.units.find((u) => u.id === action.unitId);
+      if (!unit || unit.owner !== player) return fail({ code: 'notOwnUnit' });
+      if (unit.aboard !== null) return fail({ code: 'passengerCannotAct' });
+      const tower = next.buildings.find((b) => b.id === action.buildingId);
+      if (!tower || tower.type !== 'borderTower' || tower.owner === player) {
+        return fail({ code: 'notEnemy' });
+      }
+      if (unit.attacked) return fail({ code: 'alreadyAttacked' });
+      const range = UNITS[unit.type].range;
+      if (range <= 0 || distance(unit.hex, tower.hex) > range) return fail({ code: 'notInRange' });
+      const result = towerCombatPreview(next, unit.id, tower.id);
+      const hp = towerHp(tower) - result.damage;
+      const destroyed = hp <= 0;
+      // Damaged towers store their health; a collapsed tower is removed (its land stays).
+      if (destroyed) next.buildings = next.buildings.filter((b) => b !== tower);
+      else if (result.damage > 0) tower.hp = hp;
+      unit.attacked = true;
+      unit.order = null;
+      unit.hasMoved = true;
+      unit.acted = true;
+      unit.movesLeft = 0;
+      addEvent(next, {
+        type: 'towerAttack',
+        turn: next.turn,
+        attacker: player,
+        defender: tower.owner,
+        attackerUnit: unit.type,
+        hex: tower.hex,
+        damage: result.damage,
+        destroyed,
+        seenBy: playersSeeing(next, tower.hex, [player, tower.owner]),
+      });
       return { ok: true, state: next };
     }
     case 'foundCity': {

@@ -74,6 +74,11 @@ export interface Building {
   paused: boolean;
   /** Wonders only: working turns done so far (0 when placed). */
   progress?: number;
+  /**
+   * Watchtowers only: current health when damaged; missing = full health
+   * (`militaryConfig.defense.towerHp`).
+   */
+  hp?: number;
 }
 
 export interface City {
@@ -146,6 +151,21 @@ export type GameEvent =
       counter: number;
       defenderKilled: boolean;
       attackerKilled: boolean;
+      seenBy: PlayerId[];
+    }
+  | {
+      /** A unit attacked an enemy watchtower (no counterattack). */
+      type: 'towerAttack';
+      turn: number;
+      attacker: PlayerId;
+      /** The owner of the tower. */
+      defender: PlayerId;
+      attackerUnit: UnitId;
+      /** The tower's tile. */
+      hex: Hex;
+      damage: number;
+      /** The tower collapsed (its land stays with the city). */
+      destroyed: boolean;
       seenBy: PlayerId[];
     }
   | {

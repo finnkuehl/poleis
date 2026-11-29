@@ -103,40 +103,42 @@ describe('watchtower limit per city', () => {
   const code = (s: ReturnType<typeof makeTestState>, x: number) =>
     checkPlacement(s, 0, 'borderTower', at(x, 0))?.code ?? null;
 
-  it('a settlement may have 1 watchtower', () => {
+  it('a settlement may have 3 watchtowers', () => {
     const s = makeTestState(row, { goods: rich });
     const city = addCity(s, at(0, 0), { radius: 8 });
-    expect(code(s, 3)).toBeNull();
-    addBuilding(s, 'borderTower', at(3, 0));
-    s.tileCity.fill(city);
-    expect(code(s, 4)).toBe('towerLimit');
-    expect(checkPlacement(s, 0, 'borderTower', at(4, 0))?.max).toBe(1);
-    expect(towerUsage(s, 0, city)).toEqual({ used: 1, max: 1 });
-  });
-
-  it('a polis may have 3 and a metropolis 6', () => {
-    const s = makeTestState(row, { goods: rich });
-    const city = addCity(s, at(0, 0), { radius: 8, level: 'polis' });
     s.tileCity.fill(city);
     for (const x of [2, 3, 4]) {
       expect(code(s, x)).toBeNull();
       addBuilding(s, 'borderTower', at(x, 0));
     }
     expect(code(s, 5)).toBe('towerLimit');
+    expect(checkPlacement(s, 0, 'borderTower', at(5, 0))?.max).toBe(3);
+    expect(towerUsage(s, 0, city)).toEqual({ used: 3, max: 3 });
+  });
+
+  it('a polis may have 6 and a metropolis 9', () => {
+    const s = makeTestState(row, { goods: rich });
+    const city = addCity(s, at(0, 0), { radius: 8, level: 'polis' });
+    s.tileCity.fill(city);
+    for (const x of [1, 2, 3, 4, 5, 6]) {
+      expect(code(s, x)).toBeNull();
+      addBuilding(s, 'borderTower', at(x, 0));
+    }
+    expect(code(s, 7)).toBe('towerLimit');
     s.cities[0].level = 'metropolis';
-    expect(towerUsage(s, 0, city).max).toBe(6);
-    expect(code(s, 5)).toBeNull();
+    expect(towerUsage(s, 0, city).max).toBe(9);
+    expect(code(s, 7)).toBeNull();
   });
 
   it('towers of other cities do not count', () => {
     const s = makeTestState(row, { goods: rich });
-    const a = addCity(s, at(0, 0), { radius: 3 });
+    const a = addCity(s, at(0, 0), { radius: 4 });
     const b = addCity(s, at(8, 0), { radius: 3 });
-    addBuilding(s, 'borderTower', at(2, 0));
+    for (const x of [1, 2, 3]) addBuilding(s, 'borderTower', at(x, 0));
     expect(s.tileCity[2]).toBe(a);
-    expect(code(s, 1)).toBe('towerLimit');
+    expect(code(s, 4)).toBe('towerLimit');
     expect(code(s, 6)).toBeNull();
-    expect(towerTotals(s, 0)).toEqual({ used: 1, max: 2, hasRoom: true });
+    expect(towerTotals(s, 0)).toEqual({ used: 3, max: 6, hasRoom: true });
     void b;
   });
 
@@ -144,9 +146,9 @@ describe('watchtower limit per city', () => {
     const s = makeTestState(row, { goods: rich });
     const city = addCity(s, at(0, 0), { radius: 8 });
     s.tileCity.fill(city);
-    for (const x of [2, 3, 4]) addBuilding(s, 'borderTower', at(x, 0));
-    expect(towerUsage(s, 0, city)).toEqual({ used: 3, max: 1 });
-    expect(code(s, 5)).toBe('towerLimit');
-    expect(s.buildings.filter((b) => b.type === 'borderTower')).toHaveLength(3);
+    for (const x of [2, 3, 4, 5]) addBuilding(s, 'borderTower', at(x, 0));
+    expect(towerUsage(s, 0, city)).toEqual({ used: 4, max: 3 });
+    expect(code(s, 6)).toBe('towerLimit');
+    expect(s.buildings.filter((b) => b.type === 'borderTower')).toHaveLength(4);
   });
 });

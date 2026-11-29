@@ -4,7 +4,7 @@ import { hexCorners, hexToPixel, type Hex } from '../core/hex';
 import { hexAtIndex, tileIndex } from '../core/map';
 import { visibleTiles } from '../core/rules/vision';
 import type { GameState, PlayerId } from '../core/state';
-import { UNITS, type UnitId } from '../data';
+import { militaryConfig, UNITS, type UnitId } from '../data';
 import { createArtObject, NO_ART, setArtLayer, type ArtSet } from './art';
 import { ART_CANVAS, artModeOf, depthKey, drawsOwnerDisc, type ArtMode } from './artLayout';
 import { hexSize } from './config';
@@ -216,6 +216,21 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
         label.position.set(bxc, byc);
         label.alpha = alpha;
       }
+    }
+    // Health bars of damaged watchtowers (any owner) on tiles the viewer sees right now, at the
+    // tower's foot (the target label sits above the tower)
+    const towerMax = militaryConfig.defense.towerHp;
+    const tBarW = hexSize * theme.towerHpBarWidthFactor;
+    const tBarH = hexSize * theme.towerHpBarHeightFactor;
+    for (const b of state.buildings) {
+      if (b.type !== 'borderTower' || b.hp === undefined || b.hp >= towerMax) continue;
+      if (visible && !visible[tileIndex(state.map, b.hex)]) continue;
+      const base = hexToPixel(b.hex, hexSize);
+      const share = Math.max(0, Math.min(1, b.hp / towerMax));
+      const bx = base.x - tBarW / 2;
+      const by = base.y + hexSize * theme.towerHpBarOffsetFactor;
+      bars.rect(bx, by, tBarW, tBarH).fill({ color: theme.hpBarBackColor });
+      bars.rect(bx, by, tBarW * share, tBarH).fill({ color: hpBarColor(share) });
     }
     for (const [id, t] of badgeTexts) {
       if (badgeSeen.has(id)) continue;

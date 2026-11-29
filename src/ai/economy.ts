@@ -537,6 +537,12 @@ function towerWishes(g: Gen): void {
   const best = (needed: readonly TerrainId[]): { hex: Hex; gain: number; value: number } | null => {
     let result: { hex: Hex; gain: number; value: number } | null = null;
     for (const h of sites) {
+      // The AI's own, smaller tower appetite per city (below the real limit).
+      const siteCityId = ctx.state.tileCity[tileIndex(ctx.state.map, h)];
+      const siteCity = ctx.state.cities.find((c) => c.id === siteCityId);
+      if (!siteCity) continue;
+      const siteUsage = towerUsage(ctx.state, ctx.player, siteCityId);
+      if (siteUsage.used >= Math.min(siteUsage.max, cfg.towersPerCity[siteCity.level])) continue;
       const gained = territoryGain(ctx.state, h, radius);
       if (gained.length < cfg.towerMinGain) continue;
       // The last watchtower a city may build: spend it on the most land, not on one terrain.
@@ -544,7 +550,7 @@ function towerWishes(g: Gen): void {
       // terrain: it can only grow by claiming plains.
       const cityId = ctx.state.tileCity[tileIndex(ctx.state.map, h)];
       const usage = towerUsage(ctx.state, ctx.player, cityId);
-      const lastSlot = usage.max - usage.used <= 1;
+      const lastSlot = Math.min(usage.max, cfg.towersPerCity[siteCity.level]) - usage.used <= 1;
       const city = ctx.state.cities.find((c) => c.id === cityId);
       const cramped = lastSlot && city !== undefined && isCramped(ctx, city);
       let value = 0;

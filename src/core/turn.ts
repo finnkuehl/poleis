@@ -15,6 +15,7 @@ import {
   pastTurnLimit,
 } from './rules/victory';
 import { runMoveOrders } from './rules/orders';
+import { repairTowers } from './rules/defense';
 import { healAndResetUnits, runUpkeep, spawnUnits } from './rules/units';
 
 /**
@@ -56,6 +57,8 @@ export function endTurn(state: GameState): GameState {
   runDefense(next, player);
   // Units first: heal, reset, new units appear.
   healAndResetUnits(next, player);
+  // Damaged watchtowers of the player repair.
+  repairTowers(next, player);
   const spawned = spawnUnits(next, player);
   // Units with a move order continue walking.
   const orders = runMoveOrders(next, player);

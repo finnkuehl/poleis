@@ -4,6 +4,7 @@ import {
   canPause,
   costParts,
   costPartsFromMissing,
+  healthText,
   levelReached,
   perTurnText,
   statusTone,
@@ -95,5 +96,11 @@ describe('statusTone for the world wonder', () => {
   it('is ok while building and when complete', () => {
     expect(statusTone({ kind: 'wonderBuilding', progress: 2, total: 5 })).toBe('ok');
     expect(statusTone({ kind: 'wonderComplete' })).toBe('ok');
+  });
+});
+
+describe('healthText', () => {
+  it('shows current and maximum health', () => {
+    expect(healthText(6, 10)).toBe('Health 6 / 10');
   });
 });

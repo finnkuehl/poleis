@@ -53,5 +53,12 @@ export const militaryConfig = {
     cityDamage: { settlement: 3, polis: 4, metropolis: 5 } as Record<CityLevel, number>,
     // Damage of a watchtower's shot.
     towerDamage: 2,
+    // Units can attack enemy watchtowers (no counterattack: the tower already shoots each turn).
+    // Health of a watchtower.
+    towerHp: 10,
+    // Defense value of a watchtower in the combat formula (a hoplite has 2 as well).
+    towerDefense: 2,
+    // Health a damaged watchtower regains at the start of its owner's turn.
+    towerRepair: 2,
   },
 };

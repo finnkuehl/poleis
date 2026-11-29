@@ -35,6 +35,8 @@ export const en = {
     gainOne: '+1 tile',
     gainMany: '+{n} tiles',
     enemyCity: 'City of {civ}',
+    /** Note on an enemy watchtower. {civ} = owner; health is added when the tile is in sight. */
+    enemyTower: "{civ}'s watchtower",
     outsideNote: 'Outside your territory – build a watchtower nearby to claim this land.',
     nothingToBuild: 'Nothing can be built here.',
   },
@@ -228,6 +230,9 @@ export const en = {
     labelKill: '\u2212{n} \u2620',
     labelCounter: '\u2212{n} \u21A9{counter}',
     labelCounterDeath: '\u2212{n} \u21A9{counter} \u2716',
+    /** Toasts after attacking a watchtower. {n} = damage, {hp} / {max} = health left. */
+    towerDamaged: 'Watchtower \u2212{n} ({hp} / {max} left)',
+    towerDestroyed: 'Watchtower destroyed',
   },
   categories: {
     city: 'City',
@@ -242,6 +247,8 @@ export const en = {
     workerMany: '{n} workers',
     noWorkers: 'No workers needed',
     workersAssigned: 'Workers: {assigned} / {needed}',
+    /** Health line of a watchtower. */
+    health: 'Health {hp} / {max}',
   },
   flow: {
     placePrompt: 'Tap a highlighted tile to place the {building}.',
@@ -471,6 +478,11 @@ export const en = {
     attackerFell: 'Your {own} defeated the attacking {unit}',
     attackedOther: "{civ}'s {unit} attacked {other}'s {otherUnit}",
     attackedOtherLost: "{civ}'s {unit} defeated {other}'s {otherUnit}",
+    // Attacks on watchtowers. {civ} = the attacker's civilization, {unit} = the attacking unit.
+    towerAttackedYou: "{civ}'s {unit} attacked your watchtower (\u2212{damage} HP)",
+    towerDestroyedYou: "{civ}'s {unit} destroyed your watchtower",
+    towerAttackedOther: "{civ}'s {unit} attacked {other}'s watchtower",
+    towerDestroyedOther: "{civ}'s {unit} destroyed {other}'s watchtower",
     // City / watchtower fire. {civ} = the shooter's civilization, {unit} = the victim's unit.
     shotAtYou: '{civ} shot at your {unit} (−{damage} HP)',
     shotKilledYou: '{civ} shot your {unit} dead',

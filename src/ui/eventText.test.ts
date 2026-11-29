@@ -95,3 +95,31 @@ describe('eventLines', () => {
     ]);
   });
 });
+
+describe('tower attack events', () => {
+  const towerAttack = (over: Partial<Extract<GameEvent, { type: 'towerAttack' }>>): GameEvent => ({
+    type: 'towerAttack',
+    turn: 5,
+    attacker: 1,
+    defender: 0,
+    attackerUnit: 'hoplite',
+    hex,
+    damage: 5,
+    destroyed: false,
+    seenBy: [0],
+    ...over,
+  });
+
+  it('tells the owner about damage with a real minus sign', () => {
+    const state = stateWith(towerAttack({}));
+    const lines = eventLines(state, 0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toContain('\u22125 HP');
+    expect(lines[0].text).not.toContain('-5');
+  });
+
+  it('tells the owner about a destroyed tower', () => {
+    const state = stateWith(towerAttack({ destroyed: true }));
+    expect(eventLines(state, 0)[0].text).toContain('destroyed your watchtower');
+  });
+});
