@@ -140,3 +140,69 @@ describe('parseScenario', () => {
     expect(errorOf({ ...valid, ...patch })).toContain(text);
   });
 });
+
+describe('parseScenario format "moment"', () => {
+  const moment = {
+    ...valid,
+    format: 'moment',
+    runden: undefined,
+    ereignis: 'r33-stadtErobert-1',
+    kamera: [{ t: 0, ziel: 'ereignis', zoom: 3 }],
+  };
+
+  it('accepts "runden" like zeitraffer', () => {
+    const r = parse({ ...moment, ereignis: undefined, runden: [10, 12] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.scenario).toMatchObject({
+      format: 'moment',
+      roundFrom: 10,
+      roundTo: 12,
+      eventId: null,
+      leadRounds: 1,
+    });
+  });
+
+  it.each([
+    [{}, 'r33-stadtErobert-1', 33, 32, 1],
+    [{ vorlaufRunden: 0 }, 'r33-stadtErobert-1', 33, 33, 0],
+    [{ vorlaufRunden: 3 }, 'r33-stadtErobert-1', 33, 30, 3],
+    [{ ereignis: 'r2-stadtErobert-1', vorlaufRunden: 5 }, 'r2-stadtErobert-1', 2, 1, 5],
+  ])('accepts "ereignis" with %j', (patch, id, to, from, lead) => {
+    const r = parse({ ...moment, ...patch });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.scenario).toMatchObject({
+      eventId: id,
+      roundFrom: from,
+      roundTo: to,
+      leadRounds: lead,
+    });
+  });
+
+  it.each([
+    [{ runden: [1, 5] }, 'either "ereignis"'],
+    [{ ereignis: undefined }, 'either "ereignis"'],
+    [{ ereignis: 'r33' }, '"ereignis" must be an event id'],
+    [{ ereignis: 5 }, '"ereignis" must be an event id'],
+    [{ ereignis: 'r0-stadtErobert-1' }, '"ereignis" must be an event id'],
+    [{ ereignis: 'r121-stadtErobert-1' }, '"ereignis" must be an event id'],
+    [{ vorlaufRunden: 21 }, '"vorlaufRunden"'],
+    [{ vorlaufRunden: -1 }, '"vorlaufRunden"'],
+    [{ vorlaufRunden: 1.5 }, '"vorlaufRunden"'],
+  ])('rejects %j', (patch, text) => {
+    expect(errorOf({ ...moment, ...patch })).toContain(text);
+  });
+
+  it('allows ziel "ereignis" only for moment', () => {
+    expect(parse(moment).ok).toBe(true);
+    expect(errorOf({ ...valid, kamera: moment.kamera })).toContain('needs the format "moment"');
+  });
+
+  it('ignores "ereignis" in other formats and defaults the new fields', () => {
+    const r = parse({ ...valid, ereignis: 'r33-stadtErobert-1' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.scenario).toMatchObject({ roundFrom: 1, roundTo: 120, eventId: null, leadRounds: 1 });
+  });
+});
