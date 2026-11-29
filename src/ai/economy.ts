@@ -28,9 +28,11 @@ import {
   type Goods,
   type PersonalityWish,
   type TerrainId,
+  UNITS,
 } from '../data';
 import type { AiContext, CityInfo } from './context';
-import { freePlainsOf, isCramped } from './settle';
+import { freePlainsOf, isCramped, mayExpandFrom, settleSites } from './settle';
+import { viewOf } from './view';
 import { bronzeForUnits } from './training';
 import type { Candidate } from './types';
 
@@ -255,12 +257,19 @@ function wonderUnfinished(ctx: AiContext): boolean {
   );
 }
 
+/** Is the civilization rich enough to buy food on the market when its own farms fall short? */
+function canBuyFood(ctx: AiContext): boolean {
+  return ctx.canTrade && ctx.stock.drachmas >= aiConfig.foodBuyMinDrachmas;
+}
+
 /** Houses when a city runs out of housing and the food can carry more residents. */
 function houseWishes(g: Gen): void {
   const { ctx } = g;
   const food = foodSituation(ctx);
-  if (food.net < aiConfig.houseMinFoodNet[ctx.personality]) return;
-  if (aiConfig.houseNeedsFoodCover[ctx.personality] && food.projNet < 0) return;
+  // A rich civilization with a marketplace buys the food it lacks (see `tradeWishes`).
+  const bought = canBuyFood(ctx) ? aiConfig.foodBuyMaxDeficit : 0;
+  if (food.net + bought < aiConfig.houseMinFoodNet[ctx.personality]) return;
+  if (aiConfig.houseNeedsFoodCover[ctx.personality] && food.projNet + bought < 0) return;
   for (const ci of ctx.cities) {
     // The last free plains tile of a cramped civilization without a barracks is kept for it.
     if (
@@ -529,21 +538,24 @@ function incomeWishes(g: Gen): void {
 function towerWishes(g: Gen): void {
   const { ctx } = g;
   const cfg = aiConfig;
-  if (ctx.count.borderTower >= cfg.maxTowers) return;
   const sites = ctx.placements('borderTower');
   if (sites.length === 0) return;
   const radius = BUILDINGS.borderTower.territoryRadius;
 
   // The tile whose new land is worth the most (needed terrain counts extra).
-  const best = (needed: readonly TerrainId[]): { hex: Hex; gain: number; value: number } | null => {
+  const best = (
+    needed: readonly TerrainId[],
+    onlyCity?: number,
+  ): { hex: Hex; gain: number; value: number } | null => {
     let result: { hex: Hex; gain: number; value: number } | null = null;
     for (const h of sites) {
-      // The AI's own, smaller tower appetite per city (below the real limit).
+      // Only the real limit of the city level applies (checkPlacement lists no site beyond it).
       const siteCityId = ctx.state.tileCity[tileIndex(ctx.state.map, h)];
       const siteCity = ctx.state.cities.find((c) => c.id === siteCityId);
       if (!siteCity) continue;
+      if (onlyCity !== undefined && siteCity.id !== onlyCity) continue;
       const siteUsage = towerUsage(ctx.state, ctx.player, siteCityId);
-      if (siteUsage.used >= Math.min(siteUsage.max, cfg.towersPerCity[siteCity.level])) continue;
+      if (siteUsage.used >= siteUsage.max) continue;
       const gained = territoryGain(ctx.state, h, radius);
       if (gained.length < cfg.towerMinGain) continue;
       // The last watchtower a city may build: spend it on the most land, not on one terrain.
@@ -551,7 +563,7 @@ function towerWishes(g: Gen): void {
       // terrain: it can only grow by claiming plains.
       const cityId = ctx.state.tileCity[tileIndex(ctx.state.map, h)];
       const usage = towerUsage(ctx.state, ctx.player, cityId);
-      const lastSlot = Math.min(usage.max, cfg.towersPerCity[siteCity.level]) - usage.used <= 1;
+      const lastSlot = usage.max - usage.used <= 1;
       const city = ctx.state.cities.find((c) => c.id === cityId);
       const cramped = lastSlot && city !== undefined && isCramped(ctx, city);
       let value = 0;
@@ -579,8 +591,9 @@ function towerWishes(g: Gen): void {
     utility: number,
     reason: string,
     reserve = false,
+    onlyCity?: number,
   ): void => {
-    const pick = best(needed);
+    const pick = best(needed, onlyCity);
     if (!pick) return;
     g.demand.push({
       action: { type: 'build', building: 'borderTower', hex: pick.hex },
@@ -608,6 +621,19 @@ function towerWishes(g: Gen): void {
   }
   // Only once the first woodcutter works (the first wood goes to the first buildings).
   const basicsDone = ctx.count.woodcutter > 0;
+  // A city whose open land is nearly used up claims new land NOW: once every plains tile
+  // carries a building there is no tile left for a watchtower and the city is stuck for good.
+  if (basicsDone) {
+    for (const ci of ctx.cities) {
+      if (
+        towerUsage(ctx.state, ctx.player, ci.city.id).used >=
+        towerUsage(ctx.state, ctx.player, ci.city.id).max
+      )
+        continue;
+      if (freePlainsOf(ctx, ci.city) > cfg.towerWhenCityFree) continue;
+      push([], U.towerCityFull, `tower: city ${ci.city.id} runs out of land`, true, ci.city.id);
+    }
+  }
   if (freePlains < cfg.freePlainsMin && basicsDone)
     push([], U.towerForPlains, 'tower: plains run out', true);
   if (ctx.stock.wood >= cfg.expandMinStock.wood && ctx.stock.stone >= cfg.expandMinStock.stone) {
@@ -661,6 +687,47 @@ function tradeWishes(g: Gen): Candidate[] {
           });
         }
       }
+    }
+  }
+  // Food short and plenty of drachmas: buy grain for the next turns (land is full, the farms
+  // cannot grow, but the drachmas pile up unused).
+  const deficit = ctx.foodNeed - ctx.foodProd;
+  const foodStock = ctx.stock.grain + ctx.stock.fish;
+  if (canBuyFood(ctx) && deficit > 0 && deficit <= cfg.foodBuyMaxDeficit) {
+    const lots = Math.min(cfg.foodBuyMaxPerTurn, deficit * cfg.foodBuyTurns - foodStock);
+    if (lots > 0) {
+      out.push({
+        action: { type: 'trade', good: 'grain', direction: 'buy', lots },
+        utility: U.buy * w,
+        reason: 'buy grain: food is short',
+        key: 'buy:grain',
+        cost: { drachmas: lots * buyPrice },
+      });
+    }
+  }
+  // A cramped civilization that wants a settler but lacks its goods (typically grain, which the
+  // residents eat up) buys them: new land is the only way left to grow.
+  const settlerCost = UNITS.settler.cost;
+  const missingForSettler = missingGoods(ctx.stock, settlerCost);
+  if (
+    Object.keys(missingForSettler).length > 0 &&
+    ctx.stock.drachmas >= cfg.buyRichDrachmas &&
+    ctx.cities.some((c) => mayExpandFrom(ctx, c.city) && isCramped(ctx, c.city))
+  ) {
+    const view = viewOf(ctx);
+    const wantsSite = ctx.ownBuildings.some(
+      (b) => b.type === 'cityCenter' && settleSites(view, b.hex, 1).length > 0,
+    );
+    for (const good of GOOD_IDS) {
+      const lots = missingForSettler[good] ?? 0;
+      if (good === 'drachmas' || lots <= 0 || lots > cfg.buyMaxGoodsRich || !wantsSite) continue;
+      out.push({
+        action: { type: 'trade', good, direction: 'buy', lots },
+        utility: U.buy * w,
+        reason: `buy ${good} for a settler`,
+        key: `buy:${good}`,
+        cost: { drachmas: lots * buyPrice },
+      });
     }
   }
   return out;

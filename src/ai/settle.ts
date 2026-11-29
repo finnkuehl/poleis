@@ -1,13 +1,21 @@
 // Settlers: when to send one out, where to found the new city, and walking there.
 
-import { distance, hexEquals, range, type Hex } from '../core/hex';
+import { distance, hexEquals, neighbors, range, type Hex } from '../core/hex';
 import { hexAtIndex, inBounds, terrainAt, tileIndex } from '../core/map';
 import { advanceCheck, checkFoundCity, planMoveOrder } from '../core/rules';
-import type { City, Unit } from '../core/state';
+import type { Building, City, Unit } from '../core/state';
 import { aiConfig, militaryConfig, type TerrainId } from '../data';
 import type { AiContext } from './context';
 import type { Candidate } from './types';
-import { landSearch, nearestDistance, ownCenters, viewOf, walkable, type View } from './view';
+import {
+  knownEnemyShooters,
+  landSearch,
+  nearestDistance,
+  ownCenters,
+  viewOf,
+  walkable,
+  type View,
+} from './view';
 
 const M = aiConfig.military;
 
@@ -41,12 +49,32 @@ function siteScore(view: View, h: Hex, pathSteps: number): number {
 }
 
 /**
+ * Plains and hills (what houses and towers need) within the site radius that the new city
+ * could use: unowned or ours, no building, no road. A site without them is a dead end.
+ */
+function openLandAround(view: View, h: Hex): number {
+  const { state } = view;
+  let n = 0;
+  for (const t of range(h, M.settleSiteRadius)) {
+    if (!inBounds(state.map, t)) continue;
+    const i = tileIndex(state.map, t);
+    const owner = state.territory[i];
+    if (owner !== -1 && owner !== view.me) continue;
+    const terrain = terrainAt(state.map, t);
+    if ((terrain === 'plains' || terrain === 'hills') && !state.roads[i]) n += 1;
+  }
+  return n;
+}
+
+/**
  * The best places to found a city, best first (at most `limit`), reachable over explored land
  * from `from`. Only uses explored tiles and known cities.
  */
 export function settleSites(view: View, from: Hex, limit = M.settleTries): Site[] {
   const { state } = view;
-  const { dist, order } = landSearch(view, from);
+  // Settlers have 5 HP and no weapons: sites behind enemy fire are not used.
+  const shooters = knownEnemyShooters(view);
+  const { dist, order } = landSearch(view, from, (h) => shotAt(shooters, h));
   const start = tileIndex(state.map, from);
   const centers = [...ownCenters(view), ...view.enemyCities.map((c) => c.center)];
   const buildingTiles = new Set(state.buildings.map((b) => tileIndex(state.map, b.hex)));
@@ -59,6 +87,7 @@ export function settleSites(view: View, from: Hex, limit = M.settleTries): Site[
     if (owner !== -1 && owner !== view.me) return;
     if (nearestDistance(h, centers) < militaryConfig.foundMinDistance) return;
     if (nearestDistance(h, ownCenters(view)) > M.settleMaxDistance) return;
+    if (openLandAround(view, h) < M.settleMinOpenLand) return;
     const score = siteScore(view, h, dist[i]);
     if (score >= M.settleMinScore) sites.push({ hex: h, score, index: i });
   };
@@ -81,29 +110,64 @@ export function settlerCount(ctx: AiContext): number {
  * around this city: the room for everything that is not a raw-material building.
  */
 export function freePlainsOf(ctx: AiContext, city: City): number {
-  const map = ctx.state.map;
-  const built = new Set(ctx.state.buildings.map((b) => tileIndex(map, b.hex)));
-  let n = 0;
-  for (let i = 0; i < map.tiles.length; i++) {
-    if (ctx.state.tileCity[i] !== city.id || ctx.state.territory[i] !== ctx.player) continue;
-    if (
-      (map.tiles[i] === 'plains' || map.tiles[i] === 'hills') &&
-      !ctx.state.roads[i] &&
-      !built.has(i)
-    )
-      n += 1;
+  let counts = freePlainsCache.get(ctx);
+  if (!counts) {
+    // One pass over the map for all cities (a context is one frozen look at the game).
+    counts = new Map<number, number>();
+    const map = ctx.state.map;
+    const built = new Set(ctx.state.buildings.map((b) => tileIndex(map, b.hex)));
+    for (let i = 0; i < map.tiles.length; i++) {
+      const id = ctx.state.tileCity[i];
+      if (id < 0 || ctx.state.territory[i] !== ctx.player) continue;
+      if (
+        (map.tiles[i] === 'plains' || map.tiles[i] === 'hills') &&
+        !ctx.state.roads[i] &&
+        !built.has(i)
+      )
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    freePlainsCache.set(ctx, counts);
   }
-  return n;
+  return counts.get(city.id) ?? 0;
 }
+
+/** Free open land per city, per context. */
+const freePlainsCache = new WeakMap<AiContext, Map<number, number>>();
 
 /** Has the city (almost) no free plains left? Then it cannot grow where it stands. */
 export function isCramped(ctx: AiContext, city: City): boolean {
   return freePlainsOf(ctx, city) < M.crampedFreePlains;
 }
 
+/** `allCramped` per context (a context is one frozen look at the game, so the answer holds). */
+const crampedCache = new WeakMap<AiContext, boolean>();
+
+/**
+ * Has every city of the civilization (almost) no room to grow? Looser than `isCramped`: a few
+ * free hills or lone plains tiles do not count as room (farms and houses need a real patch).
+ */
+export function allCramped(ctx: AiContext): boolean {
+  const known = crampedCache.get(ctx);
+  if (known !== undefined) return known;
+  const result =
+    ctx.cities.length > 0 &&
+    ctx.cities.every((c) => freePlainsOf(ctx, c.city) < M.extraCitiesFreePlains);
+  crampedCache.set(ctx, result);
+  return result;
+}
+
+/**
+ * Most cities (settlers included) the civilization may have now: the personality's cap, plus
+ * `extraCitiesWhenCramped` while every city is cramped (the only way left to claim land).
+ */
+export function cityCap(ctx: AiContext): number {
+  const extra = ctx.turn >= M.extraCitiesFromTurn && allCramped(ctx) ? M.extraCitiesWhenCramped : 0;
+  return M.maxCities[ctx.personality] + extra;
+}
+
 /** May a settler be sent out from this city now (all conditions except the site)? */
 export function mayExpandFrom(ctx: AiContext, city: City): boolean {
-  if (ctx.cities.length + settlerCount(ctx) >= M.maxCities[ctx.personality]) return false;
+  if (ctx.cities.length + settlerCount(ctx) >= cityCap(ctx)) return false;
   // A cramped city cannot grow where it stands: it needs only the residents a settler takes
   // (the rule minimum), whatever the food surplus is and whether it waits to advance.
   if (isCramped(ctx, city)) return city.residents >= militaryConfig.settlerMinCityResidents;
@@ -129,6 +193,7 @@ export function settlerCandidates(ctx: AiContext): Candidate[] {
     const taken = view.units
       .filter((o) => o.id !== u.id && o.type === 'settler' && o.order)
       .map((o) => o.order!.to);
+    const shooters = knownEnemyShooters(view);
     const sites = settleSites(view, u.hex).filter((s) => !taken.some((t) => hexEquals(t, s.hex)));
     if (sites.length > 0 && hexEquals(sites[0].hex, u.hex) && foundOk(view, u)) {
       out.push(found(u, 'found the city at the chosen site', M.utility.foundCity));
@@ -142,10 +207,13 @@ export function settlerCandidates(ctx: AiContext): Candidate[] {
     }
     sites.forEach((site, k) => {
       if (hexEquals(site.hex, u.hex)) return;
-      // Only sites the settler can really walk to (other units may block the way).
-      if (!planMoveOrder(view.state, u.id, site.hex, { knownOnly: true }).ok) return;
+      // Only sites the settler can really walk to (other units may block the way) and only
+      // along a route where it never ends a turn in range of an enemy city or watchtower
+      // (a settler has no weapons and little HP). Long walks go in safe legs.
+      const to = safeLeg(view, u, site.hex, shooters);
+      if (!to) return;
       out.push({
-        action: { type: 'setOrder', unitId: u.id, to: site.hex },
+        action: { type: 'setOrder', unitId: u.id, to },
         utility: M.utility.settleWalk - k,
         reason: `settler walks to ${site.hex.q},${site.hex.r}`,
         key: `cmd:${u.id}:settle:${site.hex.q},${site.hex.r}`,
@@ -155,6 +223,41 @@ export function settlerCandidates(ctx: AiContext): Candidate[] {
     });
   }
   return out;
+}
+
+/**
+ * The farthest tile on a fire-free route from the settler to the site that the game's own
+ * route planner reaches without a single stop in enemy fire range (the site itself, if the
+ * whole way is safe). Null if there is none.
+ */
+function safeLeg(view: View, u: Unit, site: Hex, shooters: Building[]): Hex | null {
+  const { dist } = landSearch(view, u.hex, (h) => shotAt(shooters, h));
+  const map = view.state.map;
+  // Walk back from the site along falling distances: a route that avoids all fire.
+  const route: Hex[] = [site];
+  let current = site;
+  while (dist[tileIndex(map, current)] > 0) {
+    const d = dist[tileIndex(map, current)];
+    const prev = neighbors(current).find((n) => {
+      const i = tileIndex(map, n);
+      return i >= 0 && dist[i] === d - 1;
+    });
+    if (!prev) return null;
+    route.push(prev);
+    current = prev;
+  }
+  route.reverse();
+  // Farthest leg first.
+  for (let k = route.length - 1; k >= 1; k--) {
+    const plan = planMoveOrder(view.state, u.id, route[k], { knownOnly: true });
+    if (plan.ok && !plan.plan.stops.some((stop) => shotAt(shooters, stop.hex))) return route[k];
+  }
+  return null;
+}
+
+/** Can a known enemy city or watchtower shoot at this tile? */
+function shotAt(shooters: Building[], h: Hex): boolean {
+  return shooters.some((b) => distance(b.hex, h) <= militaryConfig.defense.range);
 }
 
 function foundOk(view: View, u: Unit): boolean {

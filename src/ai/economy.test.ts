@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyAction } from '../core/actions';
-import { connectedBuildingIds, emptyStock, previewProduction } from '../core/rules';
+import { connectedBuildingIds, emptyStock, previewProduction, scoreOf } from '../core/rules';
 import type { GameState, PlayerId } from '../core/state';
 import { addBuilding, addCity, at, makeTestState } from '../core/testing';
 import { BUILDINGS, populationConfig, type BuildingId } from '../data';
@@ -19,6 +19,8 @@ interface Run {
   housesAt20: Record<PlayerId, number>;
   /** Rounds in which a worker building was left unconnected at the end of the round. */
   unconnectedRounds: string[];
+  /** Score of every AI after round 30 and after round 50. */
+  scores: Record<PlayerId, { at30: number; at50: number }>;
 }
 
 const runs = new Map<string, Run>();
@@ -38,16 +40,19 @@ beforeAll(() => {
   for (const seed of SEEDS) {
     const housesAt20: Record<PlayerId, number> = {};
     const unconnectedRounds: string[] = [];
+    const scores: Run['scores'] = {};
     const result = simulate(seed, ROUNDS, {
       onRound: (round, state) => {
         for (const p of state.players.filter((x) => !x.isHuman)) {
           const bad = unconnected(state, p.id);
           if (bad.length > 0) unconnectedRounds.push(`${seed}:${round}:${p.civ}:${bad.join(',')}`);
           if (round === 20) housesAt20[p.id] = countOf(state, p.id, 'house');
+          if (round === 30) scores[p.id] = { at30: scoreOf(state, p.id).total, at50: 0 };
+          if (round === ROUNDS && scores[p.id]) scores[p.id].at50 = scoreOf(state, p.id).total;
         }
       },
     });
-    runs.set(seed, { result, housesAt20, unconnectedRounds });
+    runs.set(seed, { result, housesAt20, unconnectedRounds, scores });
   }
 }, 120000);
 
@@ -128,6 +133,24 @@ describe('AI economy after 50 rounds (3 AIs)', () => {
       athens += housesAt20[result.state.players.find((p) => p.civ === 'athens')!.id];
     }
     expect(corinth).toBeGreaterThan(athens);
+  });
+
+  it('most AIs keep growing between round 30 and round 50 (no early freeze)', () => {
+    let alive = 0;
+    let growing = 0;
+    for (const seed of SEEDS) {
+      const { result, scores } = runs.get(seed)!;
+      for (const p of result.state.players.filter((x) => !x.isHuman && x.alive)) {
+        const sc = scores[p.id];
+        if (!sc) continue;
+        alive += 1;
+        if (sc.at50 > sc.at30) growing += 1;
+      }
+    }
+    expect(alive).toBeGreaterThan(0);
+    expect(growing, `${growing} of ${alive} AIs grew`).toBeGreaterThanOrEqual(
+      Math.ceil(alive * 0.7),
+    );
   });
 
   it('is fast: a few milliseconds per AI turn', () => {
@@ -236,5 +259,27 @@ describe('chooseCandidate', () => {
     );
     // "big" is not affordable and reserves 15 wood, so "small" must not spend it; "income" may.
     expect(picked?.key).toBe('income');
+  });
+});
+
+describe('border towers', () => {
+  it('builds more watchtowers in a Settlement than the old AI limit of 1 (real limit 3)', () => {
+    // A city with a ring of plains: its own tower sites reach unowned land outside the radius.
+    const rows = Array.from({ length: 15 }, () => 'ppppppppppppppp');
+    const s = makeTestState(rows, { goods: { wood: 40, stone: 40, planks: 20 }, ownAll: false });
+    s.turn = 30;
+    addCity(s, at(7, 7), { residents: 10 });
+    addBuilding(s, 'woodcutter', at(6, 7));
+    // One tower stands already (the old AI limit for a Settlement).
+    const first = economyCandidates(buildContext(s, 0)).find(
+      (c) => c.action?.type === 'build' && c.action.building === 'borderTower',
+    );
+    expect(first, 'a first tower is wished').toBeDefined();
+    const placed = applyAction(s, first!.action!);
+    if (!placed.ok) throw new Error('the first tower should be buildable');
+    const second = economyCandidates(buildContext(placed.state, 0)).find(
+      (c) => c.action?.type === 'build' && c.action.building === 'borderTower',
+    );
+    expect(second, 'a second tower is wished although the old limit was 1').toBeDefined();
   });
 });
