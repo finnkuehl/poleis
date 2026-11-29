@@ -65,3 +65,55 @@ export function scoreBreakdown(state: GameState, viewer: PlayerId): BreakdownLin
     { label: en.scores.total, points: s.total },
   ];
 }
+
+/** The sources of points, in the order they are listed and stacked. */
+export const SCORE_SOURCES = [
+  'residents',
+  'buildings',
+  'territory',
+  'levels',
+  'temples',
+  'wonder',
+] as const;
+export type ScoreSource = (typeof SCORE_SOURCES)[number];
+
+export interface ScoreSplitPart {
+  source: ScoreSource;
+  label: string;
+  points: number;
+}
+
+export interface ScoreSplitView {
+  player: PlayerId;
+  /** Index into the player colors. */
+  color: number;
+  name: string;
+  isViewer: boolean;
+  total: number;
+  /** One part per source, in the order of SCORE_SOURCES (parts with 0 points included). */
+  parts: ScoreSplitPart[];
+  /** Share of the best total (0–1): how long this civilization's bar is. */
+  share: number;
+}
+
+/** Every civilization's points split by source, best first (same order as scoreRows). */
+export function scoreSplits(state: GameState, viewer: PlayerId): ScoreSplitView[] {
+  const rows = scoreRows(state, viewer);
+  const best = Math.max(1, ...rows.map((r) => r.points));
+  return rows.map((row) => {
+    const s = scoreOf(state, row.player);
+    return {
+      player: row.player,
+      color: row.color,
+      name: row.name,
+      isViewer: row.isViewer,
+      total: s.total,
+      parts: SCORE_SOURCES.map((source) => ({
+        source,
+        label: en.scores[source],
+        points: s[source],
+      })),
+      share: s.total / best,
+    };
+  });
+}
