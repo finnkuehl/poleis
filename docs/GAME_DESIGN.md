@@ -240,7 +240,7 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 
 - City center: territory radius 2 as a Settlement, 3 as a Polis, 4 as a Metropolis (section 6). Border tower: radius 2 around the tower (must border your own territory).
 - Tiles belong to the civilization that claimed them first.
-- **Fog of war:** unexplored tiles black; explored but currently not visible tiles darkened. Vision range: units 2, city center/border tower 3.
+- **Fog of war:** unexplored tiles black; explored but currently not visible tiles darkened. Vision range: units 2, city center/border tower 3. **Your own land is always in sight** (a Metropolis' land reaches radius 4, beyond its vision).
 - **Watchtowers (border towers) also shoot:** like the city center, each watchtower fires once per turn at an enemy unit within 2 tiles for 2 damage (see section 7, city and tower fire). Enemy units can destroy watchtowers (section 7, attacking watchtowers); the land stays.
 
 ## 9. AI civilizations

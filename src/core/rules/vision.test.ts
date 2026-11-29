@@ -38,6 +38,18 @@ describe('fog of war', () => {
     expect(isVisible(s2, 0, u)).toBe(true);
   });
 
+  it("the land of the player's cities is always visible, even beyond the city's vision", () => {
+    const s = makeTestState(Array(15).fill('p'.repeat(15)), { ownAll: false });
+    const far = at(12, 12);
+    const i = tileIndex(s.map, far);
+    s.territory[i] = 0;
+    s.tileCity[i] = 99;
+    expect(visibleTiles(s, 0)[i]).toBe(true);
+    // Another player's city land is not.
+    s.territory[i] = 1;
+    expect(visibleTiles(s, 0)[i]).toBe(false);
+  });
+
   it('tiles stay explored after the unit leaves but are no longer visible', () => {
     const s = makeTestState(Array(15).fill('p'.repeat(15)));
     const id = addUnit(s, 'spearman', at(2, 7));
