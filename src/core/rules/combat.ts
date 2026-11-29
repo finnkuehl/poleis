@@ -94,14 +94,17 @@ export function towerCombatPreview(
 
 /**
  * Enemy watchtowers the unit can attack right now (same preconditions as `attackTargets`:
- * range > 0, no attack yet this turn, not a passenger).
+ * range > 0, no attack yet this turn, not a passenger). A tower is attacked from another tile,
+ * like a unit: a unit standing on the tower's tile has to step off first.
  */
 export function towerTargets(state: GameState, unitId: number): Building[] {
   const unit = state.units.find((u) => u.id === unitId);
   if (!unit || unit.attacked || unit.aboard !== null) return [];
   const range = UNITS[unit.type].range;
   if (range <= 0) return [];
-  return state.buildings.filter(
-    (b) => b.type === 'borderTower' && b.owner !== unit.owner && distance(unit.hex, b.hex) <= range,
-  );
+  return state.buildings.filter((b) => {
+    if (b.type !== 'borderTower' || b.owner === unit.owner) return false;
+    const d = distance(unit.hex, b.hex);
+    return d >= 1 && d <= range;
+  });
 }

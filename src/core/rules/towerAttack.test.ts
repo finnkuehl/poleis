@@ -131,6 +131,10 @@ describe('attackTower action', () => {
     expect(code(u, cityId)).toBe('notEnemy');
     expect(code(u, 9999)).toBe('notEnemy');
     expect(code(far, plainsTower)).toBe('notInRange');
+    // Not from the tower's own tile (a unit may stand on buildings).
+    const onTower = addUnit(s, 'spearman', s.buildings.find((b) => b.id === plainsTower)!.hex);
+    expect(code(onTower, plainsTower)).toBe('notInRange');
+    expect(towerTargets(s, onTower).map((b) => b.id)).not.toContain(plainsTower);
     expect(code(enemyUnit, plainsTower)).toBe('notOwnUnit');
     s.units.find((x) => x.id === u)!.aboard = 123;
     expect(code(u, plainsTower)).toBe('passengerCannotAct');

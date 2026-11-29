@@ -193,6 +193,7 @@ At the start of its owner's turn, **every city center and every watchtower shoot
 ### Attacking watchtowers
 Enemy **watchtowers can be attacked and destroyed** like a unit (numbers in `src/data/military.ts`):
 - A watchtower has **10 health** and **defense 2** (plus the terrain bonus, hills ×1.5). The combat formula above applies, but there is **no counterattack** (the tower already shoots each turn).
+- It is attacked from another tile within the unit's range, like a unit (a unit standing on the tower's tile has to step off first). Tapping your own unit that stands on an enemy tower selects the unit; it never attacks.
 - At 0 health the tower collapses. **The land it claimed stays** with its city, and the buildings on it keep working. The owner may build a new tower (the slot is free again).
 - A damaged tower **repairs 2 health** at the start of its owner's turn, up to full.
 - Only watchtowers can be attacked this way; city centers are taken by capturing.

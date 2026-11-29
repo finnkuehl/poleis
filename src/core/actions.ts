@@ -291,7 +291,9 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       }
       if (unit.attacked) return fail({ code: 'alreadyAttacked' });
       const range = UNITS[unit.type].range;
-      if (range <= 0 || distance(unit.hex, tower.hex) > range) return fail({ code: 'notInRange' });
+      // Attacked from another tile, like a unit (not from the tower's own tile).
+      const d = distance(unit.hex, tower.hex);
+      if (range <= 0 || d < 1 || d > range) return fail({ code: 'notInRange' });
       const result = towerCombatPreview(next, unit.id, tower.id);
       const hp = towerHp(tower) - result.damage;
       const destroyed = hp <= 0;

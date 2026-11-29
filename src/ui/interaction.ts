@@ -1051,6 +1051,8 @@ export async function createGame(
   /** The tower to attack on this hex (only if no attackable enemy unit stands there: unit first). */
   function towerTargetAt(unit: Unit, hex: Hex): Building | undefined {
     if (visibleTargets(unit).some((t) => hexEquals(t.hex, hex))) return undefined;
+    // A tap on an own unit standing on an enemy tower selects that unit, it never attacks.
+    if (state.units.some((u) => u.owner === PLAYER && hexEquals(u.hex, hex))) return undefined;
     return visibleTowerTargets(unit).find((b) => hexEquals(b.hex, hex));
   }
 
