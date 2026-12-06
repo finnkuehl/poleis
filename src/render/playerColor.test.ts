@@ -5,7 +5,7 @@ import { theme } from './theme';
 
 describe('playerColorOf', () => {
   it('uses the color chosen in the state', () => {
-    const state = createGameState('colors', { settings: { playerColor: 3 } });
+    const state = createGameState('colors', { settings: { humans: [{ name: '', color: 3 }] } });
     expect(playerColorOf(state, 0)).toBe(theme.playerColors[3]);
   });
 

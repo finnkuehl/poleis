@@ -21,10 +21,9 @@ export interface GameSettingsData {
   victory: { points: boolean; wonder: boolean; conquest: boolean };
   // Number of turns of a game, shown as "Turn X / 120".
   turnLimit: number;
-  // Name of the player's civilization ('' = the default name).
-  playerName: string;
-  // Color of the player (index 0-3 into the player colors; 0 = Tyrian purple).
-  playerColor: number;
+  // The human players (1-4), in turn order. Each has a name ('' = the default name) and a
+  // color (index 0-3 into the player colors; 0 = Tyrian purple). Colors should differ.
+  humans: { name: string; color: number }[];
 }
 
 export const gameConfig = {
@@ -34,13 +33,16 @@ export const gameConfig = {
     mapSize: 'normal',
     victory: { points: true, wonder: true, conquest: true },
     turnLimit: 120,
-    playerName: '',
-    playerColor: 0,
+    humans: [{ name: '', color: 0 }],
   } as GameSettingsData,
   // Number of AI civilizations the start menu proposes.
   menuDefaultAiCount: 2,
   // The most AI civilizations in one game.
   maxAiCount: 3,
+  // The most civilizations (humans + AIs together) in one game: the map has 4 fair starts.
+  maxCivilizations: 4,
+  // The most human players in one game (hot-seat: several people share one device).
+  maxHumans: 4,
   // Number of selectable player colors.
   playerColorCount: 4,
 } as const;

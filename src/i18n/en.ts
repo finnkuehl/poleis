@@ -490,15 +490,28 @@ export const en = {
     corinth: 'Corinth',
   },
   defaultPlayerName: 'Your polis',
+  // Default name of a human in a hot-seat game with several humans ({n} = 1, 2, ...).
+  defaultHumanName: 'Player {n}',
   passiveEnemyName: 'Test enemy',
   // Names of the 4 selectable player colors (same order as the player colors in render/theme.ts).
   colors: ['Tyrian purple', 'Cinnabar', 'Aegean blue', 'Gold'],
+  // Handover screen of a hot-seat game (hides the map between two humans' turns).
+  handover: {
+    title: "{name}'s turn",
+    turn: 'Turn {turn}',
+    turnOf: 'Turn {turn} of {limit}',
+    hint: 'Pass the device to {name}. The map stays hidden until you tap Start turn.',
+    start: 'Start turn',
+  },
   startMenu: {
     tagline: 'Found a city on the Aegean, grow it into a metropolis and outlast your rivals.',
     continueTitle: 'Continue',
     loadTitle: 'Load a saved game',
     loadHide: 'Hide saved games',
     newGameTitle: 'New game',
+    playersLabel: 'Players',
+    playerLegend: 'Player {n}',
+    playerNameLabel: 'Name of player {n}',
     nameLabel: 'Name of your civilization',
     colorLabel: 'Color',
     rivalsLabel: 'Rival civilizations',
@@ -567,6 +580,8 @@ export const en = {
   },
   endScreen: {
     victory: 'Victory',
+    // Hot-seat game with several humans, a human wins ({name} = the winner).
+    victoryNamed: '{name} wins!',
     defeat: 'Defeat',
     reasonWonderYou: 'You completed the world wonder first.',
     reasonWonderOther: '{civ} completed the world wonder first.',

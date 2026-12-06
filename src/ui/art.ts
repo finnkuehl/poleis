@@ -156,13 +156,17 @@ export interface ArtColors {
 /** Default before a game is known: Tyrian purple (player color 0). */
 const DEFAULT_COLORS: ArtColors = { own: playerCssColor(0), byId: {} };
 
-/** Colors from the players of a game: the human's color is the default for the own art. */
+/**
+ * Colors from the players of a game: the own art takes the color of `viewer` (the human whose
+ * turn it is); without a viewer, or an unknown one, the first human's color.
+ */
 export function artColorsOf(
   players: readonly Pick<PlayerState, 'id' | 'color' | 'isHuman'>[],
+  viewer?: number,
 ): ArtColors {
   const byId: Record<number, string> = {};
   for (const p of players) byId[p.id] = playerCssColor(p.color);
-  const human = players.find((p) => p.isHuman);
+  const human = players.find((p) => p.id === viewer && p.isHuman) ?? players.find((p) => p.isHuman);
   return { own: human ? playerCssColor(human.color) : DEFAULT_COLORS.own, byId };
 }
 
@@ -170,11 +174,12 @@ let colors: ArtColors = DEFAULT_COLORS;
 /** What the browser found out about each url (so missing files are not requested again). */
 const statuses: Record<string, ArtStatus> = {};
 
-/** Sets the player colors for owner-colored art (call once when a game starts). */
+/** Sets the player colors for owner-colored art (when a game starts and when the viewer changes). */
 export function setArtPlayers(
   players: readonly Pick<PlayerState, 'id' | 'color' | 'isHuman'>[],
+  viewer?: number,
 ): void {
-  colors = artColorsOf(players);
+  colors = artColorsOf(players, viewer);
 }
 
 /** CSS color of a player's art; no owner or an unknown one = the human's color. */

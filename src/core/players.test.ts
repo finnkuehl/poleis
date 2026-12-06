@@ -18,7 +18,9 @@ describe('createGameState with AI civilizations', () => {
     for (const aiCount of [1, 2, 3]) {
       for (const seed of ['1', '7', 'abc']) {
         it(`${aiCount} AI, ${mapSize} map, seed ${seed}`, () => {
-          const s = createGameState(seed, { settings: { aiCount, mapSize, playerColor: 2 } });
+          const s = createGameState(seed, {
+            settings: { aiCount, mapSize, humans: [{ name: '', color: 2 }] },
+          });
           expect(s.map.width).toBe(MAP_SIZES[mapSize].width);
           expect(s.map.height).toBe(MAP_SIZES[mapSize].height);
           expect(s.players).toHaveLength(1 + aiCount);
@@ -46,7 +48,9 @@ describe('createGameState with AI civilizations', () => {
           }
           for (const p of s.players) expect(s.territory).toContain(p.id);
           // Deterministic.
-          const again = createGameState(seed, { settings: { aiCount, mapSize, playerColor: 2 } });
+          const again = createGameState(seed, {
+            settings: { aiCount, mapSize, humans: [{ name: '', color: 2 }] },
+          });
           expect(again).toEqual(s);
         });
       }
@@ -54,12 +58,14 @@ describe('createGameState with AI civilizations', () => {
   }
 
   it('the colors of the AIs are the remaining ones in ascending order', () => {
-    const s = createGameState('1', { settings: { aiCount: 3, playerColor: 1 } });
+    const s = createGameState('1', { settings: { aiCount: 3, humans: [{ name: '', color: 1 }] } });
     expect(s.players.map((p) => p.color)).toEqual([1, 0, 2, 3]);
   });
 
   it('the human name and settings are stored', () => {
-    const s = createGameState('1', { settings: { playerName: 'Rhodes', turnLimit: 50 } });
+    const s = createGameState('1', {
+      settings: { humans: [{ name: 'Rhodes', color: 0 }], turnLimit: 50 },
+    });
     expect(s.players[0].name).toBe('Rhodes');
     expect(s.settings.turnLimit).toBe(50);
     expect(s.settings.victory).toEqual({ points: true, wonder: true, conquest: true });
@@ -139,6 +145,7 @@ function duel() {
     alive: true,
     goods: { ...s.players[0].goods },
     explored: s.map.tiles.map(() => false),
+    eventsSeen: 0,
   });
   addCity(s, at(0, 0));
   const enemyCity = addCity(s, at(6, 2), { owner: 1 });

@@ -1,5 +1,5 @@
 // News about other civilizations for the turn summary (pure, no DOM).
-import type { GameEvent, GameState, PlayerId } from '../core/state';
+import { newsOf, type GameEvent, type GameState, type PlayerId } from '../core/state';
 import { en } from '../i18n/en';
 import { cityName } from '../i18n/cityNames';
 import { fill } from '../i18n/format';
@@ -157,7 +157,7 @@ function eventToLines(state: GameState, viewer: PlayerId, e: GameEvent): Summary
 
 /** Lines for the events the viewer saw (`seenBy`), in the order they happened. */
 export function eventLines(state: GameState, viewer: PlayerId): SummaryLine[] {
-  return state.events
+  return newsOf(state, viewer)
     .filter((e) => e.seenBy.includes(viewer))
     .flatMap((e) => eventToLines(state, viewer, e));
 }

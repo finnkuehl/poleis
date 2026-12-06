@@ -49,7 +49,14 @@ import {
   type OrderPlan,
 } from '../core/rules';
 import type { CombatPreview } from '../core/rules/combat';
-import type { Building, GameEvent, GameState, Unit } from '../core/state';
+import {
+  newsOf,
+  type PlayerId,
+  type Building,
+  type GameEvent,
+  type GameState,
+  type Unit,
+} from '../core/state';
 import { militaryConfig } from '../data';
 import { healthText } from './buildingText';
 import {
@@ -84,6 +91,7 @@ import {
   formatTerritoryGain,
 } from '../i18n/format';
 import { createRenderer, type OrderPath } from '../render/app';
+import type { CameraState } from '../render/camera';
 import { cameraConfig } from '../render/config';
 import {
   freeAreaBesidePanels,
@@ -109,6 +117,7 @@ import {
   createWarningSheet,
   warningAction,
   createEndScreen,
+  createHandoverScreen,
   createGameMenu,
   createModeBanner,
   createResourceBar,
@@ -131,7 +140,12 @@ import {
   turnSummary,
 } from './index';
 
-const PLAYER = 0;
+/** The human to show first: the current player if it is a human, else the first one still in. */
+function firstViewer(s: GameState): PlayerId {
+  const current = s.players.find((p) => p.id === s.currentPlayer);
+  if (current?.isHuman) return current.id;
+  return (s.players.find((p) => p.isHuman && p.alive) ?? s.players.find((p) => p.isHuman))?.id ?? 0;
+}
 
 /** sessionStorage key: the in-game Load asks the next page load to open this slot directly. */
 export const BOOT_INTENT_KEY = 'poleis.boot';
@@ -160,7 +174,9 @@ export async function createGame(
   const watch = options.watch === true;
   const reveal = watch || options.reveal === true;
   let state = initialState;
-  setArtPlayers(state.players);
+  // The human whose turn it is and whose land, fog and goods the screen shows. Single player: 0.
+  let viewer: PlayerId = firstViewer(state);
+  setArtPlayers(state.players, viewer);
   let mode: Mode = { kind: 'idle' };
   let selected: Hex | null = null;
   let statuses: Record<number, BuildingStatus> = {};
@@ -208,7 +224,7 @@ export async function createGame(
     onOverview: () => {
       resetToIdle();
       closeSheets();
-      economySheet.open(economyOverview(state, PLAYER));
+      economySheet.open(economyOverview(state, viewer));
     },
   });
   const economySheet = createEconomySheet(uiContainer, {
@@ -218,7 +234,7 @@ export async function createGame(
   });
   const warningSheet = createWarningSheet(uiContainer, {
     civName: (id) => civName(state, id),
-    hasMarket: () => canTrade(state, PLAYER),
+    hasMarket: () => canTrade(state, viewer),
     onPick: (w) => {
       if (state.result) return;
       const action = warningAction(w);
@@ -227,7 +243,7 @@ export async function createGame(
       else if (action.kind === 'place') {
         // Straight to placing (a house for a full city) on that city's free tiles only.
         const id = action.building;
-        const spots = validPlacements(state, PLAYER, id).filter(
+        const spots = validPlacements(state, viewer, id).filter(
           (h) => state.tileCity[tileIndex(state.map, h)] === action.cityId,
         );
         const city = state.cities.find((c) => c.id === action.cityId);
@@ -239,15 +255,15 @@ export async function createGame(
             'error',
           );
           toggleBuildMenu();
-        } else if (canAfford(stockOf(state), buildingCost(state, PLAYER, id)))
+        } else if (canAfford(stockOf(state), buildingCost(state, viewer, id)))
           startPlacing(id, spots);
         else toggleBuildMenu();
       } else if (action.kind === 'unit') {
-        const unit = state.units.find((u) => u.id === action.unitId && u.owner === PLAYER);
+        const unit = state.units.find((u) => u.id === action.unitId && u.owner === viewer);
         if (unit) enterUnitMode(unit);
       } else if (action.kind === 'overview') {
         closeSheets();
-        economySheet.open(economyOverview(state, PLAYER));
+        economySheet.open(economyOverview(state, viewer));
       } else {
         // The first building without a road: select the BUILDING (not a unit on it) and show it.
         selected = action.hex;
@@ -269,7 +285,7 @@ export async function createGame(
     getSaves: () => listSaves(storage),
     onScores: () => {
       closeSheets();
-      scoresSheet.open(state, PLAYER);
+      scoresSheet.open(state, viewer);
     },
     onSave: (slot) => {
       const result = saveGame(storage, slot, state);
@@ -293,6 +309,11 @@ export async function createGame(
     onNewGame: goToMainMenu,
     onLookAtMap: () => {},
   });
+  // Hot-seat: the cover between two humans' turns (several humans, not in watch mode).
+  const handover = createHandoverScreen(uiContainer, { onStart: () => announceTurn() });
+  // UI-only memory per human: their camera and how things stood when they ended their turn.
+  const cameras = new Map<PlayerId, CameraState>();
+  const turnSnapshots = new Map<PlayerId, { ready: Set<number>; units: Set<number> }>();
   const panel = createTileInfoPanel(uiContainer, () => {
     if (mode.kind === 'unit') {
       resetToIdle();
@@ -343,7 +364,7 @@ export async function createGame(
       if (turnRunning || isStaleEndTurnTap(tapTime, turnFinishedAt)) return;
       resetToIdle();
       if (state.result) {
-        endScreen.show(state, PLAYER);
+        endScreen.show(state, endViewer());
         return;
       }
       endTurn();
@@ -364,7 +385,7 @@ export async function createGame(
         window.clearInterval(watchTimer);
         return;
       }
-      state = takeAiTurn(state, PLAYER);
+      state = takeAiTurn(state, viewer);
       undoStack.length = 0;
       endTurn();
     }, aiConfig.watchIntervalMs);
@@ -374,8 +395,15 @@ export async function createGame(
     if (e.key === 'Escape' && mode.kind !== 'idle') resetToIdle();
   });
 
+  /** Whose result the end screen shows: the winner if a human won, else the current viewer. */
+  function endViewer(): PlayerId {
+    const winner = state.result?.winner;
+    const won = state.players.find((p) => p.id === winner && p.isHuman);
+    return won ? won.id : viewer;
+  }
+
   function stockOf(s: GameState): Stock {
-    const player = s.players.find((p) => p.id === PLAYER);
+    const player = s.players.find((p) => p.id === viewer);
     if (!player) throw new Error('Player 0 missing');
     return player.goods;
   }
@@ -383,7 +411,7 @@ export async function createGame(
   function highestLevel(s: GameState): CityLevel {
     let best = 0;
     for (const c of s.cities) {
-      if (c.owner === PLAYER) best = Math.max(best, CITY_LEVELS.indexOf(c.level));
+      if (c.owner === viewer) best = Math.max(best, CITY_LEVELS.indexOf(c.level));
     }
     return CITY_LEVELS[best];
   }
@@ -391,18 +419,23 @@ export async function createGame(
   /** Ids of the player's cities that can advance right now. */
   function readyCities(s: GameState): Set<number> {
     const ready = new Set<number>();
-    const production = previewProduction(s, PLAYER);
+    const production = previewProduction(s, viewer);
     for (const c of s.cities) {
-      if (c.owner === PLAYER && advanceCheck(s, c.id, production)?.canAdvance) ready.add(c.id);
+      if (c.owner === viewer && advanceCheck(s, c.id, production)?.canAdvance) ready.add(c.id);
     }
     return ready;
+  }
+
+  /** The viewer's own units (ids), the base for "new units" in the turn summary. */
+  function ownUnitIds(): Set<number> {
+    return new Set(ownUnits().map((u) => u.id));
   }
 
   /** true while a turn is being processed; `turnFinishedAt` = when the last one was done. */
   let turnRunning = false;
   let turnFinishedAt: number | null = null;
 
-  /** Ends the turn and shows one toast with the news of the turn. */
+  /** Ends the turn and shows one toast with the news of the turn (or the handover screen). */
   function endTurn(): void {
     if (turnRunning) return;
     turnRunning = true;
@@ -415,23 +448,44 @@ export async function createGame(
   }
 
   function runEndTurn(): void {
-    const readyBefore = readyCities(state);
-    const unitsBefore = new Set(ownUnits().map((u) => u.id));
+    // Remembered per human: what "new" means in the summary at the start of their next turn.
+    const ended = viewer;
+    const snapshot = { ready: readyCities(state), units: ownUnitIds() };
     if (!commit({ type: 'endTurn' })) return;
-    // The AI civilizations take their turns (instantly) until it is the player's turn again.
+    turnSnapshots.set(ended, snapshot);
+    // The AI civilizations take their turns (instantly) until it is a human's turn again.
     state = playAiTurns(state);
+    const next = state.currentPlayer;
+    const nextIsOtherHuman =
+      !watch &&
+      !state.result &&
+      next !== viewer &&
+      state.players.some((p) => p.id === next && p.isHuman);
+    if (nextIsOtherHuman) {
+      handOver(next);
+      autosave();
+      return;
+    }
     refresh();
     autosave();
     // Watch mode: no turn-summary toasts (they would pile up every second).
     if (watch) return;
+    announceTurn();
+  }
+
+  /** The news and the summary of the viewer's turn that is starting, then the lost-city notice. */
+  function announceTurn(): void {
     // News about the rivals first, then the player's own turn summary.
-    const lines = eventLines(state, PLAYER);
+    const lines = eventLines(state, viewer);
     const report = state.result ? null : state.lastReport;
     if (report) {
+      // Without a snapshot (a game just started or loaded) nothing counts as new.
+      const readyBefore = turnSnapshots.get(viewer)?.ready ?? readyCities(state);
+      const unitsBefore = turnSnapshots.get(viewer)?.units ?? ownUnitIds();
       const canAdvance: Record<number, CityLevel> = {};
-      const production = previewProduction(state, PLAYER);
+      const production = previewProduction(state, viewer);
       for (const c of state.cities) {
-        if (c.owner !== PLAYER) continue;
+        if (c.owner !== viewer) continue;
         const check = advanceCheck(state, c.id, production);
         if (!check) continue;
         if (check.to && check.canAdvance && !readyBefore.has(c.id)) canAdvance[c.id] = check.to;
@@ -453,15 +507,47 @@ export async function createGame(
     );
   }
 
+  /** The screen the viewer saw last: camera restored, or the first city the first time. */
+  function restoreCamera(): void {
+    const saved = cameras.get(viewer);
+    if (saved) {
+      renderer.setCamera(saved);
+      return;
+    }
+    const home = state.buildings.find((b) => b.type === 'cityCenter' && b.owner === viewer);
+    if (home) renderer.centerOn(home.hex);
+  }
+
+  /**
+   * Passes the device to the human `next`: the previous viewer's screen is put away (camera kept),
+   * the map is redrawn from the new viewer's side (fog!) and the cover goes up. The map under it
+   * is ready; the news come when the new player taps Start turn.
+   */
+  function handOver(next: PlayerId): void {
+    cameras.set(viewer, renderer.getCamera());
+    cancelGlide();
+    cancelUnitDrag();
+    resetToIdle();
+    confirm.hide();
+    toast.hide();
+    skippedUnits.clear();
+    undoStack.length = 0;
+    viewer = next;
+    setArtPlayers(state.players, viewer);
+    refresh();
+    restoreCamera();
+    handover.show(state, viewer);
+  }
+
   /**
    * Own cities captured during the rivals' turns: ONE notice that must be dismissed (OK), for all
    * cities lost this round. Not after the game is over (the end screen handles that).
    */
   function showLostCities(): void {
     if (state.result) return;
-    const lost = state.events.filter(
+    const lost = newsOf(state, viewer).filter(
       (e): e is Extract<GameEvent, { type: 'cityCaptured' }> =>
-        e.type === 'cityCaptured' && e.from === PLAYER,
+        e.type === 'cityCaptured' && e.from === viewer,
     );
     if (lost.length === 0) return;
     const describe = (e: (typeof lost)[number]) => {
@@ -530,7 +616,7 @@ export async function createGame(
     menu.open(
       stockOf(state),
       highestLevel(state),
-      towerTotals(state, PLAYER),
+      towerTotals(state, viewer),
       menuPlacement(highestLevel(state)),
       menuCosts(),
     );
@@ -570,7 +656,7 @@ export async function createGame(
     let residents = 0;
     let housingSum = 0;
     for (const c of state.cities) {
-      if (c.owner !== PLAYER) continue;
+      if (c.owner !== viewer) continue;
       residents += c.residents;
       housingSum += housing(state, c.id);
     }
@@ -582,19 +668,19 @@ export async function createGame(
 
   function refresh(): void {
     statuses = {};
-    const production = previewProduction(state, PLAYER);
+    const production = previewProduction(state, viewer);
     for (const report of production.buildings) {
       statuses[report.buildingId] = report.status;
     }
-    renderer.setState(state, statuses, PLAYER);
-    const overview = economyOverview(state, PLAYER);
+    renderer.setState(state, statuses, viewer);
+    const overview = economyOverview(state, viewer);
     // Forecast per good (the same numbers as the overview sheet).
     const forecast: Goods = {};
     for (const flow of overview.goods) forecast[flow.good] = flow.net;
     lastForecast = forecast;
     resourceBar.update(stockOf(state), forecast, people(), overview.workers);
     if (economySheet.isOpen()) economySheet.open(overview);
-    currentWarnings = warnings(state, PLAYER, { overview, production });
+    currentWarnings = warnings(state, viewer, { overview, production });
     bottomBar.setWarnings(currentWarnings.length);
     if (warningSheet.isOpen()) {
       if (currentWarnings.length > 0) warningSheet.open(currentWarnings);
@@ -606,7 +692,7 @@ export async function createGame(
     bottomBar.setGameOver(state.result !== null);
     if (state.result && !endScreenShown) {
       endScreenShown = true;
-      endScreen.show(state, PLAYER);
+      endScreen.show(state, endViewer());
     }
     bottomBar.setUnitsEnabled(ownUnits().length > 0);
     bottomBar.setUndoEnabled(undoStack.length > 0 && !watch);
@@ -633,7 +719,7 @@ export async function createGame(
     lastOrderOutcome = result.orderOutcome;
     state = result.state;
     if (action.type === 'endTurn') skippedUnits.clear();
-    if (undoUnit !== undefined && revealsNothing(before, state, PLAYER)) {
+    if (undoUnit !== undefined && revealsNothing(before, state, viewer)) {
       undoStack.push({ before, unitId: undoUnit });
     } else {
       undoStack.length = 0;
@@ -655,7 +741,7 @@ export async function createGame(
   }
 
   function buildingAt(h: Hex): GameState['buildings'][number] | undefined {
-    return state.buildings.find((b) => b.owner === PLAYER && hexEquals(b.hex, h));
+    return state.buildings.find((b) => b.owner === viewer && hexEquals(b.hex, h));
   }
 
   function hasRoad(h: Hex): boolean {
@@ -676,11 +762,11 @@ export async function createGame(
       return;
     }
     const unit = unitAt(state, hex);
-    if (unit && unit.owner === PLAYER && !preferBuilding) {
+    if (unit && unit.owner === viewer && !preferBuilding) {
       showUnitPanel(unit);
       return;
     }
-    if (unit && unit.owner !== PLAYER && isVisible(state, PLAYER, hex)) {
+    if (unit && unit.owner !== viewer && isVisible(state, viewer, hex)) {
       showUnitPanel(unit);
       return;
     }
@@ -688,13 +774,13 @@ export async function createGame(
     if (building?.type === 'cityCenter') {
       const cityId = cityIdOf(state, building);
       const city = state.cities.find((c) => c.id === cityId);
-      const production = previewProduction(state, PLAYER);
+      const production = previewProduction(state, viewer);
       const check = advanceCheck(state, cityId, production);
       if (city && check) {
         // Residents eat after this turn's production, so judge food, needs and taxes
         // against the stock as it will be after production (a copy – the real state stays).
         const afterProduction = structuredClone(state);
-        runProduction(afterProduction, PLAYER);
+        runProduction(afterProduction, viewer);
         panel.showCity({
           hex,
           terrain,
@@ -706,7 +792,7 @@ export async function createGame(
           landGain: check.to
             ? knownTerritoryGain(
                 state,
-                PLAYER,
+                viewer,
                 city.center,
                 CITY_LEVEL_DEFS[check.to].territoryRadius,
               ).length
@@ -718,7 +804,7 @@ export async function createGame(
       }
     }
     if (building) {
-      const assigned = assignWorkers(state, PLAYER, connectedBuildingIds(state, PLAYER));
+      const assigned = assignWorkers(state, viewer, connectedBuildingIds(state, viewer));
       panel.showBuilding({
         hex,
         terrain,
@@ -741,7 +827,7 @@ export async function createGame(
         trade:
           building.type === 'marketplace'
             ? {
-                enabled: canTrade(state, PLAYER),
+                enabled: canTrade(state, viewer),
                 stock: stockOf(state),
                 nets: lastForecast,
                 onSell: (good, lots) => {
@@ -789,11 +875,11 @@ export async function createGame(
     const map: PlacementMap = {};
     // Can a watchtower really be placed? Asked once, not per entry.
     const towerCanHelp =
-      towerTotals(state, PLAYER).hasRoom && placementStatus(state, PLAYER, 'borderTower', false).ok;
+      towerTotals(state, viewer).hasRoom && placementStatus(state, viewer, 'borderTower', false).ok;
     for (const id of BUILDING_IDS) {
       const def = BUILDINGS[id];
       if (!def.playerCanBuild || !levelReached(level, def.minLevel)) continue;
-      map[id] = placementStatus(state, PLAYER, id, towerCanHelp);
+      map[id] = placementStatus(state, viewer, id, towerCanHelp);
     }
     return map;
   }
@@ -801,13 +887,13 @@ export async function createGame(
   /** What the next building of each type costs the player (the menu has no state). */
   function menuCosts(): CostMap {
     const map: CostMap = {};
-    for (const id of BUILDING_IDS) map[id] = buildingCost(state, PLAYER, id);
+    for (const id of BUILDING_IDS) map[id] = buildingCost(state, viewer, id);
     return map;
   }
 
   /** The connected tile where a new road from `hex` would end (null: connected already or no way). */
   function roadTargetFrom(hex: Hex): Hex | null {
-    return roadConnection(state, roadField(state, PLAYER), hex)?.target ?? null;
+    return roadConnection(state, roadField(state, viewer), hex)?.target ?? null;
   }
 
   /** Builds a building, then the cheapest road from it to the network. */
@@ -826,7 +912,7 @@ export async function createGame(
     if (statuses[building.id]?.kind !== 'notConnected') return undefined;
     const target = roadTargetFrom(building.hex);
     if (!target) return undefined;
-    const planned = planRoad(state, PLAYER, building.hex, target);
+    const planned = planRoad(state, viewer, building.hex, target);
     if (!planned.ok || planned.plan.newTiles.length === 0) return undefined;
     const { cost } = planned.plan;
     const stock = stockOf(state);
@@ -844,12 +930,12 @@ export async function createGame(
   }
 
   function ownUnits(): Unit[] {
-    return state.units.filter((u) => u.owner === PLAYER);
+    return state.units.filter((u) => u.owner === viewer);
   }
 
   function isExplored(h: Hex): boolean {
     const i = tileIndex(state.map, h);
-    const player = state.players.find((p) => p.id === PLAYER);
+    const player = state.players.find((p) => p.id === viewer);
     return i >= 0 && player?.explored[i] === true;
   }
 
@@ -888,10 +974,10 @@ export async function createGame(
   function showUnitPanel(unit: Unit): void {
     const terrain = terrainAt(state.map, unit.hex);
     if (!terrain) return;
-    const own = unit.owner === PLAYER;
+    const own = unit.owner === viewer;
     let found: { ok: boolean; reason?: string; onFound(): void } | undefined;
     if (own && unit.type === 'settler') {
-      const error = checkFoundCity(state, PLAYER, unit.id);
+      const error = checkFoundCity(state, viewer, unit.id);
       found = {
         ok: error === null,
         reason: error ? formatError(error) : undefined,
@@ -901,7 +987,7 @@ export async function createGame(
     // An own unit on an own building: a button opens the building (the same as a second tap).
     const here = own && unit.aboard === null ? buildingAt(unit.hex) : undefined;
     const openBuilding =
-      here && here.owner === PLAYER
+      here && here.owner === viewer
         ? {
             name: en.buildings[here.type],
             onOpen: () => {
@@ -1026,7 +1112,7 @@ export async function createGame(
 
   /** A settler sent on a far order to a known tile where no city can be founded: ask first. */
   function settlerNeedsWarning(unit: Unit, hex: Hex): boolean {
-    return unit.type === 'settler' && foundSpotVerdict(state, PLAYER, unit.id, hex) === 'no';
+    return unit.type === 'settler' && foundSpotVerdict(state, viewer, unit.id, hex) === 'no';
   }
 
   function askSettlerGo(go: () => void): void {
@@ -1093,7 +1179,7 @@ export async function createGame(
   }
 
   function isSettlerOnSpot(u: Unit): boolean {
-    return u.type === 'settler' && checkFoundCity(state, PLAYER, u.id) === null;
+    return u.type === 'settler' && checkFoundCity(state, viewer, u.id) === null;
   }
 
   /** The units that wait for an order, with what the ordering needs to know. */
@@ -1120,7 +1206,7 @@ export async function createGame(
       waitingCandidates().filter((c) => !c.skipped),
       unit.id,
     );
-    const next = state.units.find((u) => u.id === ids[0] && u.owner === PLAYER);
+    const next = state.units.find((u) => u.id === ids[0] && u.owner === viewer);
     if (next) {
       enterUnitMode(next);
       return;
@@ -1141,7 +1227,7 @@ export async function createGame(
     kind: 'info' | 'error' = 'info',
     holdCamera = false,
   ): void {
-    const unit = state.units.find((u) => u.id === unitId && u.owner === PLAYER);
+    const unit = state.units.find((u) => u.id === unitId && u.owner === viewer);
     if (unit && !unit.order && canAct(unit)) {
       if (message) toast.show(message, kind);
       return;
@@ -1151,7 +1237,7 @@ export async function createGame(
       waitingCandidates().filter((c) => !c.skipped),
       unitId,
     );
-    const next = state.units.find((u) => u.id === ids[0] && u.owner === PLAYER);
+    const next = state.units.find((u) => u.id === ids[0] && u.owner === viewer);
     if (next) {
       if (holdCamera) {
         // After an attack the camera stays on the fight for a moment, then glides to the next unit.
@@ -1202,7 +1288,7 @@ export async function createGame(
       return true;
     }
     return (
-      attackTargets(state, unit.id).some((t) => isVisible(state, PLAYER, t.hex)) ||
+      attackTargets(state, unit.id).some((t) => isVisible(state, viewer, t.hex)) ||
       visibleTowerTargets(unit).length > 0
     );
   }
@@ -1215,9 +1301,9 @@ export async function createGame(
     if (state.result) return;
     const current = selected ? unitAt(state, selected) : undefined;
     const currentId =
-      mode.kind === 'unit' ? mode.unitId : current?.owner === PLAYER ? current.id : undefined;
+      mode.kind === 'unit' ? mode.unitId : current?.owner === viewer ? current.id : undefined;
     const ids = orderWaitingUnits(waitingCandidates(), currentId);
-    const next = state.units.find((u) => u.id === ids[0] && u.owner === PLAYER);
+    const next = state.units.find((u) => u.id === ids[0] && u.owner === viewer);
     if (!next) {
       toast.show(en.unitText.allDone);
       return;
@@ -1229,7 +1315,7 @@ export async function createGame(
   function startUnitDrag(hex: Hex | null, sx: number, sy: number): boolean {
     if (state.result || !hex || (mode.kind !== 'idle' && mode.kind !== 'unit')) return false;
     const unit = unitAt(state, hex);
-    if (!unit || unit.owner !== PLAYER || !(canAct(unit) || unit.order)) return false;
+    if (!unit || unit.owner !== viewer || !(canAct(unit) || unit.order)) return false;
     // No re-centering: the map must stay under the finger.
     enterUnitMode(unit, false);
     if (mode.kind !== 'unit') return false;
@@ -1389,7 +1475,7 @@ export async function createGame(
   function showFireZone(unit: Unit | null): void {
     const hexes: Hex[] = [];
     if (unit) {
-      const zone = fireZone(state, PLAYER);
+      const zone = fireZone(state, viewer);
       for (let i = 0; i < zone.length; i++) if (zone[i]) hexes.push(hexAtIndex(state.map, i));
     }
     const key = hexes.map((h) => `${h.q},${h.r}`).join(';');
@@ -1402,7 +1488,7 @@ export async function createGame(
   function refreshUnitMode(): void {
     if (mode.kind !== 'unit') return;
     const unitId = mode.unitId;
-    const unit = state.units.find((u) => u.id === unitId && u.owner === PLAYER);
+    const unit = state.units.find((u) => u.id === unitId && u.owner === viewer);
     if (!unit) {
       resetToIdle();
       return;
@@ -1442,14 +1528,14 @@ export async function createGame(
 
   /** Enemy watchtowers in reach on tiles the player currently sees. */
   function visibleTowerTargets(unit: Unit): Building[] {
-    return towerTargets(state, unit.id).filter((b) => isVisible(state, PLAYER, b.hex));
+    return towerTargets(state, unit.id).filter((b) => isVisible(state, viewer, b.hex));
   }
 
   /** The tower to attack on this hex (only if no attackable enemy unit stands there: unit first). */
   function towerTargetAt(unit: Unit, hex: Hex): Building | undefined {
     if (visibleTargets(unit).some((t) => hexEquals(t.hex, hex))) return undefined;
     // A tap on an own unit standing on an enemy tower selects that unit, it never attacks.
-    if (state.units.some((u) => u.owner === PLAYER && hexEquals(u.hex, hex))) return undefined;
+    if (state.units.some((u) => u.owner === viewer && hexEquals(u.hex, hex))) return undefined;
     return visibleTowerTargets(unit).find((b) => hexEquals(b.hex, hex));
   }
 
@@ -1472,7 +1558,7 @@ export async function createGame(
   }
 
   function visibleTargets(unit: Unit): Unit[] {
-    return attackTargets(state, unit.id).filter((t) => isVisible(state, PLAYER, t.hex));
+    return attackTargets(state, unit.id).filter((t) => isVisible(state, viewer, t.hex));
   }
 
   /** A tap while a unit is selected: move, order or attack at once, switch unit or fall back to the idle tap. */
@@ -1500,7 +1586,7 @@ export async function createGame(
       return;
     }
     const other = unitAt(state, hex);
-    if (other && other.owner === PLAYER) {
+    if (other && other.owner === viewer) {
       if (other.id !== unit.id) {
         enterUnitMode(other);
       } else if (buildingAt(hex)) {
@@ -1521,12 +1607,12 @@ export async function createGame(
 
   /** Panel for a tile without building and road: build list in own territory, else a hint. */
   function showEmptyTile(hex: Hex, terrain: TerrainId): void {
-    if (ownerAt(state, hex) !== PLAYER) {
+    if (ownerAt(state, hex) !== viewer) {
       // Any enemy building on an explored tile (the tile is explored, or it could not be tapped).
-      const enemy = state.buildings.find((b) => b.owner !== PLAYER && hexEquals(b.hex, hex));
+      const enemy = state.buildings.find((b) => b.owner !== viewer && hexEquals(b.hex, hex));
       // The current health of an enemy tower is only known while the tile is in sight
       const health =
-        enemy?.type === 'borderTower' && isVisible(state, PLAYER, hex)
+        enemy?.type === 'borderTower' && isVisible(state, viewer, hex)
           ? healthText(towerHp(enemy), militaryConfig.defense.towerHp)
           : undefined;
       panel.showTerrain(hex, terrain, {
@@ -1537,8 +1623,8 @@ export async function createGame(
       });
       return;
     }
-    const options = buildOptionsFor(state, PLAYER, hex);
-    const roadOk = planRoad(state, PLAYER, hex, hex).ok;
+    const options = buildOptionsFor(state, viewer, hex);
+    const roadOk = planRoad(state, viewer, hex, hex).ok;
     panel.showTerrain(hex, terrain, {
       build: {
         options,
@@ -1631,7 +1717,7 @@ export async function createGame(
     menuOpen = false;
     menu.close();
     mode = { kind: 'placing', building: id };
-    const spots = only ?? validPlacements(state, PLAYER, id);
+    const spots = only ?? validPlacements(state, viewer, id);
     renderer.setHighlights(spots);
     banner.show(fill(en.flow.placePrompt, { building: en.buildings[id] }));
     bottomBar.setMode('build');
@@ -1680,7 +1766,7 @@ export async function createGame(
     }
     const free = freeAreaBesidePanels(area, sheets, layout);
     const cities = state.buildings
-      .filter((b) => b.type === 'cityCenter' && b.owner === PLAYER)
+      .filter((b) => b.type === 'cityCenter' && b.owner === viewer)
       .map((b) => b.hex);
     renderer.fitHexes(spots, free, cities);
   }
@@ -1727,7 +1813,7 @@ export async function createGame(
       return;
     }
     const unit = hex ? unitAt(state, hex) : undefined;
-    if (hex && same && unit?.owner === PLAYER && buildingAt(hex) && !preferBuilding) {
+    if (hex && same && unit?.owner === viewer && buildingAt(hex) && !preferBuilding) {
       // Second tap on a unit standing on a building: show the building instead.
       preferBuilding = true;
       showPanel();
@@ -1737,7 +1823,7 @@ export async function createGame(
     selected = hex && !same ? hex : null;
     preferBuilding = false;
     renderer.selectTile(selected);
-    if (selected && unit && unit.owner === PLAYER) {
+    if (selected && unit && unit.owner === viewer) {
       enterUnitMode(unit);
       return;
     }
@@ -1747,7 +1833,7 @@ export async function createGame(
   }
 
   function tapPlacing(id: BuildingId, hex: Hex): void {
-    const error = checkPlacement(state, PLAYER, id, hex);
+    const error = checkPlacement(state, viewer, id, hex);
     if (error) {
       selected = null;
       renderer.selectTile(null);
@@ -1757,13 +1843,13 @@ export async function createGame(
     const def = BUILDINGS[id];
     selected = hex;
     renderer.selectTile(hex);
-    const cost = buildingCost(state, PLAYER, id);
+    const cost = buildingCost(state, viewer, id);
     const lines = [`${en.ui.cost}: ${formatGoods(cost) || '–'}`];
     const perTurn = perTurnText(id);
     if (perTurn) lines.push(perTurn);
     // Border tower and co.: show the land that would be claimed.
     const restoreHighlights = (): void =>
-      renderer.setHighlights(validPlacements(state, PLAYER, id));
+      renderer.setHighlights(validPlacements(state, viewer, id));
     if (def.territoryRadius > 0) {
       const gain = territoryGain(state, hex, def.territoryRadius);
       renderer.setHighlights(gain);
@@ -1771,7 +1857,7 @@ export async function createGame(
     }
     // Connection: a building that works only with a road link may need new road tiles.
     const info = needsConnection(id)
-      ? roadConnection(state, roadField(state, PLAYER), hex)
+      ? roadConnection(state, roadField(state, viewer), hex)
       : { cost: 0, target: null };
     let alt: ConfirmOptions['alt'];
     if (info === null) {
@@ -1821,7 +1907,7 @@ export async function createGame(
   }
 
   function tapRoadStart(hex: Hex): void {
-    const result = planRoad(state, PLAYER, hex, hex);
+    const result = planRoad(state, viewer, hex, hex);
     if (!result.ok) {
       toast.show(formatError(result.error), 'error');
       return;
@@ -1832,7 +1918,7 @@ export async function createGame(
   }
 
   function tapRoadEnd(from: Hex, to: Hex): void {
-    const result = planRoad(state, PLAYER, from, to);
+    const result = planRoad(state, viewer, from, to);
     if (!result.ok) {
       toast.show(formatError(result.error), 'error');
       return;
@@ -1868,6 +1954,11 @@ export async function createGame(
   }
 
   refresh();
+  // Several humans: the cover is up before the first human sees their map.
+  if (!watch && !state.result && state.players.filter((p) => p.isHuman).length > 1) {
+    restoreCamera();
+    handover.show(state, viewer);
+  }
   if (watch) startWatch();
   // A new or loaded game is saved right away, so Continue always has something to continue.
   autosave();

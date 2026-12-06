@@ -24,6 +24,7 @@ function addEnemy(s: GameState, explored = true, civ: 'sparta' | null = 'sparta'
     alive: true,
     goods: { ...s.players[0].goods },
     explored: s.map.tiles.map(() => explored),
+    eventsSeen: 0,
   });
 }
 

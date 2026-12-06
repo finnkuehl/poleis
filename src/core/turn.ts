@@ -22,11 +22,12 @@ import { healAndResetUnits, runUpkeep, spawnUnits } from './rules/units';
  * Ends the current player's turn and returns the new state (the input stays untouched).
  * The turn passes to the next alive, non-passive player in `players` order; when the order
  * wraps around, the turn counter goes up. Then the start-of-turn sequence runs for the
- * new current player. When the human ends the turn, the event list is cleared first.
+ * new current player. When a human ends the turn, their news cursor moves to the end of the event
+ * list and the events every alive human has seen are dropped.
  */
 export function endTurn(state: GameState): GameState {
   const next = structuredClone(state);
-  if (next.players.find((p) => p.id === next.currentPlayer)?.isHuman) next.events = [];
+  markNewsSeen(next);
   countIdleSettlers(next);
   const previous = { turn: next.turn, currentPlayer: next.currentPlayer };
   advanceToNextPlayer(next);
@@ -83,6 +84,23 @@ export function endTurn(state: GameState): GameState {
   next.lastReport = report;
   updateAllExplored(next);
   return next;
+}
+
+/**
+ * News cursor: the human who ends the turn has seen all events so far. Then the events that
+ * every alive human has seen (the minimum cursor) are dropped and all cursors shift down.
+ * Dead humans do not block the pruning. With one human the list is simply cleared.
+ */
+function markNewsSeen(state: GameState): void {
+  const current = state.players.find((p) => p.id === state.currentPlayer);
+  if (!current?.isHuman) return;
+  current.eventsSeen = state.events.length;
+  const humans = state.players.filter((p) => p.isHuman);
+  const alive = humans.filter((p) => p.alive);
+  const seenByAll = Math.min(...(alive.length > 0 ? alive : humans).map((p) => p.eventsSeen));
+  if (seenByAll <= 0) return;
+  state.events = state.events.slice(seenByAll);
+  for (const p of humans) p.eventsSeen = Math.max(0, p.eventsSeen - seenByAll);
 }
 
 /**

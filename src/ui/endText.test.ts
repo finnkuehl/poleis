@@ -5,7 +5,9 @@ import { en } from '../i18n/en';
 import { endText } from './endText';
 
 function ended(result: GameResult | null) {
-  const state = createGameState('end', { settings: { aiCount: 1, playerName: 'Ilios' } });
+  const state = createGameState('end', {
+    settings: { aiCount: 1, humans: [{ name: 'Ilios', color: 0 }] },
+  });
   state.result = result;
   return state;
 }
@@ -48,5 +50,38 @@ describe('endText', () => {
       title: en.endScreen.defeat,
       reason: en.endScreen.reasonEliminated,
     });
+  });
+});
+
+describe('endText with several humans', () => {
+  function shared(result: GameResult | null) {
+    const state = createGameState('end', {
+      settings: {
+        aiCount: 1,
+        humans: [
+          { name: 'Ilios', color: 0 },
+          { name: '', color: 1 },
+        ],
+      },
+    });
+    state.result = result;
+    return state;
+  }
+
+  it('names a winning human', () => {
+    const s = shared({ winner: 1, reason: 'wonder', turn: 40 });
+    expect(endText(s, 1)?.title).toBe('Player 2 wins!');
+    expect(endText(s, 1)?.victory).toBe(true);
+  });
+
+  it('keeps Defeat when the last humans are out', () => {
+    const s = shared({ winner: null, reason: 'eliminated', turn: 40 });
+    expect(endText(s, 0)?.title).toBe(en.endScreen.defeat);
+  });
+
+  it('keeps plain Victory with a single human', () => {
+    expect(endText(ended({ winner: 0, reason: 'wonder', turn: 40 }), 0)?.title).toBe(
+      en.endScreen.victory,
+    );
   });
 });

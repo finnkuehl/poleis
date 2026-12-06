@@ -65,6 +65,8 @@ export interface Renderer {
   centerOnScreenPoint(h: Hex, sx: number, sy: number): void;
   /** Screen position (CSS pixels) of the center of `h` with the current camera. */
   hexToScreen(h: Hex): { x: number; y: number };
+  /** The current camera (position and zoom). */
+  getCamera(): CameraState;
   /** Sets the camera exactly, WITHOUT clamping to the player's pan and zoom limits (director mode). */
   setCamera(cam: CameraState): void;
   /** World rectangle of the whole map (world pixels at zoom 1). */
@@ -211,6 +213,7 @@ export async function createRenderer(
     centerOnScreenPoint,
     fitHexes,
     hexToScreen,
+    getCamera: () => controller.state,
     setCamera: (cam) => controller.setUnclamped(cam),
     worldBounds: view.bounds,
     viewport: () => ({ width: app.screen.width, height: app.screen.height }),

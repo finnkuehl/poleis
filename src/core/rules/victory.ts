@@ -9,12 +9,12 @@ function setResult(state: GameState, result: GameResult): void {
 }
 
 /**
- * After the eliminations: the human is out -> defeat; else, with the conquest victory on,
+ * After the eliminations: every human is out -> defeat (the others play on while one lives); else, with the conquest victory on,
  * the last alive civilization wins. (Needs at least two players in the game.)
  */
 export function checkEliminationResult(state: GameState): void {
-  const human = state.players.find((p) => p.isHuman);
-  if (human && !human.alive) {
+  const humans = state.players.filter((p) => p.isHuman);
+  if (humans.length > 0 && humans.every((p) => !p.alive)) {
     setResult(state, { winner: null, reason: 'eliminated', turn: state.turn });
     return;
   }

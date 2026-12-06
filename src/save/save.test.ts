@@ -163,7 +163,7 @@ describe('migration 2 -> 3', () => {
     const res = loadGame(s, 'auto');
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(SAVE_VERSION).toBe(6);
+      expect(SAVE_VERSION).toBe(7);
       expect(res.state.units).toHaveLength(2);
       expect(res.state.units.every((u) => u.aboard === null)).toBe(true);
     }
@@ -303,5 +303,51 @@ describe('migration 5 -> 6', () => {
       const i = tileIndex(res.state.map, h);
       if (res.state.tileCity[i] === city.id) expect(res.state.players[0].explored[i]).toBe(true);
     }
+  });
+});
+
+describe('hot-seat saves', () => {
+  it('migrates a version 6 save: humans from the old keys, news cursors added', () => {
+    const old = structuredClone(state) as unknown as Record<string, unknown>;
+    const settings = old.settings as Record<string, unknown>;
+    delete settings.humans;
+    settings.playerName = 'Ilios';
+    settings.playerColor = 2;
+    for (const p of old.players as Record<string, unknown>[]) delete p.eventsSeen;
+    const s = fakeStorage();
+    s.setItem(
+      'poleis.save.auto',
+      JSON.stringify({
+        format: 'poleis-save',
+        version: 6,
+        savedAt: t1.toISOString(),
+        summary: { turn: 1 },
+        state: old,
+      }),
+    );
+    const res = loadGame(s, 'auto');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state.settings.humans).toEqual([{ name: 'Ilios', color: 2 }]);
+    expect('playerName' in res.state.settings).toBe(false);
+    expect('playerColor' in res.state.settings).toBe(false);
+    expect(res.state.players.every((p) => p.eventsSeen === 0)).toBe(true);
+  });
+
+  it('round-trips a 2-human game; the summary joins the names', () => {
+    const g = createGameState('rt', {
+      settings: {
+        aiCount: 1,
+        humans: [
+          { name: 'Ada', color: 1 },
+          { name: '', color: 3 },
+        ],
+      },
+    });
+    const s = fakeStorage();
+    expect(saveGame(s, 1, g, t1).ok).toBe(true);
+    const res = loadGame(s, 1);
+    expect(res.ok && res.state).toEqual(g);
+    expect(listSaves(s)[0].summary.playerName).toBe('Ada & Player 2');
   });
 });
