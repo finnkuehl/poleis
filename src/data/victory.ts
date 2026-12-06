@@ -3,7 +3,7 @@
 
 export const wonderConfig = {
   // Working turns (full crew + road connection + not paused) until the wonder is complete.
-  buildTurns: 5,
+  buildTurns: 10,
   // How many wonders one civilization may own (a captured one counts).
   maxPerCivilization: 1,
 } as const;

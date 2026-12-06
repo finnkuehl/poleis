@@ -52,15 +52,14 @@ describe('economyOverview', () => {
 
   it('counts working, free and missing workers', () => {
     const s = setup({}, 4);
-    addBuilding(s, 'farm', at(1, 2)); // 2 workers
-    addBuilding(s, 'farm', at(2, 2)); // 2 workers
-    addBuilding(s, 'mine', at(3, 2)); // needs 2, none left
+    addBuilding(s, 'farm', at(1, 2)); // 3 workers
+    addBuilding(s, 'mine', at(2, 2)); // needs 2, only 1 left
     const w = economyOverview(s, 0).workers;
-    expect(w).toMatchObject({ residents: 4, working: 4, free: 0, missing: 2 });
+    expect(w).toMatchObject({ residents: 4, working: 3, free: 1, missing: 2 });
     expect(w.housing).toBeGreaterThan(0);
     const roomy = setup({}, 6);
     addBuilding(roomy, 'farm', at(1, 2));
-    expect(economyOverview(roomy, 0).workers).toMatchObject({ working: 2, free: 4, missing: 0 });
+    expect(economyOverview(roomy, 0).workers).toMatchObject({ working: 3, free: 3, missing: 0 });
   });
 
   it('does not change the real state', () => {
@@ -131,7 +130,7 @@ describe('economyOverview building rows', () => {
     addBuilding(s, 'farm', at(1, 2));
     addBuilding(s, 'farm', at(4, 4));
     const farm = economyOverview(s, 0).buildings.find((r) => r.type === 'farm')!;
-    expect(farm).toMatchObject({ count: 2, active: 2, workersAssigned: 2, workersNeeded: 2 });
+    expect(farm).toMatchObject({ count: 2, active: 2, workersAssigned: 3, workersNeeded: 3 });
     expect(farm.problems.notConnected).toBe(1);
   });
 });

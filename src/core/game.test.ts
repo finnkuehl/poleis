@@ -48,12 +48,12 @@ describe('economy flow', () => {
 
   it('workers: 4 residents, a 5th worker waits until a house is built and the city grew', () => {
     // City center at (1,1); all builds below are direct neighbors of it. Grain feeds the city.
+    // The farm (3) and the woodcutter (1) use the 4 residents; the sawmill is the 5th worker.
     const s = setup(['phpp', 'pppf', 'pppp'], 40, 20, { grain: 20 });
     let t = run(
       s,
       { type: 'build', building: 'farm', hex: at(0, 1) },
       { type: 'build', building: 'woodcutter', hex: at(2, 1) },
-      { type: 'build', building: 'quarry', hex: at(1, 0) },
       { type: 'build', building: 'sawmill', hex: at(1, 2) },
       { type: 'endTurn' },
     );
@@ -72,12 +72,12 @@ describe('turn order', () => {
   it('grain grown in this turn can be eaten in the same turn; delta is combined', () => {
     const s = makeTestState(['ppppp']);
     addCity(s, at(0, 0), { radius: 4 });
-    addBuilding(s, 'farm', at(1, 0)); // 4 grain, 2 workers
+    addBuilding(s, 'farm', at(1, 0)); // 6 grain, 3 workers
     const t = run(s, { type: 'endTurn' });
-    // 4 grain from the farm + 2 from the city center, 2 eaten (4 residents), 4 kept; 4 -> 4 residents (no free housing).
-    expect(t.players[0].goods.grain).toBe(4);
+    // 6 grain from the farm + 2 from the city center, 2 eaten (4 residents), 6 kept; 4 -> 4 residents (no free housing).
+    expect(t.players[0].goods.grain).toBe(6);
     expect(t.players[0].goods.drachmas).toBe(1);
-    expect(t.lastReport?.delta).toEqual({ grain: 4, drachmas: 1 });
+    expect(t.lastReport?.delta).toEqual({ grain: 6, drachmas: 1 });
     expect(t.lastReport?.cities).toHaveLength(1);
     expect(t.lastReport?.cities[0]).toMatchObject({ fed: true, foodEaten: { grain: 2 }, taxes: 1 });
   });
@@ -125,14 +125,14 @@ describe('advancing to polis', () => {
     });
     addCity(s, at(3, 1), { radius: 4 });
     for (const h of [at(2, 1), at(4, 1), at(2, 0), at(4, 0)]) addBuilding(s, 'house', h);
-    // An olive grove and an oil press make 2 oil per turn: enough for 20 residents at a Polis.
+    // An olive grove and an oil press make 4 oil per turn: enough for 20 residents at a Polis.
     addBuilding(s, 'oliveGrove', at(3, 2));
     addBuilding(s, 'oilPress', at(3, 0));
     // 4 houses + city center = 28 housing; the city grows by 1 per turn, from 4 to 20 in 16 turns.
     let t = s;
     for (let i = 0; i < 16; i++) t = run(t, { type: 'endTurn' });
     expect(t.cities[0].residents).toBe(20);
-    expect(advanceCheck(t, t.cities[0].id)?.supply).toMatchObject({ made: 2, needed: 2, ok: true });
+    expect(advanceCheck(t, t.cities[0].id)?.supply).toMatchObject({ made: 4, needed: 2, ok: true });
     t = run(t, { type: 'advanceCity', cityId: t.cities[0].id });
     expect(t.cities[0].level).toBe('polis');
     expect(checkPlacement(t, 0, 'vineyard', at(0, 0))).toBeNull();

@@ -34,7 +34,7 @@ import {
 import type { AiContext, CityInfo } from './context';
 import { freePlainsOf, isCramped } from './settle';
 import { viewOf } from './view';
-import { bronzeForUnits, keepsAdvanceGoods, settlerWanted } from './training';
+import { bronzeForUnits, canBuyFood, keepsAdvanceGoods, settlerWanted } from './training';
 import type { Candidate } from './types';
 
 const U = aiConfig.utility;
@@ -250,17 +250,24 @@ function foodWishes(g: Gen): void {
   }
 }
 
+/**
+ * The AI starts to collect the wonder's goods a few turns before it may place it (it has a
+ * Metropolis and no wonder yet), so it does not sell them off.
+ */
+function savingForWonder(ctx: AiContext): boolean {
+  return (
+    ctx.count.wonder === 0 &&
+    ctx.turn >= aiConfig.wonderFromTurn - aiConfig.wonderSaveLead &&
+    ctx.cities.some((c) => c.city.level === 'metropolis')
+  );
+}
+
 /** The world wonder is still to be built or not complete yet. */
 function wonderUnfinished(ctx: AiContext): boolean {
   return (
     ctx.count.wonder === 0 ||
     ctx.ownBuildings.some((b) => b.type === 'wonder' && ctx.statusOf.get(b.id) !== 'wonderComplete')
   );
-}
-
-/** Is the civilization rich enough to buy food on the market when its own farms fall short? */
-function canBuyFood(ctx: AiContext): boolean {
-  return ctx.canTrade && ctx.stock.drachmas >= aiConfig.foodBuyMinDrachmas;
 }
 
 /** Food per turn the AI will really buy: the deficit, at most `foodBuyMaxDeficit`. */
@@ -677,8 +684,13 @@ function tradeWishes(g: Gen): Candidate[] {
   for (const good of GOOD_IDS) {
     if (good === 'drachmas') continue;
     const have = ctx.stock[good];
-    if (have <= cfg.sellAbove) continue;
-    const lots = Math.min(cfg.sellMaxLots, Math.floor((have - cfg.sellKeep) / sellAmount));
+    // Goods the coming wonder needs are not sold below its cost.
+    const keep = Math.max(
+      cfg.sellKeep,
+      savingForWonder(ctx) ? (BUILDINGS.wonder.cost[good] ?? 0) : 0,
+    );
+    if (have <= Math.max(cfg.sellAbove, keep)) continue;
+    const lots = Math.min(cfg.sellMaxLots, Math.floor((have - keep) / sellAmount));
     if (lots < 1) continue;
     out.push({
       action: { type: 'trade', good, direction: 'sell', lots },

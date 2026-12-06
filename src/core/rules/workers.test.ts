@@ -25,22 +25,22 @@ describe('workers', () => {
   it('population sums residents, housing sums the housing of the city', () => {
     const s = setup();
     addBuilding(s, 'house', at(1, 2));
-    addBuilding(s, 'farm', at(2, 2));
+    addBuilding(s, 'fishery', at(2, 2));
     expect(population(s, 0)).toBe(4);
-    expect(housing(s, s.cities[0].id)).toBe(10);
+    expect(housing(s, s.cities[0].id)).toBe(12);
   });
   it('residents below housing: only the residents work', () => {
     const s = setup();
     s.cities[0].residents = 2;
     addBuilding(s, 'house', at(1, 2));
-    const farm = addBuilding(s, 'farm', at(2, 2));
+    const farm = addBuilding(s, 'fishery', at(2, 2));
     const wc = addBuilding(s, 'woodcutter', at(3, 2));
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect([w[farm], w[wc]]).toEqual([2, 0]);
   });
   it('residents of one city staff a building in another city', () => {
     const s = twoCities(0, 4); // nobody lives in city A
-    const farmA = addBuilding(s, 'farm', at(1, 0));
+    const farmA = addBuilding(s, 'fishery', at(1, 0));
     const wcB = addBuilding(s, 'woodcutter', at(9, 0));
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect([w[farmA], w[wcB]]).toEqual([2, 1]);
@@ -48,7 +48,7 @@ describe('workers', () => {
   it('orders by category, then id, across cities', () => {
     const s = twoCities(1, 2); // 3 residents in total
     const wcA = addBuilding(s, 'woodcutter', at(1, 0)); // raw, 1, city A, oldest
-    const farmB = addBuilding(s, 'farm', at(9, 0)); // food, 2, city B
+    const farmB = addBuilding(s, 'fishery', at(9, 0)); // food, 2, city B
     const wcB = addBuilding(s, 'woodcutter', at(11, 0)); // raw, 1, city B
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect([w[farmB], w[wcA], w[wcB]]).toEqual([2, 1, 0]);
@@ -63,9 +63,9 @@ describe('workers', () => {
   });
   it('a paused building gets no workers; they go to the next building', () => {
     const s = setup();
-    const farm = addBuilding(s, 'farm', at(1, 2));
-    const farm2 = addBuilding(s, 'farm', at(2, 2));
-    const farm3 = addBuilding(s, 'farm', at(3, 2));
+    const farm = addBuilding(s, 'fishery', at(1, 2));
+    const farm2 = addBuilding(s, 'fishery', at(2, 2));
+    const farm3 = addBuilding(s, 'fishery', at(3, 2));
     s.buildings.find((b) => b.id === farm)!.paused = true;
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect(w[farm]).toBeUndefined();
@@ -75,7 +75,7 @@ describe('workers', () => {
     const s = setup(); // 4 residents
     const sawmill = addBuilding(s, 'sawmill', at(1, 2)); // processing, 1
     const woodcutter = addBuilding(s, 'woodcutter', at(2, 2)); // raw, 1
-    const farm = addBuilding(s, 'farm', at(3, 2)); // food, 2
+    const farm = addBuilding(s, 'fishery', at(3, 2)); // food, 2
     const mine = addBuilding(s, 'mine', at(4, 2)); // raw, 2
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect(w[farm]).toBe(2);
@@ -85,7 +85,7 @@ describe('workers', () => {
   });
   it('skips a building whose crew does not fit and continues', () => {
     const s = setup(); // 4 residents
-    addBuilding(s, 'farm', at(1, 2)); // food, 2 -> 2 left
+    addBuilding(s, 'fishery', at(1, 2)); // food, 2 -> 2 left
     addBuilding(s, 'woodcutter', at(2, 2)); // raw, 1 -> 1 left
     const mine = addBuilding(s, 'mine', at(3, 2)); // raw, 2 -> does not fit
     const late = addBuilding(s, 'woodcutter', at(4, 2)); // raw, 1 (newer) -> still staffed
@@ -94,22 +94,22 @@ describe('workers', () => {
   });
   it('staffs a crew when exactly enough residents remain', () => {
     const s = setup(); // 4 residents
-    const farm = addBuilding(s, 'farm', at(1, 2)); // 2
+    const farm = addBuilding(s, 'fishery', at(1, 2)); // 2
     const mine = addBuilding(s, 'mine', at(2, 2)); // 2
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect([w[farm], w[mine]]).toEqual([2, 2]);
   });
   it('older buildings first within a category', () => {
     const s = setup();
-    const a = addBuilding(s, 'farm', at(1, 2));
-    const b = addBuilding(s, 'farm', at(2, 2));
-    const c = addBuilding(s, 'farm', at(3, 2));
+    const a = addBuilding(s, 'fishery', at(1, 2));
+    const b = addBuilding(s, 'fishery', at(2, 2));
+    const c = addBuilding(s, 'fishery', at(3, 2));
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect([w[a], w[b], w[c]]).toEqual([2, 2, 0]);
   });
   it('only connected buildings get workers', () => {
     const s = setup();
-    const lonely = addBuilding(s, 'farm', at(4, 4));
+    const lonely = addBuilding(s, 'fishery', at(4, 4));
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect(w[lonely]).toBeUndefined();
   });
@@ -121,7 +121,7 @@ describe('city buildings and workers', () => {
     s.cities[0].residents = 2;
     const market = addBuilding(s, 'marketplace', at(1, 2));
     const wc = addBuilding(s, 'woodcutter', at(2, 2));
-    const farm = addBuilding(s, 'farm', at(3, 2));
+    const farm = addBuilding(s, 'fishery', at(3, 2));
     const w = assignWorkers(s, 0, connectedBuildingIds(s, 0));
     expect([w[farm], w[wc], w[market]]).toEqual([2, 0, 0]);
     s.cities[0].residents = 3;

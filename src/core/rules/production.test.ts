@@ -86,14 +86,14 @@ describe('production', () => {
     expect(s.players[0].goods.grain).toBe(2);
     expect(report.delta).toEqual({ grain: 2 });
   });
-  it('farm makes 4 grain with 2 workers', () => {
+  it('farm makes 6 grain with 3 workers', () => {
     const s = setup();
     const id = addBuilding(s, 'farm', at(1, 2));
     const report = runProduction(s, 0);
     expect(report.buildings.find((b) => b.buildingId === id)?.status).toEqual({
       kind: 'producing',
     });
-    expect(s.players[0].goods.grain).toBe(6); // 4 from the farm + 2 from the city center
+    expect(s.players[0].goods.grain).toBe(8); // 6 from the farm + 2 from the city center
   });
   it('smelter needs ore AND wood', () => {
     const s = setup({ ore: 2 });

@@ -17,7 +17,12 @@ export type WarningAction =
   | { kind: 'unit'; unitId: number };
 
 /** One display line, e.g. "Argos is full – build a house". */
-export function formatWarning(w: Warning, civ: (id: number) => string = () => ''): string {
+export function formatWarning(
+  w: Warning,
+  civ: (id: number) => string = () => '',
+  /** The player has a working marketplace: the food warning points to it. */
+  hasMarket = false,
+): string {
   switch (w.kind) {
     case 'beingCaptured':
       return fill(en.warnings.beingCaptured, { civ: civ(w.by), city: cityName(w.nameIndex) });
@@ -28,9 +33,12 @@ export function formatWarning(w: Warning, civ: (id: number) => string = () => ''
     case 'cityFull':
       return fill(en.warnings.cityFull, { city: cityName(w.nameIndex) });
     case 'foodRunsOut':
-      return w.turns <= 0
-        ? en.warnings.foodRunsOutNow
-        : fill(en.warnings.foodRunsOut, { turns: formatTurns(w.turns) });
+      return (
+        (w.turns <= 0
+          ? en.warnings.foodRunsOutNow
+          : fill(en.warnings.foodRunsOut, { turns: formatTurns(w.turns) })) +
+        (hasMarket ? en.warnings.buyFoodHint : '')
+      );
     case 'payRunsOut':
       return w.turns <= 0
         ? en.warnings.payRunsOutNow

@@ -31,6 +31,8 @@ export function createConfirmSheet(root: HTMLElement): {
   hide(): void;
   /** Hides the sheet unless the open one is sticky (a tap on the map must not hide it unseen). */
   hideUnlessSticky(): void;
+  /** true while a sticky sheet (e.g. the city-lost notice) is open. */
+  isStickyOpen(): boolean;
 } {
   const sheet = el('section', 'sheet confirm-sheet');
   sheet.hidden = true;
@@ -109,6 +111,7 @@ export function createConfirmSheet(root: HTMLElement): {
       altBtn.disabled = Boolean(o.alt?.disabledReason);
       sheet.hidden = false;
     },
+    isStickyOpen: () => Boolean(current?.sticky),
     cancel,
     hide,
   };

@@ -101,6 +101,7 @@ import {
   WIDE_SCREEN_MIN_WIDTH_PX,
   type Rect,
 } from './mapView';
+import { isStaleEndTurnTap } from './endTurnGuard';
 import { foundSpotVerdict } from './settlerSpot';
 import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
 import { browserStorage, listSaves, saveGame } from '../save';
@@ -233,6 +234,7 @@ export async function createGame(
   });
   const warningSheet = createWarningSheet(uiContainer, {
     civName: (id) => civName(state, id),
+    hasMarket: () => canTrade(state, viewer),
     onPick: (w) => {
       if (state.result) return;
       const action = warningAction(w);
@@ -349,7 +351,12 @@ export async function createGame(
       closeSheets();
       warningSheet.open(currentWarnings);
     },
-    onEndTurn: () => {
+    onEndTurn: (tapTime) => {
+      // Taps made while a turn was running arrive queued afterwards: ignore them. Also ignore
+      // End turn while the city-lost notice waits for its OK.
+      if (turnRunning || isStaleEndTurnTap(tapTime, turnFinishedAt) || confirm.isStickyOpen()) {
+        return;
+      }
       resetToIdle();
       if (state.result) {
         endScreen.show(state, endViewer());
@@ -423,8 +430,23 @@ export async function createGame(
     return new Set(ownUnits().map((u) => u.id));
   }
 
+  /** true while a turn is being processed; `turnFinishedAt` = when the last one was done. */
+  let turnRunning = false;
+  let turnFinishedAt: number | null = null;
+
   /** Ends the turn and shows one toast with the news of the turn (or the handover screen). */
   function endTurn(): void {
+    if (turnRunning) return;
+    turnRunning = true;
+    try {
+      runEndTurn();
+    } finally {
+      turnRunning = false;
+      turnFinishedAt = performance.now();
+    }
+  }
+
+  function runEndTurn(): void {
     // Remembered per human: what "new" means in the summary at the start of their next turn.
     const ended = viewer;
     const snapshot = { ready: readyCities(state), units: ownUnitIds() };
@@ -640,6 +662,9 @@ export async function createGame(
     return { residents, housing: housingSum };
   }
 
+  /** Net change per turn of each good, as of the last refresh (the marketplace list reads it). */
+  let lastForecast: Goods = {};
+
   function refresh(): void {
     statuses = {};
     const production = previewProduction(state, viewer);
@@ -651,6 +676,7 @@ export async function createGame(
     // Forecast per good (the same numbers as the overview sheet).
     const forecast: Goods = {};
     for (const flow of overview.goods) forecast[flow.good] = flow.net;
+    lastForecast = forecast;
     resourceBar.update(stockOf(state), forecast, people(), overview.workers);
     if (economySheet.isOpen()) economySheet.open(overview);
     currentWarnings = warnings(state, viewer, { overview, production });
@@ -802,6 +828,7 @@ export async function createGame(
             ? {
                 enabled: canTrade(state, viewer),
                 stock: stockOf(state),
+                nets: lastForecast,
                 onSell: (good, lots) => {
                   const { sellAmount, sellPrice } = economyConfig.market;
                   if (commit({ type: 'trade', good, direction: 'sell', lots })) {

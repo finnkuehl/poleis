@@ -91,19 +91,19 @@ describe('advanceCity', () => {
       goods: { ...POLIS_COST },
     });
     const a = addCity(s, at(1, 1), { residents: 20 });
-    // A second city that already is a Polis with 20 residents: it uses 2 oil per turn.
-    addCity(s, at(7, 1), { residents: 20, level: 'polis' });
+    // A second city that already is a Polis with 30 residents: it uses 3 oil per turn.
+    addCity(s, at(7, 1), { residents: 30, level: 'polis' });
     addBuilding(s, 'oliveGrove', at(2, 1));
     addBuilding(s, 'oilPress', at(3, 1));
-    // One press makes 2 oil; city A would need 2 itself + 2 for the Polis = 4.
+    // One press makes 4 oil; city A would need 2 itself + 3 for the Polis = 5.
     expect(advanceCheck(s, a)).toMatchObject({
-      supply: { good: 'oil', made: 2, needed: 4, ok: false },
+      supply: { good: 'oil', made: 4, needed: 5, ok: false },
       canAdvance: false,
     });
     addBuilding(s, 'oliveGrove', at(2, 0));
     addBuilding(s, 'oilPress', at(3, 0));
     expect(advanceCheck(s, a)).toMatchObject({
-      supply: { made: 4, needed: 4, ok: true },
+      supply: { made: 8, needed: 5, ok: true },
       canAdvance: true,
     });
   });
@@ -121,7 +121,7 @@ describe('advanceCity', () => {
     expect(advanceCheck(s, 1)).toEqual({
       to: 'polis',
       residents: { have: 12, need: 20, ok: false },
-      supply: { good: 'oil', made: 2, needed: 2, ok: true },
+      supply: { good: 'oil', made: 4, needed: 2, ok: true },
       cost: { cost: POLIS_COST, missing: { stone: 15, drachmas: 30 }, ok: false },
       canAdvance: false,
     });

@@ -6,7 +6,12 @@ import { formatWarning, warningIcon } from './warningText';
 
 export function createWarningSheet(
   root: HTMLElement,
-  h: { onPick(w: Warning): void; civName?(id: number): string },
+  h: {
+    onPick(w: Warning): void;
+    civName?(id: number): string;
+    /** true = the player has a working marketplace (the food warning mentions buying). */
+    hasMarket?(): boolean;
+  },
 ): {
   /** Shows the sheet with these warnings (also used to refresh an open sheet). */
   open(list: readonly Warning[]): void;
@@ -50,7 +55,10 @@ export function createWarningSheet(
           );
           const icon = el('span', 'warning-row__icon', warningIcon(w));
           icon.setAttribute('aria-hidden', 'true');
-          row.append(icon, el('span', 'warning-row__text', formatWarning(w, h.civName)));
+          row.append(
+            icon,
+            el('span', 'warning-row__text', formatWarning(w, h.civName, h.hasMarket?.() ?? false)),
+          );
           row.addEventListener('click', () => {
             close();
             h.onPick(w);

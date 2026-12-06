@@ -123,11 +123,19 @@ export function keepsAdvanceGoods(ctx: AiContext, stock: Goods, cost: Goods): bo
   return GOOD_IDS.every((g) => (stock[g] ?? 0) - (cost[g] ?? 0) >= (keep[g] ?? 0));
 }
 
+/** Is the civilization rich enough to buy food on the market when its own farms fall short? */
+export function canBuyFood(ctx: AiContext): boolean {
+  return ctx.canTrade && ctx.stock.drachmas >= aiConfig.foodBuyMinDrachmas;
+}
+
 export function trainingCandidates(ctx: AiContext): Candidate[] {
   const view = viewOf(ctx);
   const out: Candidate[] = [];
   const { state } = ctx;
-  const foodAfter = ctx.foodProd - ctx.foodNeed - 1;
+  // Food the AI buys on the market (when rich) feeds the soldiers, too: the same deficit the
+  // house wishes accept (`foodBuyMaxDeficit`).
+  const foodAfter =
+    ctx.foodProd - ctx.foodNeed - 1 + (canBuyFood(ctx) ? aiConfig.foodBuyMaxDeficit : 0);
   const margin = M.unitFoodMargin[ctx.personality];
   const foodOk = foodAfter >= 0 || (foodAfter >= margin && foodIn(ctx.stock) >= M.unitFoodStockMin);
   // Drachma income per turn (before any pay) minus the pay of all units, the ones in training
