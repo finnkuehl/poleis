@@ -5,7 +5,9 @@ import { en } from '../i18n/en';
 import { endText } from './endText';
 
 function ended(result: GameResult | null) {
-  const state = createGameState('end', { settings: { aiCount: 1, playerName: 'Ilios' } });
+  const state = createGameState('end', {
+    settings: { aiCount: 1, humans: [{ name: 'Ilios', color: 0 }] },
+  });
   state.result = result;
   return state;
 }

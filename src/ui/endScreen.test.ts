@@ -3,7 +3,9 @@ import { createGameState, type GameResult } from '../core/state';
 import { endFigure } from './endScreen';
 
 function ended(result: GameResult | null, playerColor = 0) {
-  const state = createGameState('end', { settings: { aiCount: 2, playerColor } });
+  const state = createGameState('end', {
+    settings: { aiCount: 2, humans: [{ name: '', color: playerColor }] },
+  });
   state.result = result;
   return state;
 }

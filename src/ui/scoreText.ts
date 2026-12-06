@@ -9,7 +9,7 @@ import { fill } from '../i18n/format';
 export function civName(state: GameState, player: PlayerId): string {
   const p = state.players.find((q) => q.id === player);
   if (!p) return '';
-  if (p.isHuman) return state.settings.playerName.trim() || p.name.trim() || en.defaultPlayerName;
+  if (p.isHuman) return p.name.trim() || en.defaultPlayerName;
   if (p.civ) return en.civs[p.civ];
   return isPassive(p) ? en.passiveEnemyName : p.name;
 }

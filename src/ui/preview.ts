@@ -683,7 +683,9 @@ addControl(
 );
 
 // ---- Menus, scores, end screen (a 4-civilization game with sample data) ----
-const game = createGameState('preview', { settings: { aiCount: 3, playerName: 'Ilios' } });
+const game = createGameState('preview', {
+  settings: { aiCount: 3, humans: [{ name: 'Ilios', color: 0 }] },
+});
 game.turn = 47;
 game.players[2].alive = false;
 // Owner colors of the drawn art: the human's color for own art, the rivals' for enemy units.
@@ -735,7 +737,7 @@ const startMenu = createStartMenu(ui, {
   onNewGame: (settings, seed) => {
     startMenu.hide();
     toast.show(
-      `${settings.aiCount} rivals, ${settings.mapSize}, seed ${seed}, color ${settings.playerColor}`,
+      `${settings.aiCount} rivals, ${settings.mapSize}, seed ${seed}, color ${settings.humans[0].color}`,
     );
   },
   onContinue: () => {
@@ -775,7 +777,9 @@ addControl('End: victory, wonder', () => {
   endScreen.show(s);
 });
 addControl('End: victory, points (gold)', () => {
-  const s = createGameState('preview', { settings: { aiCount: 3, playerColor: 3 } });
+  const s = createGameState('preview', {
+    settings: { aiCount: 3, humans: [{ name: '', color: 3 }] },
+  });
   s.result = { winner: 0, reason: 'points', turn: 120 };
   endScreen.show(s);
 });

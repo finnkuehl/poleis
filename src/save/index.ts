@@ -7,7 +7,7 @@ import type { GameState } from '../core/state';
 import { CITY_LEVEL_DEFS, type CityLevel } from '../data';
 
 /** Current save format version. Bump it and add a step to MIGRATIONS when the state changes. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** Number of manual save slots (technical constant, not a balancing value). */
 export const SAVE_SLOT_COUNT = 3;
@@ -173,6 +173,30 @@ export const MIGRATIONS: Record<number, (env: Record<string, unknown>) => Record
       if (Array.isArray(state.players)) updateAllExplored(state as unknown as GameState);
       return env;
     },
+    // 6 -> 7: hot-seat. `settings.humans` replaces playerName/playerColor; every player gets a
+    // news cursor (events are only kept for the turn of the human, so 0 is right).
+    6: (env) => {
+      const state = env.state;
+      if (!isRecord(state)) return env;
+      const settings = isRecord(state.settings) ? state.settings : {};
+      if (!Array.isArray(settings.humans)) {
+        settings.humans = [
+          {
+            name: typeof settings.playerName === 'string' ? settings.playerName : '',
+            color: typeof settings.playerColor === 'number' ? settings.playerColor : 0,
+          },
+        ];
+      }
+      delete settings.playerName;
+      delete settings.playerColor;
+      state.settings = settings;
+      if (Array.isArray(state.players)) {
+        for (const p of state.players) {
+          if (isRecord(p)) p.eventsSeen = 0;
+        }
+      }
+      return env;
+    },
   };
 
 type MigrationResult =
@@ -224,10 +248,15 @@ export function migrateEnvelope(
 
 /** Builds the list summary from the state (read defensively). */
 function summarize(state: GameState): SaveSummary {
-  const human = state.players?.find((p) => p.isHuman);
+  const humans = state.players?.filter((p) => p.isHuman) ?? [];
+  // Several humans: the names joined; an empty name becomes "Player N".
+  const names =
+    humans.length > 1
+      ? humans.map((h, i) => h.name.trim() || `Player ${i + 1}`).join(' & ')
+      : (humans[0]?.name ?? '');
   return {
     turn: state.turn,
-    playerName: state.settings?.playerName || human?.name || '',
+    playerName: names,
     aiCount: state.settings?.aiCount ?? 0,
     mapSize: String(state.settings?.mapSize ?? ''),
     seedText: state.seedText ?? '',

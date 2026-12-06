@@ -123,7 +123,7 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   screen.hidden = true;
   screen.setAttribute('aria-label', en.gameTitle);
 
-  let color = gameConfig.defaultSettings.playerColor;
+  let color = gameConfig.defaultSettings.humans[0].color;
 
   // ---- Left: title and the map card with miniatures standing on its front edge ----
   const hero = el('div', 'start-menu__hero');
@@ -349,8 +349,7 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
       aiCount: Number(rivals.value()),
       mapSize: currentSize(),
       victory: { ...victory },
-      playerName: nameInput.value.trim().slice(0, NAME_MAX_LENGTH),
-      playerColor: color,
+      humans: [{ name: nameInput.value.trim().slice(0, NAME_MAX_LENGTH), color }],
     };
     opts.onNewGame(settings, currentSeed());
   });

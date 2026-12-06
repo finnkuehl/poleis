@@ -284,6 +284,15 @@ Individually selectable at game start:
 - **Saving:** the game saves itself every turn ("Continue" in the start menu). In addition the player can save to **3 slots** and load them again.
 - **Scores:** a "Scores" sheet lists every civilization with its points and its wonder progress – also civilizations the player has not met yet.
 
+### Hot-seat multiplayer (decided after M7 part 2)
+Hot-seat means several people play on one device and take turns.
+- **Players:** 1 to 4 humans, each with a name and a color. AI civilizations may join, but humans and AIs together are at most **4** civilizations (the map has 4 fair starts). Every civilization has its own color; if two humans pick the same one, the later one gets the lowest free color.
+- **Turn order:** the humans first (in the order of the setup), then the AIs. When the last human ends the turn, the AIs play instantly and the first human is up again; then the turn counter goes up. Every human has their **own fog of war** (their own explored map).
+- **News:** each human sees what happened since **their own** last turn (what rivals did, a city lost). With one human this is exactly as before. Events are only forgotten once every human still in the game has seen them.
+- **A human is out** when they lose their last city: their turns are skipped and the game goes on for the others. The game ends in defeat for everybody (no winner) only when **no human is left**. Conquest (the last civilization standing wins) and the points victory work as before.
+- **Handover screen:** between two humans' turns a screen hides the map, so the next person does not see the previous person's view. It is built in the UI step, not in the rules.
+- **Single player** is unchanged: the same seed and settings give the same game as before.
+
 ## 11. Controls (phone)
 
 - **Top:** resource bar (decided after the v0.6.7 playtests, made compact after the v0.6.9 playtests): row 1 = menu, residents / housing, workers (working · free · missing) and the 📊 Overview button – this row never wraps; below it **every** good you have (wood and stone always) as a small chip with its stock and its change per turn underneath, wrapping into more lines (about 7 per line on a phone, so 15 goods fit in 2–3 short lines; nothing is hidden). A good that shrinks per turn gets a red frame. The goods area is one tap target that opens the 📊 Overview (where every good's details are). On wide screens everything shares one line when it fits. The turn number is on the End turn button.

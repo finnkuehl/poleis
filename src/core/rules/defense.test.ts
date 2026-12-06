@@ -20,6 +20,7 @@ function world(): GameState {
     alive: true,
     goods: { ...s.players[0].goods },
     explored: s.map.tiles.map(() => false),
+    eventsSeen: 0,
   });
   // Past the peace time, so the cities fire.
   s.turn = militaryConfig.defense.defenseFromTurn;

@@ -14,9 +14,9 @@ import {
 
 describe('civName', () => {
   it('uses the typed name, trimmed, or the default name for the human', () => {
-    expect(civName(createGameState('s', { settings: { playerName: '  Ilios ' } }), 0)).toBe(
-      'Ilios',
-    );
+    expect(
+      civName(createGameState('s', { settings: { humans: [{ name: '  Ilios ', color: 0 }] } }), 0),
+    ).toBe('Ilios');
     expect(civName(createGameState('s'), 0)).toBe(en.defaultPlayerName);
   });
 
@@ -39,7 +39,9 @@ describe('wonderText', () => {
 });
 
 describe('scoreRows', () => {
-  const state = createGameState('rows', { settings: { aiCount: 3, playerColor: 2 } });
+  const state = createGameState('rows', {
+    settings: { aiCount: 3, humans: [{ name: '', color: 2 }] },
+  });
 
   it('lists every civilization, best first, and marks the viewer', () => {
     const rows = scoreRows(state, 0);

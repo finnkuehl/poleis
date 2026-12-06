@@ -23,6 +23,7 @@ function bridgeWorld(): GameState {
     alive: true,
     goods: { ...s.players[0].goods },
     explored: s.map.tiles.map(() => true),
+    eventsSeen: 0,
   });
   s.turn = aiConfig.peaceUntilTurn + 5;
   addCity(s, at(0, 1), { radius: 1 });

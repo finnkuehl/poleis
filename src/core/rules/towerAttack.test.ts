@@ -19,6 +19,7 @@ function world() {
     alive: true,
     goods: { ...s.players[0].goods },
     explored: s.map.tiles.map(() => false),
+    eventsSeen: 0,
   });
   // The human needs a city of its own so it is not eliminated when turns pass.
   addCity(s, at(0, 2), { radius: 1 });

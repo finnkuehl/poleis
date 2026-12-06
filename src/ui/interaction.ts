@@ -49,7 +49,7 @@ import {
   type OrderPlan,
 } from '../core/rules';
 import type { CombatPreview } from '../core/rules/combat';
-import type { Building, GameEvent, GameState, Unit } from '../core/state';
+import { newsOf, type Building, type GameEvent, type GameState, type Unit } from '../core/state';
 import { militaryConfig } from '../data';
 import { healthText } from './buildingText';
 import {
@@ -436,7 +436,7 @@ export async function createGame(
    */
   function showLostCities(): void {
     if (state.result) return;
-    const lost = state.events.filter(
+    const lost = newsOf(state, PLAYER).filter(
       (e): e is Extract<GameEvent, { type: 'cityCaptured' }> =>
         e.type === 'cityCaptured' && e.from === PLAYER,
     );

@@ -1,7 +1,6 @@
 // GameState types (plain, JSON-serializable object).
 
 import {
-  BUILDINGS,
   CIV_IDS,
   economyConfig,
   gameConfig,
@@ -23,7 +22,6 @@ import { distance, neighbors, type Hex } from './hex';
 import { terrainAt, tileIndex } from './map';
 import { generateMap, findLandmasses, findStartPositions } from './mapgen';
 import { createCity } from './rules/found';
-import { claimTerritory } from './rules/territory';
 import { updateAllExplored } from './rules/vision';
 import type { TurnReport } from './rules/production';
 import { createRng, nextInt, seedFromText, shuffle, type Rng } from './rng';
@@ -55,6 +53,11 @@ export interface PlayerState {
   goods: Stock;
   /** Per tile index: has the player ever seen this tile (fog of war)? */
   explored: boolean[];
+  /**
+   * News cursor: how many events at the start of `GameState.events` this player has already
+   * been shown. Only humans move it (when they end their turn); AIs keep 0.
+   */
+  eventsSeen: number;
 }
 
 /** The passive enemy of test mode: not human, no civilization, never takes a turn. */
@@ -222,7 +225,7 @@ export type GameEvent =
       seenBy: PlayerId[];
     };
 
-/** How a game ended. `eliminated` = the human is out of the game (no winner). */
+/** How a game ended. `eliminated` = every human is out of the game (no winner). */
 export interface GameResult {
   winner: PlayerId | null;
   reason: 'wonder' | 'conquest' | 'points' | 'eliminated';
@@ -237,7 +240,7 @@ export interface GameState {
   rng: Rng;
   /** Current turn, starts at 1. */
   turn: number;
-  /** Whose turn it is (0 = the human player). */
+  /** Whose turn it is (humans have the lowest ids, then the AIs). */
   currentPlayer: PlayerId;
   players: PlayerState[];
   /** In build order (lower id = older). */
@@ -258,10 +261,19 @@ export interface GameState {
   nextId: number;
   /** Result of the latest production (for the UI). */
   lastReport: TurnReport | null;
-  /** Events since the human last ended a turn (cleared when the human ends the turn). */
+  /**
+   * Recent events. Each human sees the part after their own `eventsSeen`; events every human
+   * has seen are dropped when a human ends the turn.
+   */
   events: GameEvent[];
   /** Set once when the game is over; null while it runs. */
   result: GameResult | null;
+}
+
+/** The events a player has not seen yet (what happened since their own last turn). */
+export function newsOf(state: GameState, player: PlayerId): GameEvent[] {
+  const p = state.players.find((q) => q.id === player);
+  return state.events.slice(p?.eventsSeen ?? 0);
 }
 
 function emptyStock(): Stock {
@@ -272,8 +284,9 @@ function emptyStock(): Stock {
 
 /**
  * New game: seed text -> map; the RNG state is the one after generation.
- * `settings` are merged over `gameConfig.defaultSettings`. Test mode (`sandbox`) ignores
- * `aiCount` and adds the passive enemy instead.
+ * `settings` are merged over `gameConfig.defaultSettings`. Humans take the ids 0..H-1, the AIs
+ * the ids after them. Test mode (`sandbox`) uses only the first human, ignores `aiCount` and adds
+ * the passive enemy instead.
  */
 export function createGameState(
   seedText: string,
@@ -284,9 +297,38 @@ export function createGameState(
     ...options.settings,
     victory: { ...gameConfig.defaultSettings.victory, ...options.settings?.victory },
   };
+  // 1..maxHumans humans (test mode: one); duplicate or invalid colors become the lowest free one.
+  const wanted = settings.humans.length > 0 ? settings.humans : gameConfig.defaultSettings.humans;
+  const humanDefs = wanted.slice(0, options.sandbox ? 1 : gameConfig.maxHumans);
+  const taken: number[] = [];
+  const humans = humanDefs.map((h) => {
+    let color = h.color;
+    if (
+      !Number.isInteger(color) ||
+      color < 0 ||
+      color >= gameConfig.playerColorCount ||
+      taken.includes(color)
+    ) {
+      color =
+        Array.from({ length: gameConfig.playerColorCount }, (_, i) => i).find(
+          (c) => !taken.includes(c),
+        ) ?? 0;
+    }
+    taken.push(color);
+    return { name: h.name, color };
+  });
+  settings.humans = humans;
+  const humanCount = humans.length;
   const aiCount = options.sandbox
     ? 0
-    : Math.max(0, Math.min(gameConfig.maxAiCount, Math.floor(settings.aiCount)));
+    : Math.max(
+        0,
+        Math.min(
+          gameConfig.maxAiCount,
+          gameConfig.maxCivilizations - humanCount,
+          Math.floor(settings.aiCount),
+        ),
+      );
   const { map, rng } = generateMap(seedFromText(seedText), MAP_SIZES[settings.mapSize]);
   const goods = emptyStock();
   for (const [id, amount] of Object.entries(
@@ -296,7 +338,7 @@ export function createGameState(
   }
   // Starting city: same RNG as the map generation, so everything depends on the seed only.
   const gameRng = createRng(rng.state);
-  const starts = findStartPositions(map, 1 + aiCount, gameRng);
+  const starts = findStartPositions(map, humanCount + aiCount, gameRng);
   const start = starts[0];
   const territory = map.tiles.map(() => -1);
   const state: GameState = {
@@ -307,49 +349,43 @@ export function createGameState(
     rng: gameRng,
     turn: 1,
     currentPlayer: 0,
-    players: [
-      {
-        id: 0,
-        isHuman: true,
-        civ: null,
-        name: settings.playerName,
-        color: settings.playerColor,
-        alive: true,
-        goods,
-        explored: map.tiles.map(() => false),
-      },
-    ],
-    buildings: [{ id: 1, type: 'cityCenter', owner: 0, hex: start, paused: false }],
+    players: humans.map((h, id) => ({
+      id,
+      isHuman: true,
+      civ: null,
+      name: h.name,
+      color: h.color,
+      alive: true,
+      // The first human gets the (test-mode aware) start goods; the others the normal ones.
+      goods: id === 0 ? goods : { ...emptyStock(), ...economyConfig.startGoods },
+      explored: map.tiles.map(() => false),
+      eventsSeen: 0,
+    })),
+    buildings: [],
     roads: map.tiles.map(() => false),
     territory,
-    cities: [
-      {
-        id: 1,
-        owner: 0,
-        center: start,
-        level: 'settlement',
-        residents: populationConfig.startResidents,
-        nameIndex: 0,
-      },
-    ],
+    cities: [],
     tileCity: map.tiles.map(() => -1),
     units: [],
     training: [],
-    nextId: 2,
+    nextId: 1,
     lastReport: null,
     events: [],
     result: null,
   };
-  claimTerritory(state, start, BUILDINGS.cityCenter.territoryRadius, 0, 1);
+  // Start cities of the humans (ids 1.. in order; with one human: building id 1, as always).
+  humans.forEach((_, id) => {
+    createCity(state, id, starts[id], populationConfig.startResidents);
+  });
   if (aiCount > 0) {
     // Which civilizations play: a deterministic shuffle with the state RNG.
     const civs = shuffle(gameRng, [...CIV_IDS]).slice(0, aiCount);
-    // Colors: the ones the human did not take, in ascending order.
+    // Colors: the ones no human took, in ascending order.
     const colors = Array.from({ length: gameConfig.playerColorCount }, (_, i) => i).filter(
-      (c) => c !== settings.playerColor,
+      (c) => !taken.includes(c),
     );
     civs.forEach((civ, i) => {
-      const id = i + 1;
+      const id = humanCount + i;
       state.players.push({
         id,
         isHuman: false,
@@ -359,6 +395,7 @@ export function createGameState(
         alive: true,
         goods: { ...emptyStock(), ...economyConfig.startGoods },
         explored: map.tiles.map(() => false),
+        eventsSeen: 0,
       });
       createCity(state, id, starts[id], populationConfig.startResidents);
     });
@@ -410,6 +447,7 @@ function addPassiveEnemy(state: GameState, humanCenter: Hex): void {
     alive: true,
     goods: emptyStock(),
     explored: state.map.tiles.map(() => false),
+    eventsSeen: 0,
   });
   createCity(state, 1, center, populationConfig.startResidents);
   const spearman = UNITS.spearman;
