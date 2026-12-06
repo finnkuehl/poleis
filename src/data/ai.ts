@@ -27,7 +27,10 @@ export const aiConfig = {
   peaceUntilTurn: 15,
   // An AI civilization places its world wonder only from this turn on (like the peace time, this
   // is AI-only: the human may build it whenever they can).
-  wonderFromTurn: 70,
+  wonderFromTurn: 76,
+  // From this many turns before `wonderFromTurn` on, an AI with a Metropolis does not sell the
+  // goods the wonder costs (it is expensive and has to be collected first).
+  wonderSaveLead: 20,
 
   // Personality of an AI that plays the human's civilization (no civ). Test mode only (`&watch`).
   watchPersonality: 'builder' as Personality,
@@ -73,6 +76,9 @@ export const aiConfig = {
     // would normally be built.
     barracksCramped: 160,
     wonder: 250,
+    // Tearing down one house of a Metropolis to make room for the wonder (all goods are ready, but
+    // the land is full). Above `wonder`, so it happens before other wishes take the freed tile.
+    wonderMakeRoom: 260,
     // Border towers: to reach terrain a wished building needs / when plains run out / to grow.
     towerForTerrain: 0.9, // x the utility of the wish that is stuck
     towerForPlains: 110,

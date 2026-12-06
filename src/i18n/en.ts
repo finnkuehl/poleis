@@ -119,6 +119,8 @@ export const en = {
     badgeLabel: '{n} warnings, tap to list',
     cityFull: '{city} is full \u2013 build a house',
     foodRunsOut: 'Food runs out in {turns} \u2013 build a farm or fishery',
+    // Added to the two lines above while the player has a working marketplace.
+    buyFoodHint: ' \u2013 or buy grain at the market',
     foodRunsOutNow: 'Food runs out this turn \u2013 build a farm or fishery',
     payRunsOut: "Soldiers' pay runs out in {turns}",
     payRunsOutNow: "Soldiers' pay runs out this turn",

@@ -3,6 +3,7 @@ import { applyAction } from '../core/actions';
 import { neighbors } from '../core/hex';
 import type { GameState } from '../core/state';
 import { addBuilding, addCity, at, makeTestState } from '../core/testing';
+import { wonderConfig } from '../data';
 import { buildContext } from './context';
 import { wonderCandidates } from './wonder';
 
@@ -25,7 +26,7 @@ function setup(): GameState {
   const rows = Array.from({ length: 9 }, () => 'ppppppppp');
   const s = makeTestState(rows, { goods: { wood: 50, stone: 50 } });
   const center = at(4, 4);
-  addCity(s, center, { residents: 8, level: 'metropolis', radius: 3 });
+  addCity(s, center, { residents: 11, level: 'metropolis', radius: 3 });
   // All around the city center (so all are connected): a farm (food), a woodcutter, a quarry,
   // a marketplace, a sawmill and, built last, the unfinished wonder.
   const ring = neighbors(center);
@@ -43,7 +44,7 @@ const pausedTypes = (s: GameState): string[] =>
 describe('wonder crew', () => {
   it('pauses the lowest-value non-food buildings until the wonder has its crew', () => {
     const s = setup();
-    // 8 residents, 6 needed by the other buildings: only 2 are free, the wonder needs 4.
+    // 11 residents, 7 needed by the other buildings: only 4 are free, the wonder needs 6.
     const before = buildContext(s, 0);
     const wonder = s.buildings.find((b) => b.type === 'wonder')!;
     expect(before.statusOf.get(wonder.id)).toBe('missingWorkers');
@@ -69,7 +70,7 @@ describe('wonder crew', () => {
     const { state: paused } = applyAll(setup());
     expect(pausedTypes(paused)).toHaveLength(2);
     const done = structuredClone(paused);
-    done.buildings.find((b) => b.type === 'wonder')!.progress = 5;
+    done.buildings.find((b) => b.type === 'wonder')!.progress = wonderConfig.buildTurns;
     const { state, applied } = applyAll(done);
     expect(applied).toBe(2);
     expect(pausedTypes(state)).toEqual([]);
@@ -77,7 +78,7 @@ describe('wonder crew', () => {
 
   it('does nothing when the wonder already has its workers', () => {
     const s = setup();
-    s.cities[0].residents = 12;
+    s.cities[0].residents = 14;
     expect(wonderCandidates(buildContext(s, 0))).toEqual([]);
   });
 });

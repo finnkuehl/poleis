@@ -10,7 +10,7 @@ import {
   type Stock,
   type UnitId,
 } from '../../data';
-import { neighbors } from '../hex';
+import { neighbors, type Hex } from '../hex';
 import { tileIndex } from '../map';
 import type { GameState, PlayerId } from '../state';
 import type { RuleError } from './errors';
@@ -91,12 +91,19 @@ export function spawnUnits(state: GameState, player: PlayerId): number {
     if (!barracks) continue;
     const def = UNITS[order.unit];
     // (The order is not checked against `trainedIn` again: an old barracks order still finishes.)
-    // Land units: the barracks/city center tile or a free walkable tile next to it.
-    // Ships: a free water tile next to the harbor.
-    const spot =
-      def.domain === 'sea'
-        ? neighbors(barracks.hex).find((h) => isFreeWater(state, h))
-        : [barracks.hex, ...neighbors(barracks.hex)].find((h) => isFreeLand(state, h));
+    // Land units: a free walkable tile next to the training building (first one in the owner's
+    // territory, then any), in the fixed neighbor order; the building's own tile (it would block
+    // the building) only when no neighbor is free. Ships: a free water tile next to the harbor.
+    let spot: Hex | undefined;
+    if (def.domain === 'sea') {
+      spot = neighbors(barracks.hex).find((h) => isFreeWater(state, h));
+    } else {
+      const free = neighbors(barracks.hex).filter((h) => isFreeLand(state, h));
+      spot =
+        free.find((h) => ownerAt(state, h) === player) ??
+        free[0] ??
+        (isFreeLand(state, barracks.hex) ? barracks.hex : undefined);
+    }
     if (!spot) {
       waiting.push(order);
       continue;

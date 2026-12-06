@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../actions';
 import { createGameState, type GameState } from '../state';
+import { neighbors } from '../hex';
+import { tileIndex } from '../map';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
 import { endTurn } from '../turn';
 
@@ -60,28 +62,22 @@ describe('train', () => {
     expect(s.cities[0].residents).toBe(4);
   });
 
-  it('the settler appears next turn on the city center tile or next to it', () => {
+  it('the settler appears next turn on a free tile next to the city center', () => {
     const { s, city } = world({ residents: 5 });
     const res = train(s, city, 'settler');
     if (!res.ok) throw new Error('failed');
     expect(res.state.units).toHaveLength(0);
     const next = endTurn(res.state);
     const settler = next.units.find((u) => u.type === 'settler');
-    expect(settler).toMatchObject({ owner: 0, hex: at(2, 2) });
-    // With the center tile taken, it appears on a free neighbor.
-    const blocked = train(s, city, 'settler');
-    if (!blocked.ok) throw new Error('failed');
-    addUnit(blocked.state, 'scout', at(2, 2));
-    const other = endTurn(blocked.state).units.find((u) => u.type === 'settler');
-    expect(other).toBeDefined();
-    expect(other!.hex).not.toEqual(at(2, 2));
+    // Not on the city center tile (it would block the city), but right next to it.
+    expect(settler).toMatchObject({ owner: 0, hex: neighbors(at(2, 2))[0] });
   });
 
   it('a settler already queued at a barracks (old save) still finishes', () => {
     const { s, barracks } = world();
     s.training.push({ barracksId: barracks, unit: 'settler', owner: 0 });
     const next = endTurn(s);
-    expect(next.units.find((u) => u.type === 'settler')).toMatchObject({ hex: at(1, 2) });
+    expect(next.units.find((u) => u.type === 'settler')?.hex).toEqual(neighbors(at(1, 2))[0]);
   });
 
   it('allows one order per barracks per turn', () => {
@@ -110,44 +106,63 @@ describe('train', () => {
     });
   });
 
-  it('the unit appears next turn on the barracks tile', () => {
+  it('the unit appears next turn next to the barracks, not on its tile', () => {
     const { s, barracks } = world();
     const res = train(s, barracks, 'spearman');
     if (!res.ok) throw new Error('failed');
     const next = endTurn(res.state);
     expect(next.units).toHaveLength(1);
-    expect(next.units[0]).toMatchObject({ type: 'spearman', hex: at(1, 2), hp: 10, movesLeft: 1 });
+    expect(next.units[0]).toMatchObject({
+      type: 'spearman',
+      hex: neighbors(at(1, 2))[0],
+      hp: 10,
+      movesLeft: 1,
+    });
     expect(next.training).toEqual([]);
     expect(next.lastReport?.units.spawned).toBe(1);
   });
 
-  it('uses a free neighbor if the barracks tile is taken, waits if all are blocked', () => {
+  it('prefers a free neighbor inside its own territory, in a fixed order', () => {
     const { s, barracks } = world();
     const res = train(s, barracks, 'spearman');
     if (!res.ok) throw new Error('failed');
-    const blocker = addUnit(res.state, 'scout', at(1, 2));
-    const next = endTurn(res.state);
-    const fresh = next.units.find((u) => u.type === 'spearman');
-    expect(fresh).toBeDefined();
-    expect(fresh!.hex).not.toEqual(at(1, 2));
+    const ring = neighbors(at(1, 2));
+    // First neighbor in the fixed order when it is free and inside the territory.
+    expect(endTurn(structuredClone(res.state)).units[0].hex).toEqual(ring[0]);
+    // A neighbor outside the territory only comes after those inside.
+    const outside = structuredClone(res.state);
+    outside.territory[tileIndex(outside.map, ring[0])] = -1;
+    expect(endTurn(outside).units[0].hex).toEqual(ring[1]);
+    // A taken neighbor is skipped.
+    const taken = structuredClone(res.state);
+    addUnit(taken, 'scout', ring[0]);
+    expect(endTurn(taken).units.find((u) => u.type === 'spearman')?.hex).toEqual(ring[1]);
+    // Only foreign-territory neighbors are free: the first of them is used.
+    const foreign = structuredClone(res.state);
+    for (const h of ring) foreign.territory[tileIndex(foreign.map, h)] = -1;
+    expect(endTurn(foreign).units[0].hex).toEqual(ring[0]);
+  });
 
-    // Block the tile and all six neighbors with units that eat nothing special (stock is rich).
-    const { s: s2, barracks: b2 } = world();
-    const r2 = train(s2, b2, 'spearman');
-    if (!r2.ok) throw new Error('failed');
-    const st = r2.state;
-    const around = [at(1, 2), at(0, 2), at(2, 2), at(0, 1), at(1, 1), at(0, 3), at(1, 3)];
-    for (const h of around) addUnit(st, 'spearman', h, { owner: 1 });
+  it('uses the barracks tile only if no neighbor is free, waits if that is taken too', () => {
+    const { s, barracks } = world();
+    const res = train(s, barracks, 'spearman');
+    if (!res.ok) throw new Error('failed');
+    // Block all six neighbors with enemy units.
+    const st = res.state;
+    for (const h of neighbors(at(1, 2))) addUnit(st, 'spearman', h, { owner: 1 });
+    const onTile = endTurn(structuredClone(st));
+    expect(onTile.units.find((u) => u.owner === 0)?.hex).toEqual(at(1, 2));
+    // The barracks tile is taken, too: the order waits.
+    addUnit(st, 'spearman', at(1, 2), { owner: 1 });
     const waiting = endTurn(st);
     expect(waiting.units.filter((u) => u.owner === 0)).toHaveLength(0);
     expect(waiting.training).toHaveLength(1);
-    // Free a tile: it appears next turn.
+    // Free the barracks tile: it appears next turn.
     waiting.units = waiting.units.filter(
       (u) => !(u.owner === 1 && u.hex.q === at(1, 2).q && u.hex.r === at(1, 2).r),
     );
     const later = endTurn(waiting);
     expect(later.units.filter((u) => u.owner === 0)).toHaveLength(1);
-    expect(blocker).toBeGreaterThan(0);
   });
 });
 

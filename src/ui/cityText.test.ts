@@ -123,10 +123,21 @@ describe('advanceBlockReason', () => {
 });
 
 describe('tradeRows', () => {
-  it('shows only goods you have, never drachmas', () => {
-    const stock = { ...emptyStock(), wood: 5, grain: 1, drachmas: 10 };
+  it('shows only goods you have, never drachmas (food is always listed)', () => {
+    const stock = { ...emptyStock(), wood: 5, stone: 1, drachmas: 10 };
     const rows = tradeRows(stock, true, false);
-    expect(rows.map((r) => r.good)).toEqual(['wood', 'grain']);
+    expect(rows.map((r) => r.good)).toEqual(['wood', 'stone', 'grain', 'fish']);
+  });
+  it('lists grain and fish even with 0 stock, so a starving player can buy food', () => {
+    const rows = tradeRows(emptyStock(), true, false);
+    expect(rows.map((r) => r.good)).toEqual(['grain', 'fish']);
+    expect(rows[0]).toMatchObject({ amount: 0, canBuy: false });
+  });
+  it('lists a good with 0 stock while its stock shrinks per turn', () => {
+    const nets = { oil: -2, wood: 3 };
+    const rows = tradeRows(emptyStock(), true, false, nets);
+    expect(rows.map((r) => r.good)).toContain('oil');
+    expect(rows.map((r) => r.good)).not.toContain('wood');
   });
   it('shows all goods on request, without drachmas', () => {
     const rows = tradeRows(emptyStock(), true, true);
@@ -135,11 +146,12 @@ describe('tradeRows', () => {
   });
   it('enables selling with the sell amount and buying with enough drachmas', () => {
     const stock = { ...emptyStock(), wood: 2, grain: 1, drachmas: 3 };
-    const [wood, grain] = tradeRows(stock, true, false);
+    const wood = tradeRows(stock, true, false).find((r) => r.good === 'wood');
+    const grain = tradeRows(stock, true, false).find((r) => r.good === 'grain');
     expect(wood).toMatchObject({ canSell: true, canBuy: true });
     expect(grain).toMatchObject({ canSell: false, canBuy: true });
     const poor = tradeRows({ ...stock, drachmas: 2 }, true, false);
-    expect(poor[0]?.canBuy).toBe(false);
+    expect(poor.find((r) => r.good === 'wood')?.canBuy).toBe(false);
   });
   it('disables everything when trading is not enabled', () => {
     const stock = { ...emptyStock(), wood: 5, drachmas: 10 };
