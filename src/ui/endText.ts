@@ -34,9 +34,15 @@ export function endText(state: GameState, viewer: PlayerId): EndText | null {
       break;
   }
   if (result.winner === null && result.reason !== 'eliminated') reason = en.endScreen.reasonUnknown;
+  // Several humans: the winning human is named, since the device was shared.
+  const humanCount = state.players.filter((p) => p.isHuman).length;
+  const namedWinner = victory && humanCount > 1 && result.winner !== null;
+  const victoryTitle = namedWinner
+    ? fill(en.endScreen.victoryNamed, { name: winner })
+    : en.endScreen.victory;
   return {
     victory,
-    title: victory ? en.endScreen.victory : en.endScreen.defeat,
+    title: victory ? victoryTitle : en.endScreen.defeat,
     reason: fill(reason, { civ: winner, turns }),
   };
 }

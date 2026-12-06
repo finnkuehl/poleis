@@ -7,6 +7,13 @@ import type { GameSettings } from '../core/state';
 import { buildingIcon } from './art';
 import { brandLogo } from './brand';
 import { button, el } from './dom';
+import {
+  clampRivals,
+  defaultColors,
+  lowestFreeColor,
+  pickColor,
+  rivalOptions,
+} from './hotseatSetup';
 import { PLAYER_COLOR_COUNT, playerColorName, playerCssColor } from './playerColors';
 import { findSave, savedAtText, saveSummaryText } from './saveText';
 import { drawSeedPreview, previewAspect } from './seedPreview';
@@ -123,7 +130,12 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   screen.hidden = true;
   screen.setAttribute('aria-label', en.gameTitle);
 
-  let color = gameConfig.defaultSettings.humans[0].color;
+  // The humans of the new game: up to `maxHumans` slots, the first `count` of them play. The
+  // colors are always different (picking a taken one swaps).
+  let count = 1;
+  const colors = defaultColors(gameConfig.maxHumans);
+  const names: string[] = Array.from({ length: gameConfig.maxHumans }, () => '');
+  const color = (): number => colors[0];
 
   // ---- Left: title and the map card with miniatures standing on its front edge ----
   const hero = el('div', 'start-menu__hero');
@@ -144,7 +156,7 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   const canvas = el('canvas', 'start-menu__canvas');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', en.startMenu.previewLabel);
-  const vignette = createVignette(playerCssColor(color));
+  const vignette = createVignette(playerCssColor(color()));
   board.append(canvas, vignette.root);
   const caption = el('figcaption', 'start-menu__caption');
   previewBox.append(board, caption);
@@ -178,7 +190,25 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   form.noValidate = true;
   form.appendChild(el('h2', 'start-menu__section', en.startMenu.newGameTitle));
 
-  // Name
+  // Number of players (hot-seat: several humans share the device)
+  const players = segmented(
+    en.startMenu.playersLabel,
+    Array.from({ length: gameConfig.maxHumans }, (_, i) => ({
+      value: String(i + 1),
+      label: String(i + 1),
+    })),
+    String(count),
+    (value) => {
+      const before = count;
+      count = Number(value);
+      // New players take the lowest color nobody has yet.
+      for (let i = before; i < count; i++) colors[i] = lowestFreeColor(colors.slice(0, i));
+      buildRivals();
+      syncPlayers();
+    },
+  );
+
+  // One player: name and color as always
   const nameField = el('div', 'field');
   const nameId = `start-name-${uid++}`;
   const nameLabel = el('label', 'field__label', en.startMenu.nameLabel);
@@ -189,45 +219,108 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   nameInput.maxLength = NAME_MAX_LENGTH;
   nameInput.placeholder = en.defaultPlayerName;
   nameInput.autocomplete = 'off';
+  nameInput.addEventListener('input', () => {
+    names[0] = nameInput.value;
+  });
   nameField.append(nameLabel, nameInput);
 
-  // Color (the miniatures on the map card follow it)
+  /** Radio swatches for the color of player `index`; `sync` shows the current color. */
+  function swatchGroup(index: number): { root: HTMLElement; sync(): void } {
+    const root = el('div', 'swatches');
+    const group = `start-${uid++}`;
+    const inputs: HTMLInputElement[] = [];
+    for (let i = 0; i < PLAYER_COLOR_COUNT; i++) {
+      const label = el('label', 'swatch');
+      const input = el('input', 'swatch__input');
+      input.type = 'radio';
+      input.name = group;
+      input.value = String(i);
+      input.setAttribute('aria-label', playerColorName(i));
+      input.addEventListener('change', () => {
+        const next = pickColor(colors.slice(0, count), index, i);
+        next.forEach((c, k) => (colors[k] = c));
+        syncPlayers();
+      });
+      const dot = el('span', 'swatch__dot');
+      dot.style.background = playerCssColor(i);
+      dot.title = playerColorName(i);
+      label.append(input, dot);
+      root.appendChild(label);
+      inputs.push(input);
+    }
+    return {
+      root,
+      sync() {
+        inputs.forEach((input, i) => (input.checked = i === colors[index]));
+      },
+    };
+  }
+
+  // Color (the miniatures on the map card follow player 1's)
   const colorField = el('fieldset', 'field');
   colorField.appendChild(el('legend', 'field__label', en.startMenu.colorLabel));
-  const swatches = el('div', 'swatches');
-  const colorGroup = `start-${uid++}`;
-  const colorName = el('p', 'field__hint', playerColorName(color));
-  for (let i = 0; i < PLAYER_COLOR_COUNT; i++) {
-    const label = el('label', 'swatch');
-    const input = el('input', 'swatch__input');
-    input.type = 'radio';
-    input.name = colorGroup;
-    input.value = String(i);
-    input.checked = i === color;
-    input.setAttribute('aria-label', playerColorName(i));
-    input.addEventListener('change', () => {
-      color = i;
-      colorName.textContent = playerColorName(i);
-      vignette.setColor(playerCssColor(i));
-    });
-    const dot = el('span', 'swatch__dot');
-    dot.style.background = playerCssColor(i);
-    dot.title = playerColorName(i);
-    label.append(input, dot);
-    swatches.appendChild(label);
-  }
-  colorField.append(swatches, colorName);
+  const singleSwatches = swatchGroup(0);
+  const colorName = el('p', 'field__hint', playerColorName(color()));
+  colorField.append(singleSwatches.root, colorName);
 
-  // Rivals
-  const rivals = segmented(
-    en.startMenu.rivalsLabel,
-    Array.from({ length: gameConfig.maxAiCount }, (_, i) => ({
-      value: String(i + 1),
-      label: String(i + 1),
-    })),
-    String(gameConfig.menuDefaultAiCount),
-    () => undefined,
-  );
+  // Several players: one compact row each (name and the four colors)
+  const playerRows = el('div', 'player-rows');
+  const rowSyncs: (() => void)[] = [];
+  const rowEls: HTMLElement[] = [];
+  for (let i = 0; i < gameConfig.maxHumans; i++) {
+    const row = el('fieldset', 'field player-row');
+    row.appendChild(el('legend', 'field__label', fill(en.startMenu.playerLegend, { n: i + 1 })));
+    const line = el('div', 'player-row__line');
+    const input = el('input', 'text-input');
+    input.type = 'text';
+    input.maxLength = NAME_MAX_LENGTH;
+    input.placeholder = fill(en.defaultHumanName, { n: i + 1 });
+    input.setAttribute('aria-label', fill(en.startMenu.playerNameLabel, { n: i + 1 }));
+    input.autocomplete = 'off';
+    input.addEventListener('input', () => {
+      names[i] = input.value;
+    });
+    const swatches = swatchGroup(i);
+    line.append(input, swatches.root);
+    row.appendChild(line);
+    playerRows.appendChild(row);
+    rowEls.push(row);
+    rowSyncs.push(() => {
+      swatches.sync();
+      if (input.value !== names[i]) input.value = names[i];
+    });
+  }
+
+  /** Shows the fields that fit the number of players and the current colors. */
+  function syncPlayers(): void {
+    const several = count > 1;
+    nameField.hidden = several;
+    colorField.hidden = several;
+    playerRows.hidden = !several;
+    rowEls.forEach((row, i) => (row.hidden = i >= count));
+    if (nameInput.value !== names[0]) nameInput.value = names[0];
+    singleSwatches.sync();
+    rowSyncs.forEach((sync) => sync());
+    colorName.textContent = playerColorName(color());
+    vignette.setColor(playerCssColor(color()));
+  }
+
+  // Rivals: the choices depend on the number of players, so the control is rebuilt when it changes.
+  let rivalCount: number = gameConfig.menuDefaultAiCount;
+  const rivalsHost = el('div', 'rivals-host');
+  function buildRivals(): void {
+    rivalCount = clampRivals(rivalCount, count);
+    const control = segmented(
+      en.startMenu.rivalsLabel,
+      rivalOptions(count).map((n) => ({ value: String(n), label: String(n) })),
+      String(rivalCount),
+      (value) => {
+        rivalCount = Number(value);
+      },
+    );
+    rivalsHost.replaceChildren(control.root);
+  }
+  buildRivals();
 
   /** The seed the preview shows and the game gets; an empty field uses the seed the menu opened with. */
   const currentSeed = (): string => normalizeSeed(seedInput.value) || normalizeSeed(opts.seed);
@@ -333,9 +426,11 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   const foundBtn = button('btn btn--primary start-menu__found', en.startMenu.found);
   foundBtn.type = 'submit';
   form.append(
+    players.root,
     nameField,
     colorField,
-    rivals.root,
+    playerRows,
+    rivalsHost,
     size.root,
     seedField,
     victoryField,
@@ -346,10 +441,13 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
     e.preventDefault();
     const settings: GameSettings = {
       ...gameConfig.defaultSettings,
-      aiCount: Number(rivals.value()),
+      aiCount: rivalCount,
       mapSize: currentSize(),
       victory: { ...victory },
-      humans: [{ name: nameInput.value.trim().slice(0, NAME_MAX_LENGTH), color }],
+      humans: Array.from({ length: count }, (_, i) => ({
+        name: names[i].trim().slice(0, NAME_MAX_LENGTH),
+        color: colors[i],
+      })),
     };
     opts.onNewGame(settings, currentSeed());
   });
@@ -360,6 +458,7 @@ export function createStartMenu(root: HTMLElement, opts: StartMenuOptions): Star
   screen.appendChild(inner);
   root.appendChild(screen);
   applyAspect();
+  syncPlayers();
 
   function setSaves(saves: SaveListEntry[]): void {
     const auto = findSave(saves, 'auto');

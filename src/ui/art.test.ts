@@ -126,6 +126,19 @@ describe('player colors', () => {
     expect(c.byId).toEqual({ 0: playerCssColor(2), 1: playerCssColor(0) });
   });
 
+  it('takes the color of the given viewer as the own color', () => {
+    const two = [
+      { id: 0, color: 2, isHuman: true },
+      { id: 1, color: 3, isHuman: true },
+      { id: 2, color: 0, isHuman: false },
+    ];
+    expect(artColorsOf(two, 1).own).toBe(playerCssColor(3));
+    expect(artColorsOf(two).own).toBe(playerCssColor(2));
+    // An AI or unknown viewer falls back to the first human.
+    expect(artColorsOf(two, 2).own).toBe(playerCssColor(2));
+    expect(artColorsOf(two, 9).own).toBe(playerCssColor(2));
+  });
+
   it('falls back to Tyrian purple without a human', () => {
     expect(artColorsOf([{ id: 1, color: 3, isHuman: false }]).own).toBe(playerCssColor(0));
   });

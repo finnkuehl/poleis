@@ -20,6 +20,22 @@ describe('civName', () => {
     expect(civName(createGameState('s'), 0)).toBe(en.defaultPlayerName);
   });
 
+  it('names an unnamed human "Player N" when several humans play', () => {
+    const state = createGameState('s', {
+      settings: {
+        aiCount: 1,
+        humans: [
+          { name: '', color: 0 },
+          { name: 'Ada', color: 1 },
+          { name: ' ', color: 2 },
+        ],
+      },
+    });
+    expect(civName(state, 0)).toBe('Player 1');
+    expect(civName(state, 1)).toBe('Ada');
+    expect(civName(state, 2)).toBe('Player 3');
+  });
+
   it('uses the civilization name for AIs and a fixed name for the test enemy', () => {
     const state = createGameState('s', { settings: { aiCount: 2 } });
     for (const p of state.players.filter((q) => !q.isHuman)) {

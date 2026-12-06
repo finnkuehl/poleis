@@ -5,6 +5,8 @@ import { claimTerritory } from '../core/rules/territory';
 import { updateAllExplored } from '../core/rules/vision';
 import type { GameState } from '../core/state';
 import { CITY_LEVEL_DEFS, type CityLevel } from '../data';
+import { en } from '../i18n/en';
+import { fill } from '../i18n/format';
 
 /** Current save format version. Bump it and add a step to MIGRATIONS when the state changes. */
 export const SAVE_VERSION = 7;
@@ -252,7 +254,7 @@ function summarize(state: GameState): SaveSummary {
   // Several humans: the names joined; an empty name becomes "Player N".
   const names =
     humans.length > 1
-      ? humans.map((h, i) => h.name.trim() || `Player ${i + 1}`).join(' & ')
+      ? humans.map((h, i) => h.name.trim() || fill(en.defaultHumanName, { n: i + 1 })).join(' & ')
       : (humans[0]?.name ?? '');
   return {
     turn: state.turn,

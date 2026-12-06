@@ -53,7 +53,9 @@ describe('createGameState with several humans', () => {
     expect(many.players).toHaveLength(4);
     const two = createGameState('hot', { settings: { aiCount: 3, humans: humans.slice(0, 2) } });
     expect(two.players).toHaveLength(4);
-    expect(two.settings.aiCount).toBe(3);
+    // 2 humans + 3 AIs asked = 2 AIs play; the settings say so.
+    expect(two.settings.aiCount).toBe(2);
+    expect(four.settings.aiCount).toBe(0);
   });
 
   it('duplicate colors: later humans take the lowest free one', () => {

@@ -5,11 +5,22 @@ import { wonderConfig } from '../data';
 import { en } from '../i18n/en';
 import { fill } from '../i18n/format';
 
+/**
+ * Name of a human who typed none: "Player N" (N = place among the humans) when several humans
+ * play, else the usual default name.
+ */
+function defaultHumanName(state: GameState, player: PlayerId): string {
+  const humans = state.players.filter((p) => p.isHuman);
+  if (humans.length < 2) return en.defaultPlayerName;
+  const index = humans.findIndex((p) => p.id === player);
+  return fill(en.defaultHumanName, { n: index + 1 });
+}
+
 /** Display name of a civilization: the human's typed (or default) name, an AI's civilization, the test enemy. */
 export function civName(state: GameState, player: PlayerId): string {
   const p = state.players.find((q) => q.id === player);
   if (!p) return '';
-  if (p.isHuman) return p.name.trim() || en.defaultPlayerName;
+  if (p.isHuman) return p.name.trim() || defaultHumanName(state, p.id);
   if (p.civ) return en.civs[p.civ];
   return isPassive(p) ? en.passiveEnemyName : p.name;
 }

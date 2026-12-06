@@ -329,6 +329,8 @@ export function createGameState(
           Math.floor(settings.aiCount),
         ),
       );
+  // The settings keep the number of AIs that really play (e.g. 2 humans + 3 asked = 2).
+  settings.aiCount = aiCount;
   const { map, rng } = generateMap(seedFromText(seedText), MAP_SIZES[settings.mapSize]);
   const goods = emptyStock();
   for (const [id, amount] of Object.entries(

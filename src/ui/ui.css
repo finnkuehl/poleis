@@ -2091,6 +2091,117 @@
   font-size: 14px;
 }
 
+/* Hot-seat: one compact row per human (name + the four colors), 44 px touch targets. */
+.player-rows {
+  display: grid;
+  gap: 12px;
+}
+.player-rows[hidden],
+.player-row[hidden] {
+  display: none;
+}
+.player-row__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.player-row__line .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.player-row__line .swatches {
+  flex: none;
+  gap: 2px;
+}
+.player-row__line .swatch__dot {
+  width: 44px;
+  height: 44px;
+}
+
+/* ---------- Handover screen (hot-seat): hides the map between two humans' turns ---------- */
+.handover {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + var(--safe-top)) calc(24px + var(--safe-right))
+    calc(24px + var(--safe-bottom)) calc(24px + var(--safe-left));
+  overflow-y: auto;
+  background:
+    radial-gradient(120% 80% at 20% 0%, var(--night-light) 0%, rgba(31, 74, 94, 0) 60%),
+    var(--night);
+  color: var(--marble);
+  pointer-events: auto;
+  touch-action: none;
+  animation: handover-in 320ms ease-out;
+}
+.handover[hidden] {
+  display: none;
+}
+.handover__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 360px;
+  text-align: center;
+}
+.handover__seal {
+  box-sizing: border-box;
+  width: 112px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 6px solid var(--seal-color, var(--marble));
+  background: rgba(18, 48, 63, 0.6);
+  box-shadow: inset 0 0 22px rgba(215, 166, 64, 0.35);
+}
+.handover__mark {
+  width: 56px;
+  height: 56px;
+}
+.handover__title {
+  margin: 6px 0 0;
+  font: 400 40px/1.1 var(--font-serif);
+  color: var(--marble);
+  overflow-wrap: anywhere;
+}
+.handover__turn {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--flame);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.handover__hint {
+  margin: 0 0 8px;
+  color: rgba(236, 238, 232, 0.8);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.handover__start {
+  min-width: 200px;
+  min-height: 48px;
+}
+@keyframes handover-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .handover {
+    animation: none;
+  }
+}
+
 @media (min-width: 700px) {
   .start-menu__inner {
     grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
