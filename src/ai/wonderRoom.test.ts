@@ -5,6 +5,7 @@ import type { GameState } from '../core/state';
 import { aiConfig, BUILDINGS } from '../data';
 import { buildContext } from './context';
 import { GENERATORS } from './generators';
+import { takeAiTurn } from './turn';
 import { wonderCandidates } from './wonder';
 
 const CENTER = at(2, 2);
@@ -54,6 +55,27 @@ describe('AI makes room for the wonder', () => {
     s.buildings = s.buildings.filter((b) => b !== house);
     expect(wonderCandidates(buildContext(s, 0))).toEqual([]);
   });
+});
+
+describe('AI gives the freed tile to the wonder', () => {
+  it.each(['athens', 'sparta'] as const)(
+    '%s (wonder weight 0.6) with food short: one house goes, the wonder takes its tile',
+    (civ) => {
+      const s = fullCity();
+      s.players[0].civ = civ;
+      s.players[0].goods.drachmas = 5000;
+      const done: string[] = [];
+      takeAiTurn(s, 0, {
+        onAction: (c) => {
+          const a = c.action;
+          if (a?.type === 'demolish') done.push('demolish');
+          else if (a?.type === 'build') done.push(`build:${a.building}`);
+        },
+      });
+      expect(done.filter((x) => x === 'demolish')).toHaveLength(1);
+      expect(done[done.indexOf('demolish') + 1]).toBe('build:wonder');
+    },
+  );
 });
 
 describe('AI keeps the wonder goods', () => {

@@ -17,13 +17,26 @@ import type { Candidate } from './types';
 const M = aiConfig.military;
 
 /**
+ * The wonder is due: allowed by the turn, a Metropolis exists, no wonder yet and all its goods
+ * are in stock. Then its placement wish (economy.ts) outranks every other building wish, so a
+ * tile freed for it is not taken by something else.
+ */
+export function wonderDue(ctx: AiContext): boolean {
+  return (
+    ctx.count.wonder === 0 &&
+    ctx.turn >= aiConfig.wonderFromTurn &&
+    ctx.cities.some((c) => c.city.level === 'metropolis') &&
+    canAfford(ctx.stock, BUILDINGS.wonder.cost)
+  );
+}
+
+/**
  * The land is usually full when the wonder is due. If the goods are ready, a Metropolis exists
  * but no free tile is left, the AI tears down one house of a Metropolis (the one closest to the
  * city center, so a road is near) to make room: the wonder is worth far more than one house.
  */
 function makeRoomCandidates(ctx: AiContext): Candidate[] {
-  if (ctx.count.wonder > 0 || ctx.turn < aiConfig.wonderFromTurn) return [];
-  if (!canAfford(ctx.stock, BUILDINGS.wonder.cost)) return [];
+  if (!wonderDue(ctx)) return [];
   if (ctx.placements('wonder').length > 0) return [];
   let best: { hex: (typeof ctx.ownBuildings)[number]['hex']; dist: number; id: number } | null =
     null;
