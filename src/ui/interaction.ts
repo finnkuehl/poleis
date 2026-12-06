@@ -354,16 +354,17 @@ export async function createGame(
     onEndTurn: (tapTime) => {
       // Taps made while a turn was running arrive queued afterwards: ignore them. Also ignore
       // End turn while the city-lost notice waits for its OK.
-      if (turnRunning || isStaleEndTurnTap(tapTime, turnFinishedAt) || confirm.isStickyOpen()) {
+      if (confirm.isStickyOpen()) return;
+      // Watch mode: the button only pauses/resumes, so a queued tap is harmless.
+      if (watch && !state.result) {
+        resetToIdle();
+        toggleWatchPause();
         return;
       }
+      if (turnRunning || isStaleEndTurnTap(tapTime, turnFinishedAt)) return;
       resetToIdle();
       if (state.result) {
         endScreen.show(state, endViewer());
-        return;
-      }
-      if (watch) {
-        toggleWatchPause();
         return;
       }
       endTurn();

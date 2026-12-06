@@ -75,10 +75,16 @@ export const aiConfig = {
     // The barracks of a cramped civilization (see `crampedFreePlains`), before the turn it
     // would normally be built.
     barracksCramped: 160,
+    // The wonder before its goods are ready (multiplied by the personality weight, so only
+    // 150 for weight 0.6).
     wonder: 250,
+    // The wonder once it is due (goods ready): replaces `wonder` and ignores the personality
+    // weight. Above every other building wish (the highest are about 340), so the wonder gets
+    // any tile that frees up.
+    wonderDue: 400,
     // Tearing down one house of a Metropolis to make room for the wonder (all goods are ready, but
-    // the land is full). Above `wonder`, so it happens before other wishes take the freed tile.
-    wonderMakeRoom: 260,
+    // the land is full). Above `wonderDue`, so it happens first.
+    wonderMakeRoom: 410,
     // Border towers: to reach terrain a wished building needs / when plains run out / to grow.
     towerForTerrain: 0.9, // x the utility of the wish that is stuck
     towerForPlains: 110,

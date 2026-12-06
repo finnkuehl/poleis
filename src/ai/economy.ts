@@ -36,6 +36,7 @@ import { freePlainsOf, isCramped } from './settle';
 import { viewOf } from './view';
 import { bronzeForUnits, canBuyFood, keepsAdvanceGoods, settlerWanted } from './training';
 import type { Candidate } from './types';
+import { wonderDue } from './wonder';
 
 const U = aiConfig.utility;
 
@@ -458,7 +459,13 @@ function optionalWishes(g: Gen): void {
     ctx.cities.some((c) => c.city.level === 'metropolis')
   ) {
     // (If the Metropolis has no free plains, the wish is stuck and a tower claims more land.)
-    wishBuilding(g, 'wonder', U.wonder, 'world wonder', { wish: 'wonder', reserve: true });
+    // Once it is due (goods ready) it outranks every other wish, whatever the personality
+    // weight, so the tile freed for it (see `makeRoomCandidates`) is not taken by another building.
+    if (wonderDue(ctx)) {
+      wishBuilding(g, 'wonder', U.wonderDue, 'world wonder', { reserve: true });
+    } else {
+      wishBuilding(g, 'wonder', U.wonder, 'world wonder', { wish: 'wonder', reserve: true });
+    }
   }
 }
 
