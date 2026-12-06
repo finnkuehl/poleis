@@ -9,6 +9,16 @@ describe('formatWarning', () => {
       'Argos is full – build a house',
     );
   });
+  it('points the food warning to the market only with a working marketplace', () => {
+    const w: Warning = { kind: 'foodRunsOut', turns: 2 };
+    expect(formatWarning(w, () => '', false)).not.toContain('market');
+    expect(formatWarning(w, () => '', true)).toBe(
+      'Food runs out in 2 turns – build a farm or fishery – or buy grain at the market',
+    );
+    expect(formatWarning({ kind: 'foodRunsOut', turns: 0 }, () => '', true)).toContain(
+      'buy grain at the market',
+    );
+  });
   it('counts turns for food and pay', () => {
     expect(formatWarning({ kind: 'foodRunsOut', turns: 3 })).toBe(
       'Food runs out in 3 turns – build a farm or fishery',

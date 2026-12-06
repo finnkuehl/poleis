@@ -30,13 +30,13 @@ describe('data', () => {
       workers: 1,
       outputs: { wood: 3 },
     });
-    expect(BUILDINGS.farm).toMatchObject({ workers: 2, outputs: { grain: 4 } });
+    expect(BUILDINGS.farm).toMatchObject({ workers: 3, outputs: { grain: 6 } });
     expect(BUILDINGS.cityCenter.outputs).toEqual({ grain: 2 });
     expect(BUILDINGS.smelter).toMatchObject({
       inputs: { ore: 2, wood: 1 },
       outputs: { bronze: 1 },
     });
-    expect(BUILDINGS.farm.workers).toBe(2);
+    expect(BUILDINGS.farm.workers).toBe(3);
     expect(BUILDINGS.cityCenter).toMatchObject({
       housing: 4,
       isStorage: true,
@@ -60,17 +60,17 @@ describe('polis buildings', () => {
       category: 'raw',
       placement: [{ on: ['hills'] }],
       cost: { planks: 4, stone: 2 },
-      workers: 1,
-      outputs: { grapes: 2 },
+      workers: 2,
+      outputs: { grapes: 4 },
       minLevel: 'polis',
     });
     expect(BUILDINGS.winery).toMatchObject({
       category: 'processing',
       placement: [{ on: ['plains', 'hills'] }],
       cost: { planks: 4, stone: 4 },
-      workers: 1,
-      inputs: { grapes: 2 },
-      outputs: { wine: 2 },
+      workers: 2,
+      inputs: { grapes: 4 },
+      outputs: { wine: 4 },
       minLevel: 'polis',
     });
     expect(BUILDINGS.marketplace).toMatchObject({

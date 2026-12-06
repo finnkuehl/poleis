@@ -14,14 +14,14 @@ import {
 describe('perTurnText', () => {
   it('describes producers', () => {
     expect(perTurnText('woodcutter')).toBe('+3 Wood');
-    expect(perTurnText('farm')).toBe('+4 Grain');
+    expect(perTurnText('farm')).toBe('+6 Grain');
   });
   it('describes processing', () => {
     expect(perTurnText('sawmill')).toBe('2 Wood → 2 Planks');
     expect(perTurnText('smelter')).toBe('1 Wood, 2 Ore → 1 Bronze');
   });
   it('describes housing and storage', () => {
-    expect(perTurnText('house')).toBe('Houses 6 residents');
+    expect(perTurnText('house')).toBe('Houses 8 residents');
     expect(perTurnText('storehouse')).toBe('Connection point for roads');
     expect(perTurnText('cityCenter')).toBe(
       '+2 Grain. Houses 4 residents. Connection point for roads',

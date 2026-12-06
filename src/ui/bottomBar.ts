@@ -11,7 +11,8 @@ export function createBottomBar(
     onBuild(): void;
     onUndo(): void;
     onUnits(): void;
-    onEndTurn(): void;
+    /** `tapTime` = the click's `timeStamp` (when the tap was made). */
+    onEndTurn(tapTime: number): void;
     onWarnings(): void;
   },
 ): {
@@ -54,7 +55,7 @@ export function createBottomBar(
   buildBtn.addEventListener('click', h.onBuild);
   undoBtn.addEventListener('click', h.onUndo);
   unitsBtn.addEventListener('click', h.onUnits);
-  endBtn.addEventListener('click', h.onEndTurn);
+  endBtn.addEventListener('click', (e) => h.onEndTurn(e.timeStamp));
   warnBtn.addEventListener('click', h.onWarnings);
 
   let barEnabled = true;

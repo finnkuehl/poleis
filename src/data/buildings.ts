@@ -181,7 +181,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '⚓',
   },
-  // +6 housing.
+  // +8 housing.
   house: {
     category: 'city',
     placement: onOpenLand,
@@ -189,7 +189,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     workers: 0,
     inputs: {},
     outputs: {},
-    housing: 6,
+    housing: 8,
     isStorage: false,
     territoryRadius: 0,
     minLevel: 'settlement',
@@ -226,14 +226,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '⛏️',
   },
-  // +4 grain per turn, needs 2 workers (grain is food: feeds as well per worker as a fishery).
+  // +6 grain per turn, needs 3 workers (grain is food: feeds as well per worker as a fishery).
   farm: {
     category: 'food',
     placement: onPlains,
     cost: { wood: 3 },
-    workers: 2,
+    workers: 3,
     inputs: {},
-    outputs: { grain: 4 },
+    outputs: { grain: 6 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
@@ -241,14 +241,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🚜',
   },
-  // Plains or hills next to coastal water: +2 fish per turn.
+  // Plains or hills next to coastal water: +4 fish per turn, needs 2 workers.
   fishery: {
     category: 'food',
     placement: onCoast,
     cost: { wood: 3 },
-    workers: 1,
+    workers: 2,
     inputs: {},
-    outputs: { fish: 2 },
+    outputs: { fish: 4 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
@@ -271,14 +271,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🪚',
   },
-  // Plains or hills: +2 olives per turn.
+  // Plains or hills: +4 olives per turn, needs 2 workers.
   oliveGrove: {
     category: 'raw',
     placement: [{ on: ['plains', 'hills'] }],
     cost: { planks: 4 },
-    workers: 1,
+    workers: 2,
     inputs: {},
-    outputs: { olives: 2 },
+    outputs: { olives: 4 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
@@ -286,14 +286,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🌳',
   },
-  // 2 olives -> 2 oil per turn.
+  // 4 olives -> 4 oil per turn, needs 2 workers.
   oilPress: {
     category: 'processing',
     placement: onOpenLand,
     cost: { planks: 4, stone: 3 },
-    workers: 1,
-    inputs: { olives: 2 },
-    outputs: { oil: 2 },
+    workers: 2,
+    inputs: { olives: 4 },
+    outputs: { oil: 4 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
@@ -331,14 +331,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🔥',
   },
-  // Polis: hills only: +2 grapes per turn.
+  // Polis: hills only: +4 grapes per turn, needs 2 workers.
   vineyard: {
     category: 'raw',
     placement: [{ on: ['hills'] }],
     cost: { planks: 4, stone: 2 },
-    workers: 1,
+    workers: 2,
     inputs: {},
-    outputs: { grapes: 2 },
+    outputs: { grapes: 4 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
@@ -346,14 +346,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🍇',
   },
-  // Polis: 2 grapes -> 2 wine per turn.
+  // Polis: 4 grapes -> 4 wine per turn, needs 2 workers.
   winery: {
     category: 'processing',
     placement: onOpenLand,
     cost: { planks: 4, stone: 4 },
-    workers: 1,
-    inputs: { grapes: 2 },
-    outputs: { wine: 2 },
+    workers: 2,
+    inputs: { grapes: 4 },
+    outputs: { wine: 4 },
     housing: 0,
     isStorage: false,
     territoryRadius: 0,
@@ -393,14 +393,15 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     playerCanBuild: true,
     icon: '🔱',
   },
-  // World wonder (victory rules in victory.ts): the whole cost is paid when placing. It is built
-  // over `wonderConfig.buildTurns` working turns and needs its full crew and a road connection
-  // for each of them. A completed wonder needs no workers any more.
+  // World wonder (victory rules in victory.ts): the whole cost is paid when placing (including
+  // 300 drachmas). It is built over `wonderConfig.buildTurns` working turns and needs its full
+  // crew (6 workers) and a road connection for each of them. A completed wonder needs no workers
+  // any more.
   wonder: {
     category: 'city',
     placement: onOpenLand,
-    cost: { stone: 40, planks: 20, bronze: 20, wine: 10 },
-    workers: 4,
+    cost: { stone: 80, planks: 60, bronze: 30, wine: 20, drachmas: 300 },
+    workers: 6,
     inputs: {},
     outputs: {},
     housing: 0,

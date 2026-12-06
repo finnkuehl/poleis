@@ -158,6 +158,8 @@ export interface TradeInfo {
   /** false = the marketplace is not connected or staffed: buttons are disabled and a hint is shown. */
   enabled: boolean;
   stock: Stock;
+  /** Net change per turn of each good (the Overview's numbers): shrinking goods are always listed. */
+  nets: Goods;
   /** `lots` = how many lots at once (1 = a single tap, `bulkLots` = the bulk button). */
   onSell(good: GoodId, lots: number): void;
   onBuy(good: GoodId, lots: number): void;
@@ -306,7 +308,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       ),
     );
     if (!t.enabled) wrap.appendChild(el('p', 'trade__hint', en.market.disabled));
-    const rows = tradeRows(t.stock, t.enabled, showAllGoods);
+    const rows = tradeRows(t.stock, t.enabled, showAllGoods, t.nets);
     const list = el('ul', 'trade__list');
     for (const r of rows) {
       const li = el('li', 'trade__row');

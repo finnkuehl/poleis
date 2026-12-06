@@ -3,6 +3,7 @@ import { applyAction } from '../actions';
 import { playAiTurns } from '../../ai/play';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
 import { isPassive, type GameState } from '../state';
+import { BUILDINGS, wonderConfig } from '../../data';
 import { scoreboard, scoreOf } from './score';
 import { checkPlacement } from './placement';
 import { previewProduction } from './production';
@@ -10,12 +11,15 @@ import { endTurn } from '../turn';
 import { declarePointsVictory } from './victory';
 
 const rows = Array.from({ length: 7 }, () => 'ppppppp');
-const wonderCost = { stone: 40, planks: 20, bronze: 20, wine: 10 };
+const wonderCost = BUILDINGS.wonder.cost;
 
-/** One human with a Metropolis (4+ residents) at (0,3), wonder goods in stock. */
+/** One human with a Metropolis (6 residents, housing for more) at (0,3), wonder goods in stock. */
 function setup(): GameState {
   const s = makeTestState(rows, { goods: { ...wonderCost, grain: 50 } });
   addCity(s, at(0, 3), { radius: 6, level: 'metropolis', residents: 6 });
+  // Two houses: the city center alone houses only 4, the wonder needs a crew of 6.
+  addBuilding(s, 'house', at(0, 2));
+  addBuilding(s, 'house', at(0, 4));
   return s;
 }
 
@@ -39,6 +43,11 @@ function nextHumanTurn(s: GameState): GameState {
   return cur;
 }
 
+/** Id of the (only) wonder in the state. */
+function wonderId(s: GameState): number {
+  return s.buildings.find((b) => b.type === 'wonder')!.id;
+}
+
 function placeWonder(s: GameState, hex = at(1, 3)) {
   return applyAction(s, { type: 'build', building: 'wonder', hex });
 }
@@ -50,7 +59,7 @@ describe('score', () => {
     addCity(s, at(5, 5), { radius: 0, level: 'metropolis', residents: 3 }); // 1 tile
     addBuilding(s, 'temple', at(2, 1));
     const w = addBuilding(s, 'wonder', at(3, 3));
-    s.buildings[s.buildings.length - 1].progress = 5;
+    s.buildings[s.buildings.length - 1].progress = wonderConfig.buildTurns;
     void w;
     const score = scoreOf(s, 0);
     expect(score.residents).toBe(8);
@@ -123,7 +132,13 @@ describe('world wonder', () => {
     if (!r.ok) throw new Error('placement failed');
     const w = r.state.buildings.find((b) => b.type === 'wonder')!;
     expect(w.progress).toBe(0);
-    expect(r.state.players[0].goods).toMatchObject({ stone: 0, planks: 0, bronze: 0, wine: 0 });
+    expect(r.state.players[0].goods).toMatchObject({
+      stone: 0,
+      planks: 0,
+      bronze: 0,
+      wine: 0,
+      drachmas: 0,
+    });
     expect(r.state.events).toMatchObject([
       { type: 'wonderStarted', player: 0, hex: at(1, 3), seenBy: [0] },
     ]);
@@ -138,17 +153,19 @@ describe('world wonder', () => {
     expect(second).toEqual({ ok: false, error: { code: 'wonderLimit' } });
   });
 
-  it('advances only with full crew, connection and no pause; completes after 5 turns', () => {
+  it('advances only with full crew, connection and no pause; completes after all its turns', () => {
     let s = setup();
     const r = placeWonder(s);
     if (!r.ok) throw new Error('placement failed');
     s = r.state;
     const progress = () => s.buildings.find((b) => b.type === 'wonder')!.progress;
-    // Fully staffed (6 residents, needs 4) and next to the city center.
-    expect(previewProduction(s, 0).buildings.find((b) => b.buildingId > 1)?.status).toEqual({
+    // Fully staffed (6 residents, needs 6) and next to the city center.
+    expect(
+      previewProduction(s, 0).buildings.find((b) => b.buildingId === wonderId(s))?.status,
+    ).toEqual({
       kind: 'wonderBuilding',
       progress: 0,
-      total: 5,
+      total: wonderConfig.buildTurns,
     });
     // Paused: no progress.
     const wonderHex = at(1, 3);
@@ -169,23 +186,23 @@ describe('world wonder', () => {
     s = nextHumanTurn(s);
     expect(progress()).toBe(0);
     s.buildings.find((b) => b.type === 'wonder')!.hex = wonderHex;
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i < wonderConfig.buildTurns; i++) {
       s = nextHumanTurn(s);
       expect(progress()).toBe(i);
       expect(s.events.some((e) => e.type === 'wonderCompleted')).toBe(false);
     }
     s = nextHumanTurn(s);
-    expect(progress()).toBe(5);
+    expect(progress()).toBe(wonderConfig.buildTurns);
     expect(s.events.filter((e) => e.type === 'wonderCompleted')).toHaveLength(1);
-    expect(s.lastReport?.buildings.find((b) => b.buildingId > 1)?.status).toEqual({
+    expect(s.lastReport?.buildings.find((b) => b.buildingId === wonderId(s))?.status).toEqual({
       kind: 'wonderComplete',
     });
     // Complete: needs no workers any more, even with no residents left.
     s.result = null;
     s.cities[0].residents = 0;
     s = nextHumanTurn(s);
-    expect(progress()).toBe(5);
-    expect(s.lastReport?.buildings.find((b) => b.buildingId > 1)?.status).toEqual({
+    expect(progress()).toBe(wonderConfig.buildTurns);
+    expect(s.lastReport?.buildings.find((b) => b.buildingId === wonderId(s))?.status).toEqual({
       kind: 'wonderComplete',
     });
   });
@@ -195,7 +212,7 @@ function finishWonder(s: GameState): GameState {
   const r = placeWonder(s);
   if (!r.ok) throw new Error('placement failed');
   let cur = r.state;
-  for (let i = 0; i < 5; i++) cur = nextHumanTurn(cur);
+  for (let i = 0; i < wonderConfig.buildTurns; i++) cur = nextHumanTurn(cur);
   return cur;
 }
 
@@ -214,7 +231,9 @@ describe('victory', () => {
     const out = finishWonder(s);
     expect(out.result).toBeNull();
     expect(scoreOf(out, 0).wonder).toBe(150);
-    expect(scoreboard(out).find((r) => r.player === 0)?.wonderProgress).toBe(5);
+    expect(scoreboard(out).find((r) => r.player === 0)?.wonderProgress).toBe(
+      wonderConfig.buildTurns,
+    );
   });
 
   it('conquest: the last civilization standing wins', () => {

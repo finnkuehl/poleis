@@ -5,7 +5,7 @@ import { cityStats, runPopulation } from './population';
 
 const rows = ['ppppppp', 'ppppppp', 'ppppppp'];
 
-/** A city at (1,1) with `houses` extra houses (+6 housing each). */
+/** A city at (1,1) with `houses` extra houses (+8 housing each). */
 function setup(
   opts: { goods?: Goods; residents?: number; level?: CityLevel; houses?: number } = {},
 ) {
@@ -58,9 +58,9 @@ describe('growth', () => {
     const { s, city } = setup({ goods: { fish: 20 }, residents: 4, houses: 1 });
     runPopulation(s, 0);
     expect(city.residents).toBe(5);
-    city.residents = 10;
+    city.residents = 12;
     runPopulation(s, 0);
-    expect(city.residents).toBe(10);
+    expect(city.residents).toBe(12);
   });
   it('a polis grows +2 (with its oil) but not beyond the housing', () => {
     const { s, city } = setup({
@@ -71,9 +71,9 @@ describe('growth', () => {
     });
     runPopulation(s, 0);
     expect(city.residents).toBe(6);
-    city.residents = 9;
+    city.residents = 11;
     runPopulation(s, 0);
-    expect(city.residents).toBe(10);
+    expect(city.residents).toBe(12);
   });
   it('no growth without food', () => {
     const { s, city } = setup({ residents: 2, houses: 1 });
@@ -95,7 +95,7 @@ describe('taxes', () => {
     expect(goods.drachmas).toBe(1);
   });
   it('6 residents with the bonus -> 3 drachmas (2 * 1.5)', () => {
-    // Fed: 5 -> 6 residents (cap 8), needs of a settlement (food only) are met.
+    // Fed: 5 -> 6 residents (cap 12), needs of a settlement (food only) are met.
     const { s, goods } = setup({ goods: { fish: 10 }, residents: 5, houses: 1 });
     const [r] = runPopulation(s, 0);
     expect(r.residentsAfter).toBe(6);
@@ -190,7 +190,7 @@ describe('cityStats', () => {
     const { s, id } = setup({ goods: { fish: 2, oil: 1 }, residents: 4, houses: 1 });
     const stats = cityStats(s, id);
     expect(stats.residents).toBe(4);
-    expect(stats.housing).toBe(10);
+    expect(stats.housing).toBe(12);
     expect(stats.foodPerTurn).toBe(2);
     expect(stats.needs).toEqual([]);
     // No oil production: makes 0 / needs ceil(4 / 10) = 1 for the Polis.

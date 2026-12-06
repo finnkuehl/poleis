@@ -208,14 +208,17 @@ describe('fairness: unseen enemy units change nothing', () => {
     const me = base.currentPlayer;
     const reference = log(base);
     // Hidden land tiles, the nearest ones to the AI's own units and cities first.
+    // A tile the AI's own reference turn reveals (e.g. next to a scout that walks) is legitimately
+    // seen, so only tiles hidden before AND after that turn count as hidden.
     const visible = visibleTiles(base, me);
+    const visibleAfter = visibleTiles(takeAiTurn(structuredClone(base), me), me);
     const own = [
       ...base.units.filter((u) => u.owner === me).map((u) => u.hex),
       ...base.cities.filter((c) => c.owner === me).map((c) => c.center),
     ];
     const hidden = base.map.tiles
       .map((t, i) => ({ t, i }))
-      .filter(({ t, i }) => TERRAIN[t].moveCost !== null && !visible[i])
+      .filter(({ t, i }) => TERRAIN[t].moveCost !== null && !visible[i] && !visibleAfter[i])
       .map(({ i }) => hexAtIndex(base.map, i))
       .filter((h) => !base.units.some((u) => u.hex.q === h.q && u.hex.r === h.r))
       .map((h) => ({ h, d: Math.min(...own.map((o) => Math.hypot(o.q - h.q, o.r - h.r))) }))

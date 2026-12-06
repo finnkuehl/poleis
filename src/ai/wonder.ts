@@ -1,15 +1,73 @@
 // Wonder crew: pause low-value buildings so the unfinished wonder gets its workers, and
 // unpause them once no unfinished wonder is left. The AI pauses nothing else.
 
-import { assignWorkers, connectedBuildingIds, population, workersNeeded } from '../core/rules';
+import { distance } from '../core/hex';
+import { tileIndex } from '../core/map';
+import {
+  assignWorkers,
+  canAfford,
+  connectedBuildingIds,
+  population,
+  workersNeeded,
+} from '../core/rules';
 import { aiConfig, BUILDINGS } from '../data';
 import type { AiContext } from './context';
 import type { Candidate } from './types';
 
 const M = aiConfig.military;
 
+/**
+ * The wonder is due: allowed by the turn, a Metropolis exists, no wonder yet and all its goods
+ * are in stock. Then its placement wish (economy.ts) outranks every other building wish, so a
+ * tile freed for it is not taken by something else.
+ */
+export function wonderDue(ctx: AiContext): boolean {
+  return (
+    ctx.count.wonder === 0 &&
+    ctx.turn >= aiConfig.wonderFromTurn &&
+    ctx.cities.some((c) => c.city.level === 'metropolis') &&
+    canAfford(ctx.stock, BUILDINGS.wonder.cost)
+  );
+}
+
+/**
+ * The land is usually full when the wonder is due. If the goods are ready, a Metropolis exists
+ * but no free tile is left, the AI tears down one house of a Metropolis (the one closest to the
+ * city center, so a road is near) to make room: the wonder is worth far more than one house.
+ */
+function makeRoomCandidates(ctx: AiContext): Candidate[] {
+  if (!wonderDue(ctx)) return [];
+  if (ctx.placements('wonder').length > 0) return [];
+  let best: { hex: (typeof ctx.ownBuildings)[number]['hex']; dist: number; id: number } | null =
+    null;
+  for (const ci of ctx.cities) {
+    if (ci.city.level !== 'metropolis') continue;
+    for (const b of ctx.ownBuildings) {
+      if (b.type !== 'house') continue;
+      if (ctx.state.tileCity[tileIndex(ctx.state.map, b.hex)] !== ci.city.id) continue;
+      const dist = distance(b.hex, ci.city.center);
+      if (!best || dist < best.dist || (dist === best.dist && b.id < best.id)) {
+        best = { hex: b.hex, dist, id: b.id };
+      }
+    }
+  }
+  if (!best) return [];
+  return [
+    {
+      action: { type: 'demolish', hex: best.hex },
+      utility: aiConfig.utility.wonderMakeRoom,
+      reason: 'demolish a house to make room for the wonder',
+      key: `wonderRoom:${best.id}`,
+      once: true,
+      group: 'wonderRoom',
+    },
+  ];
+}
+
 export function wonderCandidates(ctx: AiContext): Candidate[] {
   const { state } = ctx;
+  const room = makeRoomCandidates(ctx);
+  if (room.length > 0) return room;
   const unfinished = ctx.ownBuildings.find(
     (b) => b.type === 'wonder' && ctx.statusOf.get(b.id) !== 'wonderComplete',
   );

@@ -369,6 +369,7 @@ function showMarket(enabled: boolean): void {
     trade: {
       enabled,
       stock: marketStock,
+      nets: {},
       onSell: (good) => {
         marketStock[good] -= 2;
         marketStock.drachmas += 1;

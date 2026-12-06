@@ -8,6 +8,7 @@ import {
   populationConfig,
   type CityLevel,
   type GoodId,
+  type Goods,
   type Stock,
 } from '../data';
 import { en } from '../i18n/en';
@@ -110,12 +111,22 @@ export interface TradeRow {
 export const TRADABLE_GOODS: readonly GoodId[] = GOOD_IDS.filter((g) => g !== 'drachmas');
 
 /**
- * Rows of the marketplace list: goods you have (or all goods) with what you can do.
+ * Rows of the marketplace list: goods you have (or all goods) with what you can do, plus food
+ * and the goods that shrink per turn (`nets` = net change per turn, as in the Overview).
  * Buttons are never enabled while trading is not possible (`enabled` = false).
  */
-export function tradeRows(stock: Stock, enabled: boolean, showAll: boolean): TradeRow[] {
+export function tradeRows(
+  stock: Stock,
+  enabled: boolean,
+  showAll: boolean,
+  nets: Goods = {},
+): TradeRow[] {
   const { sellAmount, buyPrice, bulkLots } = economyConfig.market;
-  return TRADABLE_GOODS.filter((g) => showAll || stock[g] > 0).map((good) => ({
+  // Never hidden, even with 0 in stock: food (a player must be able to buy it when it runs out)
+  // and every good whose stock shrinks per turn (net below 0 in the Overview).
+  const always = (g: GoodId): boolean =>
+    populationConfig.foodOrder.some((f) => f === g) || (nets[g] ?? 0) < 0;
+  return TRADABLE_GOODS.filter((g) => showAll || stock[g] > 0 || always(g)).map((good) => ({
     good,
     amount: stock[good],
     canSell: enabled && stock[good] >= sellAmount,
