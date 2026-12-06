@@ -18,7 +18,7 @@ import { cameraConfig, hexSize, startHexScreenRadiusPx } from './config';
 import { createMapView } from './map';
 import type { OrderPath } from './orderLayers';
 import { theme } from './theme';
-import type { AttackTarget } from './unitLayers';
+import type { AttackTarget, UnitStaging } from './unitLayers';
 
 /** Optional hooks for dragging a unit; `h` is the hex under the pointer (null outside the map). */
 export interface DragHandlers {
@@ -29,7 +29,7 @@ export interface DragHandlers {
   onCancel(): void;
 }
 
-export type { AttackTarget };
+export type { AttackTarget, UnitStaging };
 
 export interface Renderer {
   app: Application;
@@ -37,6 +37,8 @@ export interface Renderer {
   setState(state: GameState, statuses: Record<number, BuildingStatus>, viewer?: PlayerId): void;
   /** Red outlines on attack targets; [] clears. */
   setAttackTargets(targets: readonly AttackTarget[]): void;
+  /** For the director mode only: draws units at staged positions/alpha (per unit id); null = none. */
+  setUnitStaging(staging: ReadonlyMap<number, UnitStaging> | null): void;
   selectTile(h: Hex | null): void;
   /** Test option: shows the whole map (no fog, all units and buildings); takes effect on the next setState. */
   setRevealAll(value: boolean): void;
@@ -205,6 +207,7 @@ export async function createRenderer(
     setHighlights: view.setHighlights,
     setFireZone: view.setFireZone,
     setAttackTargets: view.setAttackTargets,
+    setUnitStaging: view.setUnitStaging,
     setPathPreview: (path, newTiles = []) => view.setPathPreview(path, newTiles),
     setOrderPaths: view.setOrderPaths,
     centerOn,

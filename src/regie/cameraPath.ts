@@ -61,12 +61,14 @@ function landCenter(state: GameState): { x: number; y: number } | null {
 
 /**
  * Turns the keyframe targets into world pixels. `state` is the start of the clip,
- * `endState` the state of the last frame (used by "groessteStadt" and "land").
+ * `endState` the state of the last frame (used by "groessteStadt" and "land"). `eventPos`
+ * (world pixels) is the place "ereignis"; without it that place is the map center.
  */
 export function resolveKeyframes(
   keyframes: readonly CameraKeyframe[],
   state: GameState,
   endState: GameState,
+  eventPos?: { x: number; y: number } | null,
 ): ResolvedKeyframe[] {
   const world = mapWorldBounds(state.map, hexSize);
   const center = { x: world.x + world.width / 2, y: world.y + world.height / 2 };
@@ -85,6 +87,8 @@ export function resolveKeyframes(
       pos = largestPos;
     } else if (k.target.place === 'land') {
       pos = landPos;
+    } else if (k.target.place === 'ereignis') {
+      pos = eventPos ?? center;
     }
     return { t: k.t, x: pos.x, y: pos.y, zoom: k.zoom };
   });

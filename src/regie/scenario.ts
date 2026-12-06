@@ -4,10 +4,14 @@ import { gameConfig, MAP_SIZES, type MapSize } from '../data/game';
 import { mapgenConfig } from '../data/mapgen';
 import { regieMessages as msg } from './messages';
 
-export type RegieFormat = 'zeitraffer' | 'kartenflug';
+export type RegieFormat = 'zeitraffer' | 'kartenflug' | 'moment';
 
-export type CameraPlace = 'hauptstadt' | 'karte' | 'groessteStadt' | 'land';
-const PLACES: readonly string[] = ['hauptstadt', 'karte', 'groessteStadt', 'land'];
+/** "ereignis" (the place of the event) is only allowed in the format "moment". */
+export type CameraPlace = 'hauptstadt' | 'karte' | 'groessteStadt' | 'land' | 'ereignis';
+const PLACES: readonly string[] = ['hauptstadt', 'karte', 'groessteStadt', 'land', 'ereignis'];
+
+/** Event ids as made by events(): r<round>-<kind>-<number>, for example "r33-stadtErobert-1". */
+const EVENT_ID = /^r(\d+)-[A-Za-z]+-\d+$/;
 
 /** Camera target of a keyframe: either a named place or a tile position. */
 export type CameraTarget =
@@ -30,6 +34,10 @@ export interface Scenario {
   /** First and last round to show (kartenflug: 1 to 1, unused). */
   roundFrom: number;
   roundTo: number;
+  /** Format "moment" with "ereignis": the event id from events(); otherwise null. */
+  eventId: string | null;
+  /** Format "moment" with "ereignis": rounds shown before the event (0 to 20); otherwise 1. */
+  leadRounds: number;
   durationSec: number;
   fps: number;
   totalFrames: number;
@@ -51,7 +59,11 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isInt = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
 const fail = (error: string): ParseResult => ({ ok: false, error });
 
-function parseKeyframes(raw: unknown, mapSize: MapSize): CameraKeyframe[] | string {
+function parseKeyframes(
+  raw: unknown,
+  mapSize: MapSize,
+  format: RegieFormat,
+): CameraKeyframe[] | string {
   if (raw === undefined) return [{ t: 0, target: { kind: 'place', place: 'karte' }, zoom: 1 }];
   if (!Array.isArray(raw) || raw.length === 0) return msg.kameraArray;
   const size = MAP_SIZES[mapSize];
@@ -71,6 +83,7 @@ function parseKeyframes(raw: unknown, mapSize: MapSize): CameraKeyframe[] | stri
     let target: CameraTarget;
     if (hasZiel) {
       if (typeof o.ziel !== 'string' || !PLACES.includes(o.ziel)) return name + msg.keyframeZiel;
+      if (o.ziel === 'ereignis' && format !== 'moment') return name + msg.keyframeEreignis;
       target = { kind: 'place', place: o.ziel as CameraPlace };
     } else {
       if (
@@ -102,7 +115,9 @@ export function parseScenario(text: string | null): ParseResult {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail(msg.notAnObject);
   const o = raw as Record<string, unknown>;
 
-  if (o.format !== 'zeitraffer' && o.format !== 'kartenflug') return fail(msg.format);
+  if (o.format !== 'zeitraffer' && o.format !== 'kartenflug' && o.format !== 'moment') {
+    return fail(msg.format);
+  }
   const format: RegieFormat = o.format;
 
   let seedText: string;
@@ -118,7 +133,30 @@ export function parseScenario(text: string | null): ParseResult {
   const turnLimit = gameConfig.defaultSettings.turnLimit;
   let roundFrom = 1;
   let roundTo = 1;
-  if (o.runden !== undefined || format === 'zeitraffer') {
+  let eventId: string | null = null;
+  let leadRounds = 1;
+  if (format === 'moment') {
+    if ((o.runden === undefined) === (o.ereignis === undefined)) return fail(msg.momentSource);
+    if (o.vorlaufRunden !== undefined) {
+      if (!isInt(o.vorlaufRunden) || o.vorlaufRunden < 0 || o.vorlaufRunden > 20) {
+        return fail(msg.vorlaufRunden);
+      }
+      leadRounds = o.vorlaufRunden;
+    }
+    if (o.ereignis !== undefined) {
+      const match = typeof o.ereignis === 'string' ? EVENT_ID.exec(o.ereignis) : null;
+      const round = match ? Number(match[1]) : 0;
+      if (!match || round < 1 || round > turnLimit) return fail(msg.ereignis);
+      eventId = o.ereignis as string;
+      roundFrom = Math.max(1, round - leadRounds);
+      roundTo = round;
+    }
+  }
+  if (
+    format === 'zeitraffer' ||
+    (format === 'moment' && eventId === null) ||
+    (format === 'kartenflug' && o.runden !== undefined)
+  ) {
     if (o.runden === undefined) return fail(msg.rundenRequired);
     const r = o.runden;
     if (
@@ -143,7 +181,7 @@ export function parseScenario(text: string | null): ParseResult {
   if (o.ui !== undefined && typeof o.ui !== 'boolean') return fail(msg.ui);
   if (o.nebel !== undefined && typeof o.nebel !== 'boolean') return fail(msg.nebel);
 
-  const camera = parseKeyframes(o.kamera, mapSize);
+  const camera = parseKeyframes(o.kamera, mapSize, format);
   if (typeof camera === 'string') return fail(camera);
 
   return {
@@ -155,6 +193,8 @@ export function parseScenario(text: string | null): ParseResult {
       mapSize,
       roundFrom,
       roundTo,
+      eventId,
+      leadRounds,
       durationSec: o.dauerSek,
       fps: o.fps,
       totalFrames,
