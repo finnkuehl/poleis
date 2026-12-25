@@ -273,9 +273,10 @@ export const en = {
       underFire: '{n} units stopped: under enemy fire',
       fireAhead: '{n} units stopped: enemy fire ahead',
     },
+    /** The last unit of an army is done. */
+    armyArrived: 'Your army has arrived',
     /** A group that stopped together at the start of the turn; {n} = its size. */
     armyOrders: {
-      arrived: 'Army of {n} arrived',
       enemySpotted: 'Army of {n} stopped: enemy in sight',
       blocked: 'Army of {n} stopped: the way is blocked',
       underFire: 'Army of {n} stopped: under enemy fire',
@@ -339,7 +340,7 @@ export const en = {
     guard: 'Guard',
     endGuard: 'End guard',
     /** Short message after "Guard"; {unit} = its name. */
-    guardSet: '{unit} on guard – Units skips it',
+    guardSet: '{unit} on guard. The Units button skips it.',
     foundCity: 'Found city here',
     /** Button in the unit panel of a unit standing on an own building. {building} = its name. */
     openBuilding: 'Open {building}',
@@ -388,8 +389,11 @@ export const en = {
     onTheWay: 'Army of {n} on its way – arrives in {turns}',
     onTheWayGuess: 'Army of {n} on its way – about {turns}',
     inPosition: 'Your army is in position. Tap a unit to attack.',
+    /** Some units are next to the enemy while the rest still marches. */
+    partlyInPosition: '{k} of {n} units in position. Tap a unit to attack.',
+    blockedOne: '1 unit is blocked',
+    blocked: '{n} units are blocked',
     stoppedEnemy: 'Army stopped: enemy in sight',
-    stoppedBlocked: 'Army stopped: the way is blocked',
     stoppedUnderFire: 'Army stopped: under enemy fire',
     stoppedFireAhead: 'Army stopped: enemy fire ahead',
     leftOutOne: '{n} unit has no way there',

@@ -45,6 +45,8 @@ export interface OrderReport {
   outcome: Exclude<OrderOutcome, 'underway'>;
   /** A group that stopped together: how many units lost their order (including this one). */
   units?: number;
+  /** `arrived` of a whole army: the last of its units is done. */
+  army?: boolean;
 }
 
 /** How the first walk of a new group order ended, and which units take part. */
@@ -52,6 +54,8 @@ export interface GroupOutcome {
   outcome: OrderOutcome;
   ordered: number[];
   leftOut: number[];
+  /** Units whose order ended during the first walk because there was no way on. */
+  blocked: number[];
 }
 
 /** Reasons that stop a whole group, not only the unit that noticed. */
@@ -190,11 +194,70 @@ function spreadPath(
 }
 
 /**
+ * The spot of a group member around a taken target: the free tile nearest to the target whose
+ * route is at most `armyFlankDetour` tiles longer than the unit's shortest way up to the target.
+ * That way it closes up behind its companions instead of wandering around the target; the best
+ * spot may be the tile it stands on. Returns the path, or null if there is no way at all.
+ */
+function groupSpotPath(
+  state: GameState,
+  unit: Unit,
+  to: Hex,
+  hidden: ReadonlySet<number>,
+  knownOnly: boolean,
+  shooters: readonly Building[],
+): Hex[] | null {
+  const steps = (h: Hex, ignored: ReadonlySet<number>) => {
+    // The unit's own tile is a fine spot as well: it simply stays there.
+    if (hexEquals(h, unit.hex)) return { path: [unit.hex], cost: 0 };
+    if (!standable(state, unit, h, ignored)) return null;
+    return pathTo(state, unit, h, ignored, knownOnly, shooters);
+  };
+  // The yardstick: the shortest way to any tile next to the target if the own units standing
+  // around the target were not there. Obstacles farther away count for both, so long ways
+  // around water, mountains or waiting units are not taken for wandering.
+  const front = new Set(hidden);
+  for (const u of state.units) {
+    if (u.owner === unit.owner && distance(u.hex, to) <= militaryConfig.spreadRadius) {
+      front.add(u.id);
+    }
+  }
+  let approach = Infinity;
+  for (const h of ring(to, 1)) {
+    const found = steps(h, front);
+    if (found) approach = Math.min(approach, found.path.length - 1);
+  }
+  const limit = approach + militaryConfig.armyFlankDetour;
+  const keepOutOfFire = !inFireRange(shooters, to);
+  // Farther out than a single unit looks: a long column queues up behind its front.
+  const radius = militaryConfig.spreadRadius + militaryConfig.armyMaxSpread;
+  for (let r = 1; r <= radius; r++) {
+    let best: { path: Hex[]; cost: number; index: number } | null = null;
+    for (const h of ring(to, r)) {
+      const here = hexEquals(h, unit.hex);
+      // A unit with no way towards the target at all has not arrived just by standing still.
+      if (here && approach === Infinity) continue;
+      if (!here && (distance(unit.hex, h) > limit || (keepOutOfFire && inFireRange(shooters, h)))) {
+        continue;
+      }
+      const found = steps(h, hidden);
+      if (!found || found.path.length - 1 > limit) continue;
+      const index = tileIndex(state.map, h);
+      if (!best || found.cost < best.cost || (found.cost === best.cost && index < best.index)) {
+        best = { path: found.path, cost: found.cost, index };
+      }
+    }
+    if (best) return best.path;
+  }
+  return null;
+}
+
+/**
  * Cheapest path from the unit to `to` over known and assumed tiles, or the reason there is none.
  * If an own unit stands on `to`, the path leads to the nearest free tile next to it instead
  * (the last tile of the path is then the real destination).
- * For a group (`group` set) the same happens around a visible enemy unit or watchtower, and the
- * companions do not block.
+ * For a group (`group` set) the same happens around a visible enemy unit or watchtower, the
+ * companions do not block, and the spot is chosen by `groupSpotPath`.
  */
 function findOrderPath(
   state: GameState,
@@ -230,7 +293,8 @@ function findOrderPath(
       group !== undefined &&
       (enemyTowerAt(state, unit.owner, to) || leavesCityToOthers(state, unit, to, group.mates));
     if (occupant || takenForGroup) {
-      const spread = spreadPath(state, unit, to, hidden, knownOnly, shooters);
+      const pick = group ? groupSpotPath : spreadPath;
+      const spread = pick(state, unit, to, hidden, knownOnly, shooters);
       return spread
         ? { ok: true, path: spread }
         : { ok: false, error: { code: 'destinationOccupied' } };
@@ -556,30 +620,74 @@ export function endGroupOrders(state: GameState, player: PlayerId, group: number
 }
 
 /**
+ * After the march: members that already stand on the best spot they can get have arrived, the
+ * others aim at the spot that is free now. Mutates. Returns the units that arrived.
+ */
+function settle(state: GameState, player: PlayerId, group: number): Unit[] {
+  const done: Unit[] = [];
+  // Again after every arrival: that unit is in the way of the others from now on.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const unit of groupMembers(state, player, group)) {
+      const order = unit.order!;
+      const found = findOrderPath(
+        state,
+        unit,
+        order.around ?? order.to,
+        hiddenEnemyIds(state, unit),
+        false,
+        { mates: matesOf(state, unit) },
+      );
+      // No way at all: the next walk reports it.
+      if (!found.ok) continue;
+      if (found.path.length > 1) order.to = found.path[found.path.length - 1];
+      else {
+        unit.order = null;
+        done.push(unit);
+        changed = true;
+      }
+    }
+  }
+  return done;
+}
+
+interface GroupWalk {
+  reports: OrderReport[];
+  /** Set if the whole group stopped together. */
+  stopped?: OrderOutcome;
+  arrived: Unit[];
+  blocked: Unit[];
+}
+
+/**
  * Walks this turn's part of a group order: nearest to its destination first, so the front makes
- * room for the rest. Mutates. Returns the reports and the reason if the whole group stopped.
+ * room for the rest. Mutates. `turnStart`: every unit has its full movement again.
+ * Arrivals are reported once for the whole army, when its last unit is done.
  */
 function walkGroup(
   state: GameState,
   player: PlayerId,
   group: number,
-): { reports: OrderReport[]; stopped?: OrderOutcome } {
+  turnStart = false,
+): GroupWalk {
   const members = groupMembers(state, player, group).sort(
     (a, b) => distance(a.hex, a.order!.to) - distance(b.hex, b.order!.to) || a.id - b.id,
   );
-  const reports: OrderReport[] = [];
-  if (members.length === 0) return { reports };
+  const walk: GroupWalk = { reports: [], arrived: [], blocked: [] };
+  if (members.length === 0) return walk;
   const pace = slowest(members);
   const stopAll = (unit: Unit, outcome: Exclude<OrderOutcome, 'underway'>, own: number) => {
     const units = own + endGroupOrders(state, player, group);
-    reports.push({ unitId: unit.id, unitType: unit.type, outcome, units });
-    return { reports, stopped: outcome };
+    walk.reports.push({ unitId: unit.id, unitType: unit.type, outcome, units });
+    walk.stopped = outcome;
+    return walk;
   };
   // Shot or a new enemy in sight before the march: nobody walks.
   for (const unit of members) {
     const stop = alarm(state, unit);
     if (stop) return stopAll(unit, stop, 0);
   }
+  let moved = false;
   // Again as long as somebody gets on: a unit that waited may follow once the way is free.
   for (let progress = true; progress;) {
     progress = false;
@@ -587,16 +695,30 @@ function walkGroup(
       if (unit.order?.group !== group) continue;
       const from = unit.hex;
       const outcome = walkOrder(state, unit, pace);
+      if (!hexEquals(from, unit.hex)) progress = moved = true;
       if (STOPS_GROUP.includes(outcome)) {
         return stopAll(unit, outcome as Exclude<OrderOutcome, 'underway'>, 1);
       }
-      if (outcome !== 'underway') {
-        reports.push({ unitId: unit.id, unitType: unit.type, outcome });
-        progress = true;
-      } else if (!hexEquals(from, unit.hex)) progress = true;
+      if (outcome === 'underway') continue;
+      progress = true;
+      if (outcome === 'arrived') walk.arrived.push(unit);
+      else {
+        walk.blocked.push(unit);
+        walk.reports.push({ unitId: unit.id, unitType: unit.type, outcome });
+      }
     }
   }
-  return { reports };
+  walk.arrived.push(...settle(state, player, group));
+  // A whole turn without a single step: the units are in each other's way for good.
+  if (turnStart && !moved && walk.arrived.length === 0 && walk.blocked.length === 0) {
+    walk.arrived.push(...groupMembers(state, player, group));
+    endGroupOrders(state, player, group);
+  }
+  const last = walk.arrived[walk.arrived.length - 1];
+  if (last && groupMembers(state, player, group).length === 0) {
+    walk.reports.push({ unitId: last.id, unitType: last.type, outcome: 'arrived', army: true });
+  }
+  return walk;
 }
 
 /**
@@ -616,7 +738,7 @@ export function runMoveOrders(state: GameState, player: PlayerId): OrderReport[]
     if (group !== undefined) {
       if (walked.has(group)) continue;
       walked.add(group);
-      reports.push(...walkGroup(state, player, group).reports);
+      reports.push(...walkGroup(state, player, group, true).reports);
       continue;
     }
     const outcome = walkOrder(state, unit);
@@ -724,18 +846,15 @@ export function setGroupMoveOrder(
       delete unit.guard;
     }
   }
-  const { reports, stopped } = walkGroup(state, player, group);
+  const { stopped, blocked } = walkGroup(state, player, group);
   const ordered = plans.map((p) => p.unit.id);
-  const allArrived = plans.every(
-    (p) =>
-      p.plan.path.length < 2 ||
-      reports.some((r) => r.unitId === p.unit.id && r.outcome === 'arrived'),
-  );
+  const allArrived = blocked.length === 0 && plans.every((p) => !p.unit.order);
   return {
     group: {
       outcome: stopped ?? (allArrived ? 'arrived' : 'underway'),
       ordered,
       leftOut: unitIds.filter((id) => !ordered.includes(id)),
+      blocked: blocked.map((u) => u.id).sort((a, b) => a - b),
     },
   };
 }

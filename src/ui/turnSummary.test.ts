@@ -257,3 +257,15 @@ describe('armies and guards', () => {
     expect(texts(r)).toEqual(['2 guards see an enemy']);
   });
 });
+
+describe('army arrival', () => {
+  it('is one line and stays next to the capture line', () => {
+    const r = report();
+    r.orders = [{ unitId: 1, unitType: 'spearman', outcome: 'arrived', army: true }];
+    const texts = turnSummary(r, {
+      capturing: [{ unitId: 1, unitType: 'spearman', city: 'Argos' }],
+    }).map((l) => l.text);
+    expect(texts).toContain('Your army has arrived');
+    expect(texts).toHaveLength(2);
+  });
+});

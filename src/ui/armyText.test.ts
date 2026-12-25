@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { GroupOutcome } from '../core/rules/orders';
 import type { Unit } from '../core/state';
 import {
   armyComposition,
@@ -7,8 +8,6 @@ import {
   groupOrderMessage,
   orderLineChoices,
 } from './armyText';
-
-const info = { turns: 4, guess: false, attackTarget: false };
 
 describe('army panel texts', () => {
   it('counts the units, most numerous first, with singular and plural', () => {
@@ -29,42 +28,53 @@ describe('army panel texts', () => {
 
 describe('groupOrderMessage', () => {
   const group = (
-    outcome: 'underway' | 'arrived' | 'enemySpotted',
+    outcome: GroupOutcome['outcome'],
     leftOut: number[] = [],
-  ): Parameters<typeof groupOrderMessage>[0] => ({ outcome, ordered: [1, 2, 3], leftOut });
+    blocked: number[] = [],
+  ): Parameters<typeof groupOrderMessage>[0] => ({
+    outcome,
+    ordered: [1, 2, 3],
+    leftOut,
+    blocked,
+  });
+  const info = { turns: 2, guess: false, attackTarget: false, inPosition: 0 };
+  const text = (
+    g: Parameters<typeof groupOrderMessage>[0],
+    extra: Partial<typeof info> = {},
+  ): string | undefined => groupOrderMessage(g, { ...info, ...extra })?.text;
 
-  it('tells how long the march takes, "about" for a guess', () => {
+  it('says how long the army marches', () => {
     expect(groupOrderMessage(group('underway'), info)).toEqual({
-      text: 'Army of 3 on its way – arrives in 4 turns',
+      text: 'Army of 3 on its way – arrives in 2 turns',
       kind: 'info',
     });
-    expect(groupOrderMessage(group('underway'), { ...info, guess: true })?.text).toBe(
-      'Army of 3 on its way – about 4 turns',
-    );
+    expect(text(group('underway'), { guess: true })).toBe('Army of 3 on its way – about 2 turns');
   });
-  it('says the way is blocked when nobody marches on', () => {
-    expect(groupOrderMessage(group('underway'), { ...info, turns: 0 })).toEqual({
-      text: 'Army stopped: the way is blocked',
-      kind: 'error',
-    });
-  });
-  it('says why the army stopped', () => {
+
+  it('says why it stopped', () => {
     expect(groupOrderMessage(group('enemySpotted'), info)).toEqual({
       text: 'Army stopped: enemy in sight',
       kind: 'error',
     });
   });
-  it('is silent on arrival, except at an attack target', () => {
-    expect(groupOrderMessage(group('arrived'), info)).toBeNull();
-    expect(groupOrderMessage(group('arrived'), { ...info, attackTarget: true })?.text).toBe(
-      'Your army is in position. Tap a unit to attack.',
-    );
+
+  it('counts the units at the enemy', () => {
+    const at = { attackTarget: true, inPosition: 1 };
+    expect(text(group('underway'), at)).toBe('1 of 3 units in position. Tap a unit to attack.');
+    const done = 'Your army is in position. Tap a unit to attack.';
+    expect(text(group('underway'), { ...at, turns: 0 })).toBe(done);
+    expect(text(group('arrived'), { ...at, turns: 0 })).toBe(done);
+    expect(groupOrderMessage(group('arrived'), { ...info, turns: 0 })).toBeNull();
   });
-  it('adds the units without a way', () => {
-    expect(groupOrderMessage(group('arrived', [4]), info)?.text).toBe('1 unit has no way there');
-    expect(groupOrderMessage(group('underway', [4, 5]), info)?.text).toBe(
-      'Army of 3 on its way – arrives in 4 turns\n2 units have no way there',
-    );
+
+  it('names blocked and left out units', () => {
+    expect(groupOrderMessage(group('underway', [], [1]), info)).toEqual({
+      text: 'Army of 2 on its way – arrives in 2 turns\n1 unit is blocked',
+      kind: 'error',
+    });
+    expect(text(group('underway', [], [1, 2]), { turns: 0 })).toBe('2 units are blocked');
+    expect(text(group('arrived', [4]), { turns: 0 })).toBe('1 unit has no way there');
+    expect(text(group('underway', [4, 5]))).toContain('2 units have no way there');
   });
 });
 
