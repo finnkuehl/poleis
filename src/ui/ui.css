@@ -861,6 +861,11 @@
   box-sizing: border-box;
   max-width: min(440px, calc(100% - 32px - var(--safe-left) - var(--safe-right)));
   padding: 10px 16px;
+  /* A tap closes the message, so it is at least a touch target high; the text is centered. */
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   border-radius: var(--radius-button);
   background: var(--ink);
   color: var(--marble);

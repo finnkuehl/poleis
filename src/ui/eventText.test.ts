@@ -159,8 +159,10 @@ describe('combined events', () => {
     shooter: number,
     victim: number,
     killed: boolean,
+    q = 3,
   ): Extract<GameEvent, { type: 'defenseShot' }> => ({
     ...base,
+    hex: { q, r: 3 },
     type: 'defenseShot',
     shooter,
     victim,
@@ -222,15 +224,30 @@ describe('combined events', () => {
   });
   it('sums up the own defense', () => {
     const fell = attack({ attackerKilled: true });
-    expect(texts(fell, shot(0, 1, true), shot(0, 2, false))).toContain(
+    expect(texts(fell, shot(0, 1, true, 1), shot(0, 2, false, 2))).toContain(
       'Your defense killed 2 enemies and hit 1',
     );
-    expect(texts(shot(0, 1, true), shot(0, 2, true))).toEqual(['Your defense killed 2 enemies']);
-    expect(texts(shot(0, 1, false), shot(0, 2, false))).toEqual(['Your defense hit 2 enemies']);
-    expect(texts(shot(0, 1, true), shot(0, 1, false))).toEqual([
+    expect(texts(shot(0, 1, true, 1), shot(0, 2, true, 2))).toEqual([
+      'Your defense killed 2 enemies',
+    ]);
+    expect(texts(shot(0, 1, false, 1), shot(0, 2, false, 2))).toEqual([
+      'Your defense hit 2 enemies',
+    ]);
+    expect(texts(shot(0, 1, true, 1), shot(0, 1, false, 2))).toEqual([
       'Your defense killed 1 enemy and hit 1',
     ]);
     expect(texts(shot(0, 1, true))).toEqual(['Your city killed an enemy scout']);
+  });
+  it('counts a unit shot by city and tower as one enemy', () => {
+    const tower = { ...shot(0, 1, false), source: 'tower' as const };
+    expect(texts(shot(0, 1, false), tower)).toEqual(['Your defense hit 1 enemy']);
+    expect(texts(shot(0, 1, false), { ...tower, killed: true })).toEqual([
+      'Your defense killed 1 enemy',
+    ]);
+    // An attacker that fell on that tile's defender is another enemy.
+    expect(texts(attack({ attackerKilled: true }), shot(0, 1, false), tower)).toContain(
+      'Your defense killed 1 enemy and hit 1',
+    );
   });
   it('gives one line per pair of fighting rivals', () => {
     expect(

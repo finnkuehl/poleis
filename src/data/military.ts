@@ -49,6 +49,7 @@ export const militaryConfig = {
   armyPickRadius: 2,
   // The button picks soldiers in a chain (each within `armyPickRadius` of another picked one),
   // but never farther than this many tiles from the tapped unit.
+  // It also limits how far from a target an army looks for spots to queue up (with `spreadRadius`).
   armyMaxSpread: 5,
   // Units marching together: if a companion is in the way, a unit walks around it when that
   // makes the route at most this many tiles longer. Otherwise it waits for the companion.

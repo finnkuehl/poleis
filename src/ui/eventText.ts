@@ -224,6 +224,25 @@ function attackedLine(
   return summaryLine('attack', text);
 }
 
+/**
+ * One entry per enemy: city and tower may shoot the same unit. Its tile tells them apart, since
+ * all own shots fall at the start of the turn before anybody moves. A killed unit does not count
+ * as hit too. An attacker that fell in a counterattack is always an enemy of its own.
+ */
+function enemiesOf(successes: readonly OwnSuccess[]): { killed: boolean }[] {
+  const shot = new Map<string, boolean>();
+  const others: { killed: boolean }[] = [];
+  for (const { event, killed } of successes) {
+    if (event.type !== 'defenseShot') {
+      others.push({ killed });
+      continue;
+    }
+    const key = `${event.hex.q},${event.hex.r}`;
+    shot.set(key, killed || shot.get(key) === true);
+  }
+  return [...others, ...[...shot.values()].map((killed) => ({ killed }))];
+}
+
 /** "Your defense killed 2 enemies and hit 3" / the sentence of the one event. */
 function successLines(
   state: GameState,
@@ -241,8 +260,9 @@ function successLines(
     return [summaryLine('own', fill(en.events.attackerFell, values))];
   }
   const t = en.events.combined;
-  const killed = successes.filter((s) => s.killed).length;
-  const hit = successes.length - killed;
+  const beaten = enemiesOf(successes);
+  const killed = beaten.filter((s) => s.killed).length;
+  const hit = beaten.length - killed;
   const enemies = (n: number): string =>
     `${n} ${n === 1 ? en.events.combined.enemyOne : en.events.combined.enemyMany}`;
   const text =

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupOutcome } from '../core/rules/orders';
-import type { Unit } from '../core/state';
+import { visibleTiles } from '../core/rules/vision';
+import { createGameState, type GameState, type Unit } from '../core/state';
+import { hexAtIndex } from '../core/map';
 import {
   armyComposition,
   armyTitle,
   cannotJoinText,
   groupOrderMessage,
+  isAttackTarget,
   orderLineChoices,
 } from './armyText';
 
@@ -37,7 +40,7 @@ describe('groupOrderMessage', () => {
     leftOut,
     blocked,
   });
-  const info = { turns: 2, guess: false, attackTarget: false, inPosition: 0 };
+  const info = { turns: 2, guess: false, attackTarget: false, inPosition: 0, moved: true };
   const text = (
     g: Parameters<typeof groupOrderMessage>[0],
     extra: Partial<typeof info> = {},
@@ -67,6 +70,23 @@ describe('groupOrderMessage', () => {
     expect(groupOrderMessage(group('arrived'), { ...info, turns: 0 })).toBeNull();
   });
 
+  it('answers when nobody moved and nobody marches', () => {
+    const done = { turns: 0, moved: false };
+    expect(groupOrderMessage(group('arrived'), { ...info, ...done })).toEqual({
+      text: 'Your army is already there.',
+      kind: 'info',
+    });
+    const full = 'No free spot next to the enemy. Your army waits behind the front.';
+    expect(groupOrderMessage(group('arrived'), { ...info, ...done, attackTarget: true })).toEqual({
+      text: full,
+      kind: 'info',
+    });
+    // Also when units closed up but none of them reaches the enemy.
+    expect(text(group('arrived'), { turns: 0, attackTarget: true })).toBe(full);
+    // Another line already answers.
+    expect(text(group('arrived', [4]), done)).toBe('1 unit has no way there');
+  });
+
   it('names blocked and left out units', () => {
     expect(groupOrderMessage(group('underway', [], [1]), info)).toEqual({
       text: 'Army of 2 on its way – arrives in 2 turns\n1 unit is blocked',
@@ -75,6 +95,43 @@ describe('groupOrderMessage', () => {
     expect(text(group('underway', [], [1, 2]), { turns: 0 })).toBe('2 units are blocked');
     expect(text(group('arrived', [4]), { turns: 0 })).toBe('1 unit has no way there');
     expect(text(group('underway', [4, 5]))).toContain('2 units have no way there');
+  });
+});
+
+describe('isAttackTarget', () => {
+  const start = createGameState('army-target', { settings: { aiCount: 1 } });
+  const visible = visibleTiles(start, 0);
+  const seen = visible.indexOf(true);
+  const hidden = visible.indexOf(false);
+  const at = (i: number) => hexAtIndex(start.map, i);
+  const world = (i: number, over: { unit?: boolean; building?: string }): GameState => {
+    const state = structuredClone(start);
+    state.players[0].explored = state.players[0].explored.map((e, k) => e || k === seen);
+    // The viewer's own units and buildings stay: they are what sees the map.
+    state.units = state.units.filter((u) => u.owner === 0);
+    state.buildings = state.buildings.filter((b) => b.owner === 0);
+    if (over.unit) state.units.push({ id: 90, owner: 1, hex: at(i), aboard: null } as Unit);
+    if (over.building) {
+      const building = { id: 91, owner: 1, type: over.building, hex: at(i) };
+      state.buildings.push(building as GameState['buildings'][number]);
+    }
+    return state;
+  };
+  const check = (i: number, over: Parameters<typeof world>[1]) =>
+    isAttackTarget(world(i, over), 0, at(i));
+
+  it('is an enemy unit the player can see', () => {
+    expect(check(seen, { unit: true })).toBe(true);
+    expect(check(hidden, { unit: true })).toBe(false);
+  });
+  it('is an enemy watchtower on an explored tile', () => {
+    expect(check(seen, { building: 'borderTower' })).toBe(true);
+    const unexplored = start.players[0].explored.indexOf(false);
+    expect(check(unexplored, { building: 'borderTower' })).toBe(false);
+  });
+  it('is a city center only for the unit standing on it', () => {
+    expect(check(seen, { building: 'cityCenter' })).toBe(false);
+    expect(check(seen, { building: 'cityCenter', unit: true })).toBe(true);
   });
 });
 

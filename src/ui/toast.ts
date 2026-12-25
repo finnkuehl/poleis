@@ -14,7 +14,7 @@ export function createToast(root: HTMLElement): {
   show(text: string, kind?: 'info' | 'error', ms?: number): void;
   /** Several lines in one dark box; only the bad news is marked red. */
   showLines(lines: readonly SummaryLine[], ms?: number): void;
-  /** Hides the message right away (and forgets its text). */
+  /** Closes the message right away (the text stays while the box fades out). */
   hide(): void;
 } {
   const toast = el('div', 'toast');
@@ -34,10 +34,7 @@ export function createToast(root: HTMLElement): {
   // A tap closes the message; it takes pointer events only while visible (ui.css).
   toast.addEventListener('click', close);
   return {
-    hide() {
-      close();
-      toast.textContent = '';
-    },
+    hide: close,
     show(text, kind = 'info', ms = TOAST_MS) {
       toast.textContent = text;
       open(`toast--${kind}`, ms);

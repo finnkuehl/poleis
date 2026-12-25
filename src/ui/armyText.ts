@@ -1,8 +1,10 @@
 // Pure helpers for armies (group orders): panel texts, the message after an order and which
 // order lines the map draws (no DOM).
-import { distance } from '../core/hex';
+import { distance, hexEquals, type Hex } from '../core/hex';
+import { tileIndex } from '../core/map';
 import type { GroupOutcome, OrderOutcome } from '../core/rules/orders';
-import type { Unit } from '../core/state';
+import { isVisible } from '../core/rules/vision';
+import type { GameState, PlayerId, Unit } from '../core/state';
 import { UNIT_IDS, type UnitId } from '../data';
 import { en } from '../i18n/en';
 import { fill, formatTurns } from '../i18n/format';
@@ -33,6 +35,24 @@ export function cannotJoinText(unit: Unit): string {
   return en.errors.landUnitsOnly;
 }
 
+/**
+ * Does the player send the army at something it can attack: an enemy unit it can see or an enemy
+ * watchtower on an explored tile? City centers cannot be attacked.
+ */
+export function isAttackTarget(state: GameState, viewer: PlayerId, hex: Hex): boolean {
+  const unit = state.units.some(
+    (u) => u.owner !== viewer && u.aboard === null && hexEquals(u.hex, hex),
+  );
+  if (unit && isVisible(state, viewer, hex)) return true;
+  const explored = state.players.find((p) => p.id === viewer)?.explored;
+  return (
+    explored?.[tileIndex(state.map, hex)] === true &&
+    state.buildings.some(
+      (b) => b.type === 'borderTower' && b.owner !== viewer && hexEquals(b.hex, hex),
+    )
+  );
+}
+
 /** Why a whole army stopped (`blocked` only ever concerns single units). */
 const STOPPED: Record<Exclude<OrderOutcome, 'underway' | 'arrived' | 'blocked'>, string> = {
   enemySpotted: en.army.stoppedEnemy,
@@ -41,13 +61,20 @@ const STOPPED: Record<Exclude<OrderOutcome, 'underway' | 'arrived' | 'blocked'>,
 };
 
 /**
- * The message after a group order (null = nothing to say). `turns`/`guess`: the longest way still
- * to go (0 = nobody has an order any more); `attackTarget`: the player sent the army at an enemy
- * unit, tower or city; `inPosition`: ordered units that are done and stand next to the target.
+ * The message after a group order (null = nothing to say: units moved and arrived at once).
+ * `turns`/`guess`: the longest way still to go (0 = nobody has an order any more); `attackTarget`:
+ * see `isAttackTarget`; `inPosition`: ordered units that are done and stand next to the target;
+ * `moved`: at least one unit left its tile.
  */
 export function groupOrderMessage(
   group: GroupOutcome,
-  info: { turns: number; guess: boolean; attackTarget: boolean; inPosition: number },
+  info: {
+    turns: number;
+    guess: boolean;
+    attackTarget: boolean;
+    inPosition: number;
+    moved: boolean;
+  },
 ): { text: string; kind: 'info' | 'error' } | null {
   const lines: string[] = [];
   let kind: 'info' | 'error' = 'info';
@@ -75,6 +102,11 @@ export function groupOrderMessage(
   }
   const out = group.leftOut.length;
   if (out > 0) lines.push(fill(out === 1 ? en.army.leftOutOne : en.army.leftOut, { n: out }));
+  // Never leave an order without an answer.
+  if (lines.length === 0) {
+    if (info.attackTarget && info.inPosition === 0) lines.push(en.army.noFreeSpot);
+    else if (!info.moved) lines.push(en.army.alreadyThere);
+  }
   return lines.length > 0 ? { text: lines.join('\n'), kind } : null;
 }
 

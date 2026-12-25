@@ -391,6 +391,8 @@ export const en = {
     inPosition: 'Your army is in position. Tap a unit to attack.',
     /** Some units are next to the enemy while the rest still marches. */
     partlyInPosition: '{k} of {n} units in position. Tap a unit to attack.',
+    noFreeSpot: 'No free spot next to the enemy. Your army waits behind the front.',
+    alreadyThere: 'Your army is already there.',
     blockedOne: '1 unit is blocked',
     blocked: '{n} units are blocked',
     stoppedEnemy: 'Army stopped: enemy in sight',

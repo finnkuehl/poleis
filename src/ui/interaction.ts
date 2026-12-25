@@ -70,6 +70,7 @@ import {
   armyTitle,
   cannotJoinText,
   groupOrderMessage,
+  isAttackTarget,
   orderLineChoices,
 } from './armyText';
 import {
@@ -1194,17 +1195,7 @@ export async function createGame(
 
   /** Orders the whole army to `hex` at once (no confirmation); armies never attack by themselves. */
   function commitArmyOrder(unitIds: number[], hex: Hex): void {
-    const attackTarget =
-      state.units.some(
-        (u) => u.owner !== viewer && hexEquals(u.hex, hex) && isVisible(state, viewer, hex),
-      ) ||
-      (isExplored(hex) &&
-        state.buildings.some(
-          (b) =>
-            b.owner !== viewer &&
-            hexEquals(b.hex, hex) &&
-            (b.type === 'borderTower' || b.type === 'cityCenter'),
-        ));
+    const attackTarget = isAttackTarget(state, viewer, hex);
     const before = ownUnits();
     if (!commit({ type: 'setGroupOrder', unitIds, to: hex }, unitIds)) return;
     const group = lastGroupOutcome!;
@@ -1225,7 +1216,10 @@ export async function createGame(
       turns = Math.max(turns, planned.plan.turns, 1);
       guess ||= planned.plan.guess;
     }
-    const message = groupOrderMessage(group, { turns, guess, attackTarget, inPosition });
+    const moved = ownUnits().some((u) =>
+      before.some((b) => b.id === u.id && !hexEquals(b.hex, u.hex)),
+    );
+    const message = groupOrderMessage(group, { turns, guess, attackTarget, inPosition, moved });
     const capture = before.map(captureStarted).find((text) => text !== undefined);
     resetToIdle();
     const lines = [message?.text, capture].filter((text) => text !== undefined);
