@@ -16,17 +16,27 @@ import {
   type UnitId,
 } from '../data';
 import { en } from '../i18n/en';
-import { fill, formatDrachmas, formatTurns } from '../i18n/format';
+import { fill, formatDrachmas, formatMoves, formatTurns } from '../i18n/format';
 
 /** Compact stats of a unit type, e.g. "Attack 2 · Defense 2 · Range 1 · Moves 1". */
 export function unitStatLine(id: UnitId): string {
+  return statLine(id, fill(en.unitText.moves, { n: UNITS[id].movement }));
+}
+
+/** The same for an own unit, with its moves left, e.g. "… · Moves 0.5 / 2". */
+export function ownUnitStatLine(id: UnitId, movesLeft: number): string {
+  const max = UNITS[id].movement;
+  return statLine(id, fill(en.unitText.movesOf, { left: formatMoves(movesLeft), max }));
+}
+
+function statLine(id: UnitId, moves: string): string {
   const d = UNITS[id];
   const t = en.unitText;
   return [
     fill(t.attack, { n: d.attack }),
     fill(t.defense, { n: d.defense }),
     d.range > 0 ? fill(t.range, { n: d.range }) : t.noRange,
-    fill(t.moves, { n: d.movement }),
+    moves,
   ].join(' · ');
 }
 

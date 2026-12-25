@@ -853,6 +853,9 @@ export const theme = {
   hpBarGoodColor: 0x4caf50,
   hpBarMidColor: 0xc2902a,
   hpBarLowColor: 0xd6453a,
+  /** Thin rim around the HP bar of enemy units, to tell the sides apart (width in world px) */
+  hpBarEnemyRimColor: 0xa8201a,
+  hpBarEnemyRimWidth: 1.5,
   /** Health bar under a damaged watchtower: width and height (fractions of hex size) and its distance below the tile center (fraction of hex size; at the tower's foot, like the unit bars) */
   towerHpBarWidthFactor: 0.6,
   towerHpBarHeightFactor: 0.12,

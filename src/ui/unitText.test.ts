@@ -14,6 +14,7 @@ import {
   trainBusyText,
   trainOptions,
   unitStatLine,
+  ownUnitStatLine,
   unitStatus,
   unitStatusText,
   upkeepText,
@@ -42,6 +43,13 @@ const preview = (over: Partial<CombatPreview>): CombatPreview => ({
   defenderDies: false,
   attackerDies: false,
   ...over,
+});
+
+describe('ownUnitStatLine', () => {
+  it('shows the moves left of the movement, halves included', () => {
+    expect(ownUnitStatLine('spearman', 2)).toBe('Attack 2 · Defense 2 · Range 1 · Moves 2 / 2');
+    expect(ownUnitStatLine('settler', 0.5)).toBe('Attack 0 · Defense 1 · Range – · Moves 0.5 / 1');
+  });
 });
 
 describe('unitStatLine', () => {

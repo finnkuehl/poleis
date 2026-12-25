@@ -303,7 +303,8 @@ export const en = {
     range: 'Range {n}',
     noRange: 'Range –',
     moves: 'Moves {n}',
-    movesLeft: 'Moves left {left} / {max}',
+    /** Own units: moves left this turn / movement. */
+    movesOf: 'Moves {left} / {max}',
     statusReady: 'Ready',
     statusCanAttack: 'Can still attack',
     statusDone: 'Done for this turn',
@@ -311,8 +312,6 @@ export const en = {
     foundCity: 'Found city here',
     /** Button in the unit panel of a unit standing on an own building. {building} = its name. */
     openBuilding: 'Open {building}',
-    skip: 'Skip',
-    skipped: 'All other units are done – {n} skipped (Units shows them again).',
     settlerNoSpotTitle: 'No city can be founded there – go anyway?',
     settlerGo: 'Go',
     train: 'Train',

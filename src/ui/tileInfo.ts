@@ -26,7 +26,6 @@ import {
   formatDrachmas,
   formatGoods,
   formatMissing,
-  formatMoves,
   formatResidents,
   formatStatus,
   formatTileGain,
@@ -54,6 +53,7 @@ import {
   onTheWayText,
   trainBusyText,
   unitStatLine,
+  ownUnitStatLine,
   unitStatus,
   unitStatusText,
   upkeepText,
@@ -145,10 +145,8 @@ export interface UnitInfo {
    * `onStop` cancels the order. Shown instead of the usual status, plus a "Stop" button.
    */
   order?: { turns: number | null; guess?: boolean; onStop(): void } | null;
-  /** Own units that still wait for an order: the "Skip" button (wait this turn). */
-  onSkip?: () => void;
-  /** An own unit standing on an own building: the "Open {building}" button shows its panel. */
-  openBuilding?: { name: string; onOpen(): void };
+  /** An own unit standing on an own building: the header icon button shows its panel. */
+  openBuilding?: { type: BuildingId; name: string; onOpen(): void };
   /** Settlers only: the "Found city here" button. */
   found?: { ok: boolean; reason?: string; onFound(): void };
   /** Own transport ships: the passengers (each a button that selects it). */
@@ -235,7 +233,12 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
   titles.append(title, coords);
   const close = button('icon-button', '\u2715');
   close.setAttribute('aria-label', en.tileInfo.close);
-  header.append(mark, titles, close);
+  // Own unit on an own building: an icon button left of ✕ that opens the building.
+  const openButton = button('unit-open-building', '');
+  openButton.hidden = true;
+  let onOpenBuilding: (() => void) | null = null;
+  openButton.addEventListener('click', () => onOpenBuilding?.());
+  header.append(mark, titles, openButton, close);
 
   const content = el('div', 'tile-info__content');
   panel.append(header, content);
@@ -263,6 +266,8 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     terrain: TerrainId,
   ): void {
     const { col, row } = axialToOffset(h);
+    openButton.hidden = true;
+    onOpenBuilding = null;
     title.textContent = name;
     coords.textContent = `${en.tileInfo.tile} ${col + 1}/${row + 1}`;
     if (glyph === null) {
@@ -498,14 +503,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     if (!o.own) nodes.push(el('p', 'tile-info__line', unitStatLine(o.unit.type)));
     if (o.own) {
       nodes.push(
-        el(
-          'p',
-          'tile-info__line',
-          fill(en.unitText.movesLeft, {
-            left: formatMoves(o.unit.movesLeft),
-            max: def.movement,
-          }),
-        ),
+        el('p', 'tile-info__line tile-info__stats', ownUnitStatLine(o.unit.type, o.unit.movesLeft)),
       );
       const status = unitStatus(o.unit, o.hasTargets ?? false);
       // A capturing unit has to stay where it is, so that replaces "Ready".
@@ -543,18 +541,14 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       nodes.push(back);
     }
     if (o.own && o.cargo) nodes.push(cargoSection(o.cargo));
-    if (o.own && o.onSkip) {
-      const skip = button('btn btn--secondary unit-stop', en.unitText.skip);
-      skip.addEventListener('click', o.onSkip);
-      nodes.push(skip);
-    }
     if (o.own && o.openBuilding) {
-      const open = button(
-        'btn btn--secondary unit-stop unit-open-building',
-        fill(en.unitText.openBuilding, { building: o.openBuilding.name.toLowerCase() }),
-      );
-      open.addEventListener('click', o.openBuilding.onOpen);
-      nodes.push(open);
+      const { type, name, onOpen } = o.openBuilding;
+      const label = fill(en.unitText.openBuilding, { building: name.toLowerCase() });
+      openButton.replaceChildren(buildingIcon(type));
+      openButton.setAttribute('aria-label', label);
+      openButton.title = label;
+      openButton.hidden = false;
+      onOpenBuilding = onOpen;
     }
     if (o.own && o.found) {
       const found = o.found;

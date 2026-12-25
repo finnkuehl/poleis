@@ -79,12 +79,16 @@ export function createMapView(
     terrain.ground,
     ground.layer,
     ...economy.below,
-    unitLayers.units,
     unitLayers.fog,
+    // Tints, target fills and the selection lie UNDER the figures, so friend and foe keep
+    // their colors in a battle
+    ...economy.zones,
+    unitLayers.attackShapes,
+    selection,
+    unitLayers.units,
     orders.layer,
     ...economy.above,
-    unitLayers.attack,
-    selection,
+    unitLayers.attackLabels,
     unitLayers.ghost,
   );
 

@@ -189,21 +189,9 @@ export async function createGame(
   let menuOpen = false;
   // A unit stands on the selected building tile and the player asked for the building panel.
   let preferBuilding = false;
-  // Units the player skipped this turn (UI only, cleared when the turn ends; not saved).
-  const skippedUnits = new Set<number>();
   // States before the player's last moves (newest last). Only moves that revealed nothing new are
   // kept; every other action, ending the turn or loading clears the stack.
   const undoStack: { before: GameState; unitId: number }[] = [];
-
-  // Delayed camera glide to the next unit after an attack (null = none pending).
-  let glideTimer: ReturnType<typeof setTimeout> | null = null;
-  function cancelGlide(): void {
-    if (glideTimer !== null) clearTimeout(glideTimer);
-    glideTimer = null;
-  }
-  // Touching or scrolling the map cancels a pending glide.
-  appContainer.addEventListener('pointerdown', cancelGlide, true);
-  appContainer.addEventListener('wheel', cancelGlide, { capture: true, passive: true });
 
   // Seed label first: later elements stack above it.
   createSeedLabel(uiContainer, state.seedText, testMode, watch);
@@ -541,12 +529,10 @@ export async function createGame(
    */
   function handOver(next: PlayerId): void {
     cameras.set(viewer, renderer.getCamera());
-    cancelGlide();
     cancelUnitDrag();
     resetToIdle();
     confirm.hide();
     toast.hide();
-    skippedUnits.clear();
     undoStack.length = 0;
     viewer = next;
     setArtPlayers(state.players, viewer);
@@ -802,7 +788,6 @@ export async function createGame(
     }
     lastOrderOutcome = result.orderOutcome;
     state = result.state;
-    if (action.type === 'endTurn') skippedUnits.clear();
     if (undoUnit !== undefined && revealsNothing(before, state, viewer)) {
       undoStack.push({ before, unitId: undoUnit });
     } else {
@@ -1073,6 +1058,7 @@ export async function createGame(
     const openBuilding =
       here && here.owner === viewer
         ? {
+            type: here.type,
             name: en.buildings[here.type],
             onOpen: () => {
               leaveUnitMode();
@@ -1111,7 +1097,6 @@ export async function createGame(
           : undefined,
       hasTargets: own && visibleTargets(unit).length > 0,
       capturing: capturedCityName(unit),
-      onSkip: own && isWaiting(unit) ? () => skipUnit(unit) : undefined,
       openBuilding,
       found,
       order: own && unit.order ? orderInfo(unit) : null,
@@ -1251,7 +1236,7 @@ export async function createGame(
     const capture = captureStarted(before);
     if (capture) {
       const message = stopped ? `${stopped}\n${capture}` : capture;
-      afterUnitAction(unit.id, message, 'info', true, CAPTURE_TOAST_MS);
+      afterUnitAction(unit.id, message, 'info', CAPTURE_TOAST_MS);
     } else {
       afterUnitAction(unit.id, stopped, stopped ? 'error' : 'info');
     }
@@ -1266,7 +1251,7 @@ export async function createGame(
     const before = state.units.find((u) => u.id === unit.id) ?? unit;
     if (commit({ type: 'move', unitId: unit.id, to: hex }, undoable ? unit.id : undefined)) {
       const capture = captureStarted(before);
-      if (capture) afterUnitAction(unit.id, capture, 'info', true, CAPTURE_TOAST_MS);
+      if (capture) afterUnitAction(unit.id, capture, 'info', CAPTURE_TOAST_MS);
       else afterUnitAction(unit.id);
     }
   }
@@ -1282,7 +1267,7 @@ export async function createGame(
         const stopped = !state.units.some((u) => u.id === defender.id);
         message += `\n${captureAttackText(cityName(threat.city.nameIndex), defender.type, stopped)}`;
       }
-      afterUnitAction(attacker.id, message, 'info', true);
+      afterUnitAction(attacker.id, message);
     } else {
       refreshUnitMode();
     }
@@ -1315,85 +1300,29 @@ export async function createGame(
       .map((u) => ({
         id: u.id,
         onCitySpot: isSettlerOnSpot(u),
-        skipped: skippedUnits.has(u.id),
         canSaveCity: threats.some((t) => canStrike(state, u.id, t.unit.id)),
       }));
   }
 
-  /** "All done", or - if skipped units can still act - how many of them are left. */
-  function allDoneText(): string {
-    const skipped = waitingCandidates().filter((c) => c.skipped).length;
-    return skipped > 0 ? fill(en.unitText.skipped, { n: skipped }) : en.unitText.allDone;
-  }
-
-  /** "Skip": the unit waits this turn; the next waiting unit (not skipped) is selected. */
-  function skipUnit(unit: Unit): void {
-    skippedUnits.add(unit.id);
-    const ids = orderWaitingUnits(
-      waitingCandidates().filter((c) => !c.skipped),
-      unit.id,
-    );
-    const next = state.units.find((u) => u.id === ids[0] && u.owner === viewer);
-    if (next) {
-      enterUnitMode(next);
-      return;
-    }
-    if (mode.kind === 'unit') leaveUnitMode();
-    showPanel();
-    toast.show(allDoneText());
-  }
-
   /**
-   * After a move, order or attack: when the unit is done (nothing left to do or sent on an
-   * order), the next unit that can act is selected; if none is left, back to idle with the
-   * "all done" hint. `message` (e.g. the attack result) is always shown.
+   * After a move, order or attack: a unit that can still do something this turn stays selected.
+   * Otherwise it is deselected and the panel closes. The camera never moves and no other unit is
+   * selected (only the "Units" button does that). `message` (e.g. the attack result) is shown.
    */
   function afterUnitAction(
     unitId: number,
     message?: string,
     kind: 'info' | 'error' = 'info',
-    holdCamera = false,
     durationMs?: number,
   ): void {
     const unit = state.units.find((u) => u.id === unitId && u.owner === viewer);
     const stays =
       unit !== undefined &&
       !unit.order &&
-      (unit.capturing === null ? canAct(unit) : canAttackFromHere(unit));
-    if (stays) {
-      if (message) toast.show(message, kind, durationMs);
-      return;
-    }
-    // Same order as the Units button; units the player skipped are left alone.
-    const ids = orderWaitingUnits(
-      waitingCandidates().filter((c) => !c.skipped),
-      unitId,
-    );
-    const next = state.units.find((u) => u.id === ids[0] && u.owner === viewer);
-    if (next) {
-      if (holdCamera) {
-        // After an attack the camera stays on the fight for a moment, then glides to the next unit.
-        enterUnitMode(next, false);
-        const nextId = next.id;
-        glideTimer = setTimeout(() => {
-          glideTimer = null;
-          if (mode.kind === 'unit' && mode.unitId === nextId) {
-            const u = state.units.find((x) => x.id === nextId);
-            if (u) centerAbovePanel(u.hex);
-          }
-        }, cameraConfig.attackHoldMs);
-      } else {
-        enterUnitMode(next);
-      }
-      if (message) toast.show(message, kind, durationMs);
-      return;
-    }
-    if (mode.kind === 'unit') {
-      leaveUnitMode();
-      showPanel();
-    }
-    const done = allDoneText();
-    toast.show(message ? `${message}\n${done}` : done, kind, durationMs);
+      // A settler on a city spot can still found a city, even without moves left.
+      (unit.capturing === null ? canAct(unit) || isSettlerOnSpot(unit) : canAttackFromHere(unit));
+    if (!stays) resetToIdle();
+    if (message) toast.show(message, kind, durationMs);
   }
 
   function foundHere(unit: Unit): void {
@@ -1426,8 +1355,9 @@ export async function createGame(
   }
 
   /**
-   * Units button: the next waiting unit (can act, no order). Settlers on a city spot first, then
-   * by id; skipped units last. The selected unit comes last (it is kept only if it is alone).
+   * Units button: the next waiting unit (can act, no order). Units that can save a city first,
+   * then settlers on a city spot, then by id. The selected unit comes last (it is kept only if it
+   * is alone).
    */
   function selectNextUnit(): void {
     if (state.result) return;
@@ -1532,7 +1462,6 @@ export async function createGame(
   }
 
   function enterUnitMode(unit: Unit, center = true): void {
-    cancelGlide();
     resetToIdle();
     mode = { kind: 'unit', unitId: unit.id };
     selected = unit.hex;
@@ -1685,7 +1614,7 @@ export async function createGame(
             hp: Math.max(0, towerHp(tower) - preview.damage),
             max,
           });
-      afterUnitAction(attacker.id, message, 'info', true);
+      afterUnitAction(attacker.id, message);
     } else {
       refreshUnitMode();
     }
