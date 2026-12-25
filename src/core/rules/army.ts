@@ -25,33 +25,32 @@ export function canJoinArmy(state: GameState, player: PlayerId, unitId: number):
 }
 
 /**
- * The units the "Army" button picks (ascending id). A unit on a group order: exactly the current
- * members of that group. Otherwise the given unit plus a cluster of own soldiers: each within
- * `armyPickRadius` of a picked unit and within `armyMaxSpread` of the given one. Units that are
- * capturing, on guard or guarding own city centers stay where they are.
+ * The units the "Army" button picks (ascending id): the given unit plus a cluster of own
+ * soldiers, each within `armyPickRadius` of a picked unit and within `armyMaxSpread` of the
+ * given one. Units that are capturing, on guard or guarding own city centers stay where they are.
+ * A unit on a group order starts the cluster with its whole group, and then only soldiers
+ * without any order join.
  */
 export function armyAround(state: GameState, unitId: number): number[] {
   const center = state.units.find((u) => u.id === unitId);
   if (!center || !canJoinArmy(state, center.owner, unitId)) return [];
   const group = center.order?.group;
-  if (group !== undefined) {
-    return state.units
-      .filter((u) => u.owner === center.owner && u.order?.group === group)
-      .map((u) => u.id)
-      .sort((a, b) => a - b);
-  }
+  const picked =
+    group === undefined
+      ? [center]
+      : state.units.filter((u) => u.owner === center.owner && u.order?.group === group);
   const onCity = (u: Unit) =>
     state.cities.some((c) => c.owner === u.owner && hexEquals(c.center, u.hex));
   let waiting = state.units.filter(
     (u) =>
-      u.id !== unitId &&
+      !picked.includes(u) &&
+      (group === undefined || !u.order) &&
       isSoldier(u) &&
       canJoinArmy(state, center.owner, u.id) &&
       !u.guard &&
       !onCity(u) &&
       distance(u.hex, center.hex) <= militaryConfig.armyMaxSpread,
   );
-  const picked = [center];
   // The list grows while it is walked: every picked unit pulls in its neighbours.
   for (let i = 0; i < picked.length; i++) {
     const near = (u: Unit) => distance(u.hex, picked[i].hex) <= militaryConfig.armyPickRadius;

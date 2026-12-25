@@ -53,6 +53,10 @@ export const militaryConfig = {
   // Units marching together: if a companion is in the way, a unit walks around it when that
   // makes the route at most this many tiles longer. Otherwise it waits for the companion.
   armyDetour: 2,
+  // Spots around a target (an enemy, or a tile companions already hold): a unit only takes one
+  // that is at most this many tiles farther than its shortest way up to the target. 1 = front
+  // and flanks, but it never walks around to the far side; it closes up behind the others.
+  armyFlankDetour: 1,
   // Vision range of units, in tiles.
   visionUnit: 2,
   // Vision range of city centers and border towers, in tiles.

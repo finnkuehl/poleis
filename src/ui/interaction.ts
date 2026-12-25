@@ -1,7 +1,7 @@
 // Game controller: holds the GameState and the interaction mode, wires renderer and UI together.
 import { playAiTurns, takeAiTurn } from '../ai';
 import { applyAction, type Action } from '../core/actions';
-import { hexEquals, type Hex } from '../core/hex';
+import { distance, hexEquals, type Hex } from '../core/hex';
 import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import { TERRAIN, type TerrainId } from '../data/terrain';
 import {
@@ -463,6 +463,8 @@ export async function createGame(
     const ended = viewer;
     const snapshot = { ready: readyCities(state), units: ownUnitIds() };
     if (!commit({ type: 'endTurn' })) return;
+    // The last message of the old turn must not stay when the new turn has no news.
+    toast.hide();
     turnSnapshots.set(ended, snapshot);
     // The AI civilizations take their turns (instantly) until it is a human's turn again.
     state = playAiTurns(state);
@@ -1209,15 +1211,20 @@ export async function createGame(
     // The longest way any unit still has to go.
     let turns = 0;
     let guess = false;
+    let inPosition = 0;
     for (const u of ownUnits()) {
-      if (!group.ordered.includes(u.id) || !u.order) continue;
+      if (!group.ordered.includes(u.id)) continue;
+      if (!u.order) {
+        if (!group.blocked.includes(u.id) && distance(u.hex, hex) <= 1) inPosition++;
+        continue;
+      }
       const planned = planMoveOrder(state, u.id, u.order.to);
       if (!planned.ok) continue;
       // A unit that still has an order needs at least one more turn.
       turns = Math.max(turns, planned.plan.turns, 1);
       guess ||= planned.plan.guess;
     }
-    const message = groupOrderMessage(group, { turns, guess, attackTarget });
+    const message = groupOrderMessage(group, { turns, guess, attackTarget, inPosition });
     const capture = before.map(captureStarted).find((text) => text !== undefined);
     resetToIdle();
     const lines = [message?.text, capture].filter((text) => text !== undefined);

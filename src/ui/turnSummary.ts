@@ -101,14 +101,19 @@ function spawnedLines(report: TurnReport, spawned: readonly UnitId[]): SummaryLi
 }
 
 /**
- * One line per army that stopped together; for single units one line per outcome: a single unit
+ * One line per army that arrived or stopped together; for single units one line per outcome: a single unit
  * by name, several as a count.
  */
 function orderLines(orders: readonly OrderReport[]): SummaryLine[] {
   const armies: SummaryLine[] = [];
   const byOutcome = new Map<OrderReport['outcome'], OrderReport[]>();
   for (const entry of orders) {
-    if ((entry.units ?? 1) > 1) {
+    if (entry.army) {
+      armies.push(summaryLine('own', en.turnSummary.armyArrived));
+      continue;
+    }
+    // Only a stop ends several orders at once, never an arrival.
+    if ((entry.units ?? 1) > 1 && entry.outcome !== 'arrived') {
       const text = fill(en.turnSummary.armyOrders[entry.outcome], { n: entry.units! });
       armies.push(summaryLine('stopped', text));
       continue;
@@ -171,7 +176,7 @@ function reportLines(report: TurnReport, ctx: SummaryContext): SummaryLine[] {
   lines.push(
     ...orderLines(
       report.orders.filter(
-        (o) => o.outcome !== 'arrived' || !capturing.some((c) => c.unitId === o.unitId),
+        (o) => o.army || o.outcome !== 'arrived' || !capturing.some((c) => c.unitId === o.unitId),
       ),
     ),
   );

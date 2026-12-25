@@ -98,7 +98,7 @@ describe('stopping together', () => {
     addPlayer1(s);
     const ids = army(s, ['spearman', 'spearman', 'spearman']);
     const r = march(s, ids, at(13, 2));
-    expect(r.groupOutcome).toEqual({ outcome: 'underway', ordered: ids, leftOut: [] });
+    expect(r.groupOutcome).toEqual({ outcome: 'underway', ordered: ids, leftOut: [], blocked: [] });
     return { s: r.state, ids };
   }
 
@@ -265,7 +265,7 @@ describe('who takes part', () => {
     const s = richState(OPEN);
     const a = addUnit(s, 'spearman', at(5, 2));
     const r = march(s, [a], at(5, 2));
-    expect(r.groupOutcome).toEqual({ outcome: 'arrived', ordered: [a], leftOut: [] });
+    expect(r.groupOutcome).toEqual({ outcome: 'arrived', ordered: [a], leftOut: [], blocked: [] });
   });
 
   it('rejects bad ids', () => {
@@ -367,12 +367,14 @@ describe('armyAround: clusters', () => {
     expect(armyAround(guarded, b)).toEqual([a, b, c]);
   });
 
-  it('a unit on a group order picks exactly its group', () => {
+  it('a unit on a group order picks its group and the waiting soldiers around it', () => {
     const s = richState(OPEN);
     const ids = army(s, ['spearman', 'scout']);
-    addUnit(s, 'spearman', at(0, 3));
-    const r = march(s, ids, at(12, 2)).state;
-    expect(armyAround(r, ids[0])).toEqual(ids);
+    const spare = addUnit(s, 'spearman', at(2, 3));
+    const other = addUnit(s, 'spearman', at(0, 3));
+    let r = march(s, ids, at(12, 2)).state;
+    r = march(r, [other], at(12, 4)).state;
+    expect(armyAround(r, ids[0])).toEqual([...ids, spare].sort((a, b) => a - b));
   });
 });
 

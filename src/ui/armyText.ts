@@ -33,9 +33,9 @@ export function cannotJoinText(unit: Unit): string {
   return en.errors.landUnitsOnly;
 }
 
-const STOPPED: Record<Exclude<OrderOutcome, 'underway' | 'arrived'>, string> = {
+/** Why a whole army stopped (`blocked` only ever concerns single units). */
+const STOPPED: Record<Exclude<OrderOutcome, 'underway' | 'arrived' | 'blocked'>, string> = {
   enemySpotted: en.army.stoppedEnemy,
-  blocked: en.army.stoppedBlocked,
   underFire: en.army.stoppedUnderFire,
   fireAhead: en.army.stoppedFireAhead,
 };
@@ -43,27 +43,35 @@ const STOPPED: Record<Exclude<OrderOutcome, 'underway' | 'arrived'>, string> = {
 /**
  * The message after a group order (null = nothing to say). `turns`/`guess`: the longest way still
  * to go (0 = nobody has an order any more); `attackTarget`: the player sent the army at an enemy
- * unit, tower or city.
+ * unit, tower or city; `inPosition`: ordered units that are done and stand next to the target.
  */
 export function groupOrderMessage(
   group: GroupOutcome,
-  info: { turns: number; guess: boolean; attackTarget: boolean },
+  info: { turns: number; guess: boolean; attackTarget: boolean; inPosition: number },
 ): { text: string; kind: 'info' | 'error' } | null {
   const lines: string[] = [];
   let kind: 'info' | 'error' = 'info';
-  const n = group.ordered.length;
-  if (group.outcome === 'underway' && info.turns === 0) {
-    // Not everybody arrived, but nobody marches on: the rest found the way blocked.
-    lines.push(en.army.stoppedBlocked);
+  const blocked = group.blocked.length;
+  // Units that still march or are done; blocked ones have their own line.
+  const n = group.ordered.length - blocked;
+  const marching = info.turns > 0;
+  const { outcome } = group;
+  if (outcome !== 'underway' && outcome !== 'arrived' && outcome !== 'blocked') {
+    lines.push(STOPPED[outcome]);
     kind = 'error';
-  } else if (group.outcome === 'underway') {
-    const template = info.guess ? en.army.onTheWayGuess : en.army.onTheWay;
-    lines.push(fill(template, { n, turns: formatTurns(info.turns) }));
-  } else if (group.outcome === 'arrived') {
-    if (info.attackTarget) lines.push(en.army.inPosition);
   } else {
-    lines.push(STOPPED[group.outcome]);
-    kind = 'error';
+    if (info.attackTarget && info.inPosition > 0) {
+      lines.push(
+        marching ? fill(en.army.partlyInPosition, { k: info.inPosition, n }) : en.army.inPosition,
+      );
+    } else if (marching) {
+      const template = info.guess ? en.army.onTheWayGuess : en.army.onTheWay;
+      lines.push(fill(template, { n, turns: formatTurns(info.turns) }));
+    }
+    if (blocked > 0) {
+      lines.push(fill(blocked === 1 ? en.army.blockedOne : en.army.blocked, { n: blocked }));
+      kind = 'error';
+    }
   }
   const out = group.leftOut.length;
   if (out > 0) lines.push(fill(out === 1 ? en.army.leftOutOne : en.army.leftOut, { n: out }));
