@@ -153,7 +153,7 @@ describe('ranged units keep their distance', () => {
     expect(distance(unitOf(state, archer).hex, target)).toBe(2);
   });
 
-  it('in a narrow pass: the archer in front lets the hoplite past only if it can', () => {
+  it('in a narrow pass: the hoplite walks past the archer to the front', () => {
     const wall = 'm'.repeat(16);
     const s = setup([wall, ROW, wall, ROW]);
     addUnit(s, 'hoplite', at(10, 1), { owner: 1 });
@@ -161,9 +161,9 @@ describe('ranged units keep their distance', () => {
     const archer = addUnit(s, 'archer', at(8, 1));
     const { state } = play(s, [hoplite, archer], at(10, 1), 3);
     expect(state.units.filter((u) => u.order)).toEqual([]);
-    // Nobody can pass in a corridor: the archer holds its range, the hoplite waits behind.
+    // The archer holds its range, the hoplite walks through it.
     expect(unitOf(state, archer).hex).toEqual(at(8, 1));
-    expect(unitOf(state, hoplite).hex).toEqual(at(7, 1));
+    expect(unitOf(state, hoplite).hex).toEqual(at(9, 1));
   });
 
   it('onto a free tile the types behave alike', () => {

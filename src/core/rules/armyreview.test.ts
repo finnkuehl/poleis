@@ -161,12 +161,14 @@ describe('army review repros', () => {
   it('5: a single order does not plan through former companions', () => {
     const wall = 'm'.repeat(12);
     const s = setup([wall, 'p'.repeat(12), wall, 'p'.repeat(12)]);
+    // Two companions in front: too many for the rear unit to walk through.
     const ids = units(s, 'spearman', [
+      [2, 1],
       [1, 1],
       [0, 1],
     ]);
     const r = march(s, ids, at(10, 1)).state;
-    expect(applyAction(r, { type: 'setOrder', unitId: ids[1], to: at(10, 1) })).toEqual({
+    expect(applyAction(r, { type: 'setOrder', unitId: ids[2], to: at(10, 1) })).toEqual({
       ok: false,
       error: { code: 'noPath' },
     });
@@ -192,7 +194,9 @@ describe('army review repros', () => {
     ]);
     let r = march(s, ids, at(22, 1)).state;
     expect(unitOf(r, ids[0]).order).toBeNull();
-    addUnit(r, 'settler', at(5, 1));
+    // Two settlers in a row: too many to walk through.
+    addUnit(r, 'settler', at(3, 1));
+    addUnit(r, 'settler', at(4, 1));
     r = endTurn(r);
     expect(unitOf(r, ids[1]).order).toBeNull();
     expect(r.lastReport!.orders.map((o) => [o.unitId, o.outcome, o.army ?? false])).toEqual([

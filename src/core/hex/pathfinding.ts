@@ -11,6 +11,21 @@ export interface PathResult {
   cost: number;
 }
 
+/** An extra connection besides single steps: over several tiles to a landing tile at once. */
+export interface Jump {
+  /** The tiles entered, in order (the start tile is not included); the last one is landed on. */
+  path: Hex[];
+  cost: number;
+}
+
+/** `Jump` on a grid of tile indices (`floodGrid`). */
+export interface GridJump {
+  to: number;
+  /** Number of tiles entered. */
+  steps: number;
+  cost: number;
+}
+
 export interface PathOptions {
   /**
    * Lowest cost any single step can have. It scales the heuristic (straight-line distance).
@@ -20,6 +35,11 @@ export interface PathOptions {
   minStepCost?: number;
   /** Do not explore paths that are more expensive than this. */
   maxCost?: number;
+  /**
+   * Jumps from a tile, besides the steps to its neighbors. The path lists the tiles walked over.
+   * Each jump must cost at least `minStepCost` per tile.
+   */
+  jumps?: (from: Hex) => readonly Jump[];
 }
 
 interface HeapEntry {
@@ -99,7 +119,8 @@ export function findPath(
   if (startKey === goalKey) return { path: [start], cost: 0 };
 
   const bestCost = new Map<string, number>([[startKey, 0]]);
-  const cameFrom = new Map<string, Hex>();
+  // Per tile: where the way came from and the tiles entered on the way from there.
+  const cameFrom = new Map<string, { prev: Hex; over: Hex[] }>();
   const done = new Set<string>();
   const open = new MinHeap();
   let seq = 0;
@@ -117,7 +138,8 @@ export function findPath(
       const path: Hex[] = [cur.hex];
       let key = curKey;
       while (key !== startKey) {
-        const prev = cameFrom.get(key) as Hex;
+        const { prev, over } = cameFrom.get(key) as { prev: Hex; over: Hex[] };
+        for (let i = over.length - 2; i >= 0; i--) path.push(over[i]);
         path.push(prev);
         key = hexKey(prev);
       }
@@ -125,19 +147,25 @@ export function findPath(
       return { path, cost: cur.g };
     }
 
-    for (const next of neighbors(cur.hex)) {
+    const enter = (next: Hex, step: number, over: Hex[]) => {
       const nextKey = hexKey(next);
-      if (done.has(nextKey)) continue;
-      const step = stepCost(cur.hex, next);
-      if (step === null) continue;
+      if (done.has(nextKey)) return;
       const g = cur.g + step;
-      if (g > maxCost) continue;
+      if (g > maxCost) return;
       const known = bestCost.get(nextKey);
-      if (known !== undefined && known <= g) continue;
+      if (known !== undefined && known <= g) return;
       bestCost.set(nextKey, g);
-      cameFrom.set(nextKey, cur.hex);
+      cameFrom.set(nextKey, { prev: cur.hex, over });
       const h = distance(next, goal) * minStep;
       open.push({ hex: next, g, h, f: g + h, seq: seq++ });
+    };
+    for (const next of neighbors(cur.hex)) {
+      if (done.has(hexKey(next))) continue;
+      const step = stepCost(cur.hex, next);
+      if (step !== null) enter(next, step, [next]);
+    }
+    for (const jump of options.jumps?.(cur.hex) ?? []) {
+      enter(jump.path[jump.path.length - 1], jump.cost, jump.path);
     }
   }
   return null;
@@ -148,12 +176,14 @@ export function findPath(
  * odd-r; tile index = row * width + col): per tile the cost (Infinity = no way) and the number of
  * steps (among equally cheap ways the fewest). `enter(index)` = cost (>= 0) to enter a tile, or
  * null. One flood instead of one search per goal; plain number arrays keep it fast.
+ * `jumps(index)`: extra connections from a tile, see `PathOptions.jumps`.
  */
 export function floodGrid(
   width: number,
   height: number,
   start: number,
   enter: (index: number) => number | null,
+  jumps?: (index: number) => readonly GridJump[],
 ): { cost: number[]; steps: number[] } {
   const cost = new Array<number>(width * height).fill(Infinity);
   const steps = new Array<number>(width * height).fill(0);
@@ -198,17 +228,19 @@ export function floodGrid(
     done[index] = true;
     const col = index % width;
     const row = (index - col) / width;
+    const reach = (next: number, total: number, count: number) => {
+      if (total > cost[next] || (total === cost[next] && count >= steps[next])) return;
+      cost[next] = total;
+      steps[next] = count;
+      push([total, count, next]);
+    };
     const visit = (x: number, y: number) => {
       if (x < 0 || x >= width || y < 0 || y >= height) return;
       const next = y * width + x;
       if (done[next]) return;
       const step = enter(next);
       if (step === null) return;
-      const total = c + step;
-      if (total > cost[next] || (total === cost[next] && n + 1 >= steps[next])) return;
-      cost[next] = total;
-      steps[next] = n + 1;
-      push([total, n + 1, next]);
+      reach(next, c + step, n + 1);
     };
     // Odd rows are shifted half a tile to the right (pointy-top, odd-r).
     const shift = row & 1;
@@ -218,6 +250,9 @@ export function floodGrid(
     visit(col + shift, row - 1);
     visit(col - 1 + shift, row + 1);
     visit(col + shift, row + 1);
+    for (const jump of jumps?.(index) ?? []) {
+      if (!done[jump.to]) reach(jump.to, c + jump.cost, n + jump.steps);
+    }
   }
   return { cost, steps };
 }

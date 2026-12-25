@@ -1,8 +1,9 @@
 // Multi-turn move orders (docs/GAME_DESIGN.md, section 7: move orders).
 // A unit with an order walks as far as it can each turn along the cheapest path.
+// Own units are crossed by "leaps" (see movement.ts): a turn never ends on their tiles.
 
 import { militaryConfig, TERRAIN, UNITS, type UnitId } from '../../data';
-import { distance, findPath, floodGrid, hexEquals, ring, type Hex } from '../hex';
+import { distance, findPath, floodGrid, hexEquals, neighbors, ring, type Hex } from '../hex';
 import { hexAtIndex, inBounds, terrainAt, tileIndex } from '../map';
 import type { Building, GameState, PlayerId, Unit } from '../state';
 import { updateCapturing } from './capture';
@@ -13,8 +14,12 @@ import {
   enemyTowerAt,
   hiddenEnemyIds,
   isShip,
+  leapsFrom,
   moveUnitTo,
+  ownHeldTiles,
   stepCost,
+  withOwnUnits,
+  type Leap,
 } from './movement';
 import { updateExplored, visibleTiles } from './vision';
 
@@ -74,32 +79,80 @@ interface GroupRoute {
   mates: ReadonlySet<number>;
   /** All companions, if `mates` leaves some out (a way around them). Missing = `mates`. */
   army?: ReadonlySet<number>;
+  /** False: plan around own units only, never through them. Missing = true. */
+  leaps?: boolean;
 }
 
 const NO_MATES: ReadonlySet<number> = new Set();
 
+/** What a unit has for the rest of a turn's walk. */
+interface TurnMoves {
+  /** Movement points left. */
+  moves: number;
+  /** Points that normal steps must leave unused so as not to outrun the group. */
+  slack: number;
+  moved: boolean;
+}
+
+/** `slack` for a unit that must not walk farther than a unit with `pace`. */
+function slackFor(unit: Unit, pace: number): number {
+  return Math.max(0, UNITS[unit.type].movement - pace);
+}
+
 /**
- * Number of steps along `costs` (cost of entering each next path tile) that fit into one turn.
- * A unit that has not moved yet this turn may always make one step (1-tile rule).
+ * The next move along `path` from index `from`: one step, or a leap over own units (`held`) to
+ * the next free tile. `costs[i]` is the cost of entering `path[i + 1]`. Returns the index landed
+ * on and the cost, or null if it does not fit into this turn. A unit that has not moved yet may
+ * always make one step (1-tile rule), but that never pays for a leap. A leap may use all movement
+ * points left, also those the pace of a group holds back.
  */
-function stepsThisTurn(
-  costs: number[],
+function nextMove(
+  path: readonly Hex[],
+  costs: readonly number[],
   from: number,
-  movesLeft: number,
-  hasMoved: boolean,
-): number {
-  let moves = movesLeft;
-  let moved = hasMoved;
-  let steps = 0;
-  for (let i = from; i < costs.length; i++) {
-    const cost = costs[i];
-    if (cost <= moves) moves -= cost;
-    else if (!moved) moves = Math.max(0, moves - cost);
-    else break;
-    moved = true;
-    steps++;
+  turn: TurnMoves,
+  held: (h: Hex) => boolean,
+): { end: number; cost: number } | null {
+  let end = from + 1;
+  let cost = costs[from];
+  while (end < costs.length && held(path[end])) cost += costs[end++];
+  if (held(path[end])) return null;
+  const fits =
+    end === from + 1
+      ? cost <= Math.max(0, turn.moves - turn.slack) || !turn.moved
+      : cost <= turn.moves;
+  return fits ? { end, cost } : null;
+}
+
+/**
+ * How far the unit gets along `path` in one turn: the path indices it lands on, move by move (the
+ * last one is where the turn ends). `stop(h)`: the walk ends in front of a move that starts on `h`.
+ */
+function turnMoves(
+  path: readonly Hex[],
+  costs: readonly number[],
+  from: number,
+  start: TurnMoves,
+  held: (h: Hex) => boolean,
+  stop: (h: Hex) => boolean = () => false,
+): number[] {
+  const turn = { ...start };
+  const ends: number[] = [];
+  let at = from;
+  while (at < costs.length && !stop(path[at + 1])) {
+    const move = nextMove(path, costs, at, turn, held);
+    if (!move) break;
+    turn.moves = Math.max(0, turn.moves - move.cost);
+    turn.moved = true;
+    at = move.end;
+    ends.push(at);
   }
-  return steps;
+  return ends;
+}
+
+/** Is the tile one of these (tile indices)? */
+function isOn(state: GameState, tiles: ReadonlySet<number>): (h: Hex) => boolean {
+  return (h) => tiles.has(tileIndex(state.map, h));
 }
 
 /**
@@ -151,6 +204,48 @@ function routeCost(
   };
 }
 
+/**
+ * The leaps over own units for route planning (those not in `hidden`), with the fire zone
+ * surcharge per tile. Undefined if there is nothing to leap over.
+ */
+function routeLeaps(
+  state: GameState,
+  unit: Unit,
+  hidden: ReadonlySet<number>,
+  shooters: readonly Building[],
+): ((from: Hex) => Leap[]) | undefined {
+  const held = ownHeldTiles(state, unit, hidden);
+  if (held.size === 0) return undefined;
+  const through = withOwnUnits(state, unit, hidden);
+  const blocked = blockedTiles(state, unit, through);
+  const real = (a: Hex, b: Hex) => stepCost(state, unit, a, b, through, blocked);
+  const surcharge = (path: readonly Hex[]) =>
+    shooters.length === 0
+      ? 0
+      : path.filter((h) => inFireRange(shooters, h)).length * militaryConfig.fireZoneStepCost;
+  // Leaps start next to an own unit only: skip all other tiles at once.
+  const beside = new Set<number>();
+  for (const i of held) {
+    for (const h of neighbors(hexAtIndex(state.map, i))) {
+      if (inBounds(state.map, h)) beside.add(tileIndex(state.map, h));
+    }
+  }
+  const known = new Map<number, Leap[]>();
+  return (from) => {
+    const index = tileIndex(state.map, from);
+    if (!beside.has(index)) return [];
+    let leaps = known.get(index);
+    if (!leaps) {
+      leaps = leapsFrom(state, unit, from, held, real).map((leap) => ({
+        path: leap.path,
+        cost: leap.cost + surcharge(leap.path),
+      }));
+      known.set(index, leaps);
+    }
+    return leaps;
+  };
+}
+
 /** The cheapest path to `to` for route planning. */
 function pathTo(
   state: GameState,
@@ -159,9 +254,11 @@ function pathTo(
   hidden: ReadonlySet<number>,
   knownOnly: boolean,
   shooters: readonly Building[],
+  leaps = true,
 ) {
   return findPath(unit.hex, to, routeCost(state, unit, hidden, knownOnly, shooters), {
     minStepCost: militaryConfig.minStepCost,
+    jumps: leaps ? routeLeaps(state, unit, hidden, shooters) : undefined,
   });
 }
 
@@ -172,11 +269,23 @@ function floodFor(
   hidden: ReadonlySet<number>,
   knownOnly: boolean,
   shooters: readonly Building[],
+  leaps: boolean,
 ) {
   const cost = routeCost(state, unit, hidden, knownOnly, shooters);
+  const jumps = leaps ? routeLeaps(state, unit, hidden, shooters) : undefined;
   const { width, height } = state.map;
-  return floodGrid(width, height, tileIndex(state.map, unit.hex), (index) =>
-    cost(unit.hex, hexAtIndex(state.map, index)),
+  return floodGrid(
+    width,
+    height,
+    tileIndex(state.map, unit.hex),
+    (index) => cost(unit.hex, hexAtIndex(state.map, index)),
+    jumps &&
+      ((index) =>
+        jumps(hexAtIndex(state.map, index)).map((leap) => ({
+          to: tileIndex(state.map, leap.path[leap.path.length - 1]),
+          steps: leap.path.length,
+          cost: leap.cost,
+        }))),
   );
 }
 
@@ -212,6 +321,7 @@ function spreadPath(
   hidden: ReadonlySet<number>,
   knownOnly: boolean,
   shooters: readonly Building[],
+  leaps: boolean,
 ): Hex[] | null {
   // A destination outside the fire zone is not spread into it.
   const keepOutOfFire = !inFireRange(shooters, to);
@@ -224,7 +334,7 @@ function spreadPath(
       if (keepOutOfFire && !here && inFireRange(shooters, h)) continue;
       const found = here
         ? { path: [unit.hex], cost: 0 }
-        : pathTo(state, unit, h, hidden, knownOnly, shooters);
+        : pathTo(state, unit, h, hidden, knownOnly, shooters, leaps);
       if (!found) continue;
       const index = tileIndex(state.map, h);
       if (!best || found.cost < best.cost || (found.cost === best.cost && index < best.index)) {
@@ -252,6 +362,7 @@ function groupSpotPath(
   knownOnly: boolean,
   shooters: readonly Building[],
   standoff: number,
+  leaps: boolean,
 ): Hex[] | null {
   // The yardstick: the shortest way to any tile of the ring around the target if the own units
   // standing around it were not there. Obstacles farther away count for both, so long ways
@@ -270,7 +381,7 @@ function groupSpotPath(
       // The unit's own tile is a fine spot as well: it simply stays there.
       if (hexEquals(h, unit.hex)) return { cost: 0, steps: 0 };
       if (!standable(state, unit, h, ignored)) return null;
-      ways ??= floodFor(state, unit, ignored, knownOnly, shooters);
+      ways ??= floodFor(state, unit, ignored, knownOnly, shooters, leaps);
       const index = tileIndex(state.map, h);
       const cost = ways.cost[index];
       return cost === Infinity ? null : { cost, steps: ways.steps[index] };
@@ -309,7 +420,7 @@ function groupSpotPath(
       }
       if (best) {
         if (hexEquals(best.hex, unit.hex)) return [unit.hex];
-        return pathTo(state, unit, best.hex, hidden, knownOnly, shooters)?.path ?? null;
+        return pathTo(state, unit, best.hex, hidden, knownOnly, shooters, leaps)?.path ?? null;
       }
     }
     return null;
@@ -378,6 +489,7 @@ function findOrderPath(
   const targetKnown = state.players[unit.owner]?.explored[tileIndex(state.map, to)];
   if (knownOnly && !targetKnown) return noPath;
   const shooters = knownEnemyShooterBuildings(state, unit.owner);
+  const leaps = group?.leaps ?? true;
   if (targetKnown) {
     const terrain = terrainAt(state.map, to);
     // Ships sail to water tiles, land units walk to walkable land tiles.
@@ -407,14 +519,15 @@ function findOrderPath(
             knownOnly,
             shooters,
             isEnemyTarget(state, unit, to, hidden) ? Math.max(1, UNITS[unit.type].range) : 1,
+            leaps,
           )
-        : spreadPath(state, unit, to, hidden, knownOnly, shooters);
+        : spreadPath(state, unit, to, hidden, knownOnly, shooters, leaps);
       return spread
         ? { ok: true, path: spread }
         : { ok: false, error: { code: group ? 'noPath' : 'destinationOccupied' } };
     }
   }
-  const found = pathTo(state, unit, to, hidden, knownOnly, shooters);
+  const found = pathTo(state, unit, to, hidden, knownOnly, shooters, leaps);
   return found ? { ok: true, path: found.path } : noPath;
 }
 
@@ -485,25 +598,33 @@ function planAlong(
   const explored = state.players[unit.owner]?.explored;
   const guess = path.slice(1).some((h) => !explored?.[tileIndex(state.map, h)]);
   const costs = pathCosts(state, unit, path, hidden, knownOnly);
-  const perTurn = Math.min(UNITS[unit.type].movement, pace);
+  // A turn never ends on an own unit that stays (those in `hidden` move on).
+  let held = isOn(state, ownHeldTiles(state, unit, hidden));
+  const slack = slackFor(unit, pace);
   const stops: OrderStop[] = [];
   let idx = 0;
   let turn = 0;
   while (idx < costs.length) {
-    const steps =
+    const now =
       turn === 0
-        ? unit.attacked
-          ? 0
-          : stepsThisTurn(costs, idx, walkBudget(unit, pace), unit.hasMoved)
-        : stepsThisTurn(costs, idx, perTurn, false);
-    idx += steps;
-    if (steps > 0) stops.push({ hex: path[idx], turn });
+        ? { moves: unit.movesLeft, slack, moved: unit.hasMoved }
+        : { moves: UNITS[unit.type].movement, slack, moved: false };
+    const end =
+      unit.attacked && turn === 0 ? undefined : turnMoves(path, costs, idx, now, held).at(-1);
+    if (end !== undefined) {
+      idx = end;
+      stops.push({ hex: path[idx], turn });
+    } else if (turn > 0) {
+      // Cannot happen with a route from `findOrderPath`; never loop forever if it does.
+      held = () => false;
+      continue;
+    }
     if (idx < costs.length) turn++;
   }
   return { path, stops, turns: turn, guess };
 }
 
-/** Planning cost of each step along the path. */
+/** Planning cost of each step along the path (own units on it do not count). */
 function pathCosts(
   state: GameState,
   unit: Unit,
@@ -511,9 +632,10 @@ function pathCosts(
   hidden: ReadonlySet<number>,
   knownOnly = false,
 ): number[] {
+  const through = withOwnUnits(state, unit, hidden);
   const costs: number[] = [];
   for (let i = 0; i + 1 < path.length; i++) {
-    costs.push(planningCost(state, unit, path[i], path[i + 1], hidden, knownOnly) ?? 0);
+    costs.push(planningCost(state, unit, path[i], path[i + 1], through, knownOnly) ?? 0);
   }
   return costs;
 }
@@ -574,7 +696,7 @@ export function planGroup(
   let movers = nearest.filter((u) => !hexEquals(u.hex, to));
   const paths = new Map<number, Hex[]>();
   let error: RuleError | undefined;
-  // A unit that cannot go stays where it is and may block others: plan again without it.
+  // A unit that cannot go stays where it is and may be in the way of others: plan again without it.
   for (let changed = true; changed;) {
     changed = false;
     for (const unit of movers) {
@@ -597,7 +719,7 @@ export function planGroup(
   for (const unit of units) {
     const path = hexEquals(unit.hex, to) ? [unit.hex] : paths.get(unit.id);
     if (!path) continue;
-    const hidden = new Set([...hiddenEnemyIds(state, unit), ...movers.map((u) => u.id)]);
+    const hidden = new Set([...hiddenEnemyIds(state, unit), ...marching.map((u) => u.id)]);
     plans.push({ unit, plan: planAlong(state, unit, path, hidden, pace) });
   }
   return { plans, error };
@@ -624,6 +746,17 @@ function alarm(state: GameState, unit: Unit): 'underFire' | 'enemySpotted' | nul
   if (order.shot && !order.intoFire) return 'underFire';
   const isNew = (id: number) => !order.seenEnemies.includes(id);
   return enemiesInSight(state, unit).some(isNew) ? 'enemySpotted' : null;
+}
+
+/**
+ * Has a unit of a group nothing left to walk this turn? Past the pace of the group it can still
+ * leap over an own unit next to it.
+ */
+function spent(state: GameState, unit: Unit, pace: number, held: (h: Hex) => boolean): boolean {
+  if (!unit.hasMoved || walkBudget(unit, pace) > 0) return false;
+  return !(
+    unit.movesLeft > 0 && neighbors(unit.hex).some((n) => inBounds(state.map, n) && held(n))
+  );
 }
 
 /**
@@ -660,12 +793,52 @@ export function walkOrder(
   }
   let ready: typeof first | undefined = first;
   const mateOn = (h: Hex) => state.units.some((u) => mates.has(u.id) && hexEquals(u.hex, h));
+  // Tiles of all own units, companions included (none of them moves while this unit walks).
+  const held = ownHeldTiles(state, unit);
+  const heldOn = isOn(state, held);
+  const moves = (): TurnMoves => ({
+    moves: unit.movesLeft,
+    slack: slackFor(unit, pace),
+    moved: unit.hasMoved,
+  });
+
+  /**
+   * A companion stands on the next tile of the route `ahead`: a short way around it, if possible
+   * one that walks, else one that leaps over it right now. Null = wait.
+   */
+  const wayAround = (ahead: Hex[], hidden: ReadonlySet<number>) => {
+    const far = (h: Hex) => distance(h, target());
+    const find = (leaps: boolean) => {
+      const around = route(hidden, { mates: NO_MATES, army: mates, leaps });
+      if (!around.ok || around.path.length < 2) return null;
+      if (around.path.length > ahead.length + militaryConfig.armyDetour) return null;
+      const path = around.path;
+      const move = nextMove(path, pathCosts(state, unit, path, hidden), 0, moves(), heldOn);
+      const leaping = heldOn(path[1]);
+      if (leaping) {
+        // Only if the unit gets there now and nearer to the target.
+        if (!move || far(path[move.end]) >= far(unit.hex)) return null;
+      } else if (far(path[1]) > Math.max(far(unit.hex), far(ahead[1]))) {
+        // Never backwards to get past a companion: the unit might end up stuck back there.
+        return null;
+      }
+      // Not into fire to get past a companion: waiting is better.
+      if (!order.intoFire && fireAtEnd(state, unit, path, hidden, pace)) return null;
+      return { around, leaping, fits: move !== null };
+    };
+    const walking = find(false);
+    if (walking?.fits) return walking.around;
+    const leap = find(true);
+    if (leap?.leaping) return leap.around;
+    return walking?.around ?? leap?.around ?? null;
+  };
+
   // Tile where the unit breaks off this turn's walk so as not to end it in known fire.
   let halt: Hex | undefined;
   while (!unit.attacked && !hexEquals(unit.hex, order.to)) {
     if (halt && hexEquals(unit.hex, halt)) break;
-    // No step left: a group looks for its spots again after the walk (`settle`).
-    if (group && unit.hasMoved && walkBudget(unit, pace) <= 0) break;
+    // No move left: a group looks for its spots again after the walk (`settle`).
+    if (group && spent(state, unit, pace, heldOn)) break;
     const hidden = hiddenEnemyIds(state, unit);
     // Nothing has changed before the first step: the check above already found the way.
     let found = ready ?? route(hidden);
@@ -677,29 +850,21 @@ export function walkOrder(
     // Where the normal route leads: a tile on a way around a companion is never the destination.
     const goal = found.path[found.path.length - 1];
     // A companion in the way: take a short way around it, else wait for it to move on.
+    let waitFor: ((h: Hex) => boolean) | undefined = mateOn;
     if (group && found.path.length > 1 && mateOn(found.path[1])) {
-      const around = route(hidden, { mates: NO_MATES, army: mates });
-      const limit = found.path.length + militaryConfig.armyDetour;
-      if (!around.ok || around.path.length < 2 || mateOn(around.path[1])) return 'underway';
-      if (around.path.length > limit) return 'underway';
-      // Never backwards to get past a companion: the unit might end up stuck back there.
-      const far = (h: Hex) => distance(h, target());
-      if (far(around.path[1]) > Math.max(far(unit.hex), far(found.path[1]))) return 'underway';
-      // Not into fire to get past a companion: waiting is better.
-      if (!order.intoFire && fireAtEnd(state, unit, around.path, hidden, pace, mateOn)) {
-        return 'underway';
-      }
+      const around = wayAround(found.path, hidden);
+      if (!around) return 'underway';
       found = around;
+      waitFor = undefined;
     }
     // An own unit took the destination: the order goes to the free tile next to it.
     order.to = goal;
     if (hexEquals(unit.hex, order.to)) break;
-    const next = found.path[1];
-    const walkThrough = new Set([...hidden, ...mates]);
+    const path = found.path;
     // Without knowledge of the fire a unit standing outside the zone never ends its turn inside
     // it. A unit already inside walks on (the zone cost makes the route leave it quickly).
     if (!order.intoFire) {
-      const fire = fireAtEnd(state, unit, found.path, walkThrough, pace, mateOn);
+      const fire = fireAtEnd(state, unit, path, hidden, pace, waitFor);
       if (fire) {
         const known = new Set(order.shooters);
         if (
@@ -714,29 +879,45 @@ export function walkOrder(
         }
         // An army that knows this fire stops short of it, or waits for its full movement. If
         // even that would not get it through, it goes on.
-        if (fire.safe > 0) halt ??= found.path[fire.safe];
+        if (fire.safe > 0) halt ??= path[fire.safe];
         else if (unit.hasMoved) break;
       }
     }
+    // The tiles of the next move: one step, or all of a leap over own units.
+    let end = 1;
+    while (end < path.length - 1 && heldOn(path[end])) end++;
+    const tiles = path.slice(1, end + 1);
+    const through = withOwnUnits(state, unit, hidden);
+    const costs = tiles.map((h) => stepCost(state, unit, unit.hex, h, through));
     // Null for an unexplored tile: a unit never steps into the fog (vision normally prevents this).
-    const cost = stepCost(state, unit, unit.hex, next, hidden);
-    if (cost === null) {
+    if (costs.some((c) => c === null)) {
       unit.order = null;
       return 'blocked';
     }
-    if (cost > walkBudget(unit, pace) && unit.hasMoved) break;
-    // Any unit, also an unseen one, stops the walk in front of it.
-    if (state.units.some((u) => u.id !== unit.id && u.aboard === null && hexEquals(u.hex, next))) {
+    const move = nextMove(path, costs as number[], 0, moves(), heldOn);
+    if (!move) break;
+    // Any other player's unit, also an unseen one, stops the walk in front of it.
+    if (
+      state.units.some(
+        (u) =>
+          u.owner !== unit.owner && u.aboard === null && tiles.some((h) => hexEquals(u.hex, h)),
+      )
+    ) {
       unit.order = null;
       return 'blocked';
     }
-    moveUnitTo(state, unit, next);
-    unit.movesLeft = Math.max(0, unit.movesLeft - cost);
+    // A leap is always finished, even if an enemy comes into sight on the way.
+    let spotted = false;
+    for (const h of tiles) {
+      moveUnitTo(state, unit, h);
+      updateExplored(state, unit.owner);
+      spotted ||= enemiesInSight(state, unit).some(isNew);
+    }
+    unit.movesLeft = Math.max(0, unit.movesLeft - move.cost);
     unit.hasMoved = true;
     unit.acted = true;
     updateCapturing(state, unit);
-    updateExplored(state, unit.owner);
-    if (enemiesInSight(state, unit).some(isNew)) {
+    if (spotted) {
       unit.order = null;
       return 'enemySpotted';
     }
@@ -756,9 +937,9 @@ export function walkOrder(
 
 /**
  * Would the rest of this turn's walk along `path` end on a tile a known enemy shooter reaches?
- * Then: those shooters, the end tile and the path index of the last tile before the fire that is
- * still safe to stop on (0 = none). A unit that already stands inside a zone never counts (it is
- * not stopped for `fireAhead`).
+ * Then: those shooters, the end tile and the path index of the last free tile before the fire that
+ * is still safe to stop on (0 = none). A unit that already stands inside a zone never counts (it is
+ * not stopped for `fireAhead`). `waitFor`: tiles of companions the walk stops in front of.
  */
 function fireAtEnd(
   state: GameState,
@@ -766,19 +947,26 @@ function fireAtEnd(
   path: Hex[],
   hidden: ReadonlySet<number>,
   pace: number,
-  mateOn: (h: Hex) => boolean,
+  waitFor?: (h: Hex) => boolean,
 ): { shooters: Building[]; end: Hex; safe: number } | null {
   const shooters = knownEnemyShooterBuildings(state, unit.owner);
   if (shooters.length === 0 || inFireRange(shooters, unit.hex)) return null;
-  const costs = pathCosts(state, unit, path, hidden);
-  let steps = stepsThisTurn(costs, 0, walkBudget(unit, pace), unit.hasMoved);
-  // The walk ends in front of a companion that is still there.
-  const blockedAt = path.findIndex((h, i) => i > 0 && i <= steps && mateOn(h));
-  if (blockedAt > 0) steps = blockedAt - 1;
-  if (steps <= 0 || !inFireRange(shooters, path[steps])) return null;
+  const ends = turnMoves(
+    path,
+    pathCosts(state, unit, path, hidden),
+    0,
+    { moves: unit.movesLeft, slack: slackFor(unit, pace), moved: unit.hasMoved },
+    isOn(state, ownHeldTiles(state, unit)),
+    waitFor,
+  );
+  const end = ends.at(-1);
+  if (end === undefined || !inFireRange(shooters, path[end])) return null;
   let safe = 0;
-  while (safe + 1 < steps && !inFireRange(shooters, path[safe + 1])) safe++;
-  return { shooters, end: path[steps], safe };
+  for (const next of ends) {
+    if (next >= end || path.slice(safe + 1, next + 1).some((h) => inFireRange(shooters, h))) break;
+    safe = next;
+  }
+  return { shooters, end: path[end], safe };
 }
 
 /**
@@ -894,7 +1082,7 @@ function walkGroup(
     progress = false;
     for (const unit of members) {
       if (unit.order?.group !== group) continue;
-      if (!first && unit.hasMoved && walkBudget(unit, pace) <= 0) continue;
+      if (!first && spent(state, unit, pace, isOn(state, ownHeldTiles(state, unit)))) continue;
       const from = unit.hex;
       const outcome = walkOrder(state, unit, pace);
       if (!hexEquals(from, unit.hex)) progress = moved = true;

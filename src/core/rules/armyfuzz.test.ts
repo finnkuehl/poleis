@@ -1,11 +1,11 @@
 // Random armies on random mixed terrain with a known enemy tower and city.
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../actions';
-import { GOOD_IDS, UNITS, type Stock, type UnitId } from '../../data';
-import { distance, hexEquals, type Hex } from '../hex';
+import { GOOD_IDS, TERRAIN, UNITS, type Stock, type UnitId } from '../../data';
+import { distance, hexEquals, reachable, type Hex } from '../hex';
 import type { GameState } from '../state';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
-import { tileIndex } from '../map';
+import { inBounds, terrainAt, tileIndex } from '../map';
 import { planGroup } from './orders';
 import { visibleTiles } from './vision';
 
@@ -20,6 +20,32 @@ const CASES = Number(env?.ARMY_FUZZ ?? 60);
 
 /** Small deterministic random numbers for the test maps. */
 const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+/** Cheapest cost between two tiles with every unit out of the way (a lower bound). */
+function atLeast(s: GameState, from: Hex, to: Hex): number {
+  if (hexEquals(from, to)) return 0;
+  const cost = (_a: Hex, b: Hex) => {
+    const terrain = inBounds(s.map, b) ? terrainAt(s.map, b) : undefined;
+    return terrain ? TERRAIN[terrain].moveCost : null;
+  };
+  return reachable(from, cost, 20).find((r) => hexEquals(r.hex, to))?.cost ?? Infinity;
+}
+
+/** No two units on one tile, and nobody walked farther than its movement allows. */
+function broken(before: GameState, after: GameState): string[] {
+  const problems: string[] = [];
+  const tiles = after.units
+    .filter((u) => u.aboard === null)
+    .map((u) => tileIndex(after.map, u.hex));
+  if (new Set(tiles).size !== tiles.length) problems.push('two units on one tile');
+  for (const u of after.units) {
+    const from = before.units.find((x) => x.id === u.id)?.hex;
+    if (!from || hexEquals(from, u.hex) || distance(from, u.hex) === 1) continue;
+    const spent = UNITS[u.type].movement - u.movesLeft;
+    if (atLeast(after, from, u.hex) > spent) problems.push(`${u.type} ${u.id} outran itself`);
+  }
+  return problems;
+}
 
 function scenario(seed: number) {
   const rnd = random(seed * 977 + 13);
@@ -61,6 +87,9 @@ function scenario(seed: number) {
   if (kind === 3) addUnit(s, 'hoplite', target, { owner: 1 });
   const types: UnitId[] = ['spearman', 'archer', 'hoplite', 'horseman', 'scout'];
   const ids = Array.from({ length: 2 + (seed % 9) }, (_, i) => addUnit(s, types[i % 5], take()));
+  // Own units that stand around and do not march: the army walks through them.
+  const extra: UnitId[] = ['spearman', 'settler', 'horseman'];
+  for (let i = 0; i < seed % 7; i++) addUnit(s, extra[i % 3], take());
   return { s, ids, target };
 }
 
@@ -69,10 +98,11 @@ function play(seed: number) {
   const { s, ids, target } = scenario(seed);
   const problems: string[] = [];
   const unit = (state: GameState, id: number) => state.units.find((u) => u.id === id);
-  const before = new Map(ids.map((id) => [id, distance(unit(s, id)!.hex, target)]));
+  const farBefore = new Map(ids.map((id) => [id, distance(unit(s, id)!.hex, target)]));
   const first = applyAction(s, { type: 'setGroupOrder', unitIds: ids, to: target });
   if (!first.ok) return { problems, refused: true, stopped: false };
   let state = first.state;
+  problems.push(...broken(s, state));
   // Is there something to fight on the target that the player sees right now?
   const fight =
     visibleTiles(s, 0)[tileIndex(s.map, target)] &&
@@ -82,6 +112,7 @@ function play(seed: number) {
   for (let turn = 0; turn < 40 && state.units.some((u) => u.order); turn++) {
     // Nobody dies: only the walking matters here.
     for (const u of state.units) u.hp = UNITS[u.type].hp;
+    const before = state;
     const next = applyAction(state, { type: 'endTurn' });
     // Taking the only enemy city ends the game.
     if (!next.ok && next.error.code === 'gameOver') return { problems, refused: false, stopped };
@@ -94,8 +125,7 @@ function play(seed: number) {
       }
       if (report.outcome === 'enemySpotted') stopped = true;
     }
-    const tiles = state.units.filter((u) => u.aboard === null).map((u) => `${u.hex.q},${u.hex.r}`);
-    if (new Set(tiles).size !== tiles.length) problems.push('two units on one tile');
+    problems.push(...broken(before, state));
   }
   if (state.units.some((u) => u.order)) problems.push('never ends');
   let dropped = false;
@@ -113,7 +143,7 @@ function play(seed: number) {
     for (const id of first.groupOutcome!.ordered) {
       const u = unit(state, id);
       if (!u) continue;
-      const allowed = Math.max(before.get(id)!, UNITS[u.type].range);
+      const allowed = Math.max(farBefore.get(id)!, UNITS[u.type].range);
       if (distance(u.hex, target) > allowed) problems.push(`farther ${u.type} ${id}`);
     }
   }
@@ -123,7 +153,7 @@ function play(seed: number) {
       const u = unit(state, id);
       if (!u || hexEquals(u.hex, target)) continue;
       // An archer standing next to the target may step back to its range.
-      const allowed = Math.max(before.get(id)!, UNITS[u.type].range);
+      const allowed = Math.max(farBefore.get(id)!, UNITS[u.type].range);
       if (distance(u.hex, target) > allowed) problems.push(`retreat of ${u.type} ${id}`);
     }
   }

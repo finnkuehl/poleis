@@ -168,7 +168,9 @@ describe('stopping together', () => {
     const c = addUnit(t, 'spearman', at(0, 0));
     const d = addUnit(t, 'spearman', at(14, 0));
     let u = march(t, [c, d], at(7, 0)).state;
+    // Two settlers in a row: too many to walk through.
     addUnit(u, 'settler', at(3, 0));
+    addUnit(u, 'settler', at(4, 0));
     u = act(u, { type: 'endTurn' });
     expect(unitOf(u, c).order).toBeNull();
     expect(unitOf(u, d).order).not.toBeNull();
@@ -193,6 +195,24 @@ describe('marching in a line', () => {
     let r = march(s, ids, at(11, 0)).state;
     for (let i = 0; i < 8; i++) r = act(r, { type: 'endTurn' });
     expect(ids.map((id) => hexOf(r, id))).toEqual([at(9, 0), at(10, 0), at(11, 0)]);
+  });
+});
+
+describe('passing own units', () => {
+  it('an archer in a one-tile pass does not keep the melee units behind it from the front', () => {
+    const wall = 'm'.repeat(16);
+    const s = richState([wall, ROW, wall, ROW]);
+    addPlayer1(s);
+    const target = at(10, 1);
+    addUnit(s, 'hoplite', target, { owner: 1 });
+    // The archer already stands on its spot, at its range.
+    const archer = addUnit(s, 'archer', at(8, 1));
+    const spears = [6, 5].map((c) => addUnit(s, 'spearman', at(c, 1)));
+    let r = march(s, [archer, ...spears], target).state;
+    for (let i = 0; i < 4; i++) r = act(r, { type: 'endTurn' });
+    expect(r.units.filter((u) => u.order)).toEqual([]);
+    expect(hexOf(r, archer)).toEqual(at(8, 1));
+    expect(spears.map((id) => hexOf(r, id))).toEqual([at(9, 1), at(7, 1)]);
   });
 });
 
