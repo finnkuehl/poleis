@@ -232,6 +232,16 @@ These siege rules (decided after a check of 400 simulated sieges, where a city t
 - **Display:** every own unit with an order shows a faint line to a small flag at its destination; the selected unit's path shows a turn number (1, 2, 3 …) where it will stop at the end of each coming turn. The turn summary says when a unit arrived or stopped (and why).
 - The **"Units" button** skips units with an order (they are busy); tapping such a unit still selects it.
 
+### Armies (group orders)
+- **One order for several units:** several of your land units (not aboard a ship) can get one move order and march **together**. Units with no way to the target are left out and keep their old order; if none can go, you get an error. A unit already on the target counts as arrived.
+- **Pace:** each turn every unit of the army walks only as far as the slowest one that is still marching could. The first step of a turn is always allowed.
+- **Stop together:** if one unit sees a new enemy, is shot, or would end its turn in newly discovered enemy fire, the whole army stops (one message). If an enemy attacks one of them, the whole army stops too. "The way is blocked" and "arrived" only concern that one unit.
+- **Leaving:** if you move, attack, give a new order to or tap "Stop" on one unit, only that unit leaves. The whole army can also be stopped at once.
+- **Walking order:** the unit nearest to its destination walks first, so the front makes room. A unit whose way is held by a companion takes a short way around (at most `armyDetour` tiles longer) or waits.
+- **Around an enemy:** if the target holds an enemy unit you can see or an enemy watchtower, the army takes the nearest free tiles around it. On an empty enemy city center one unit steps on it and starts capturing, the others stand around it (scouts and settlers leave the center to units that can capture).
+- **Fire:** if the target lies in a known fire zone, or any unit's route ends a turn in one, the whole army goes knowingly.
+- **"Army" button:** picks the tapped unit plus your soldiers (not scouts or settlers) within `armyPickRadius` (2) tiles. Units that are capturing or guarding your own city center stay. Any own land unit can be added by hand.
+
 ### Detailed rules (decided in M6: seafaring)
 - **Harbor = connection point:** a harbor works like a storehouse for road connections (buildings next to it or linked to it by road count as connected). There are no sea routes to draw – goods already go into one shared stock and an island city's center connects its own buildings.
 - **Transport ship:** a land unit steps from the coast onto an adjacent own transport ship; a transport carries **up to 2 units**; they step off onto an adjacent land tile. If the ship sinks, the units on board are lost. This is how settlers reach the islands.

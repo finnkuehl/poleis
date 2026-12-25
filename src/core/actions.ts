@@ -41,6 +41,9 @@ import {
   unitAt,
   scaleGoods,
   setMoveOrder,
+  setGroupMoveOrder,
+  endGroupOrders,
+  type GroupOutcome,
   type OrderOutcome,
   updateAllExplored,
   workersNeeded,
@@ -60,6 +63,8 @@ export type Action =
   | { type: 'move'; unitId: number; to: Hex }
   | { type: 'setOrder'; unitId: number; to: Hex }
   | { type: 'cancelOrder'; unitId: number }
+  | { type: 'setGroupOrder'; unitIds: number[]; to: Hex }
+  | { type: 'cancelGroupOrder'; group: number }
   | { type: 'attack'; unitId: number; targetId: number }
   | { type: 'attackTower'; unitId: number; buildingId: number }
   | { type: 'foundCity'; unitId: number }
@@ -72,6 +77,8 @@ export type ActionResult =
       state: GameState;
       /** setOrder only: how the first walk of the new order ended. */
       orderOutcome?: OrderOutcome;
+      /** setGroupOrder only: how the first walk ended and which units take part. */
+      groupOutcome?: GroupOutcome;
     }
   | { ok: false; error: RuleError };
 
@@ -264,6 +271,14 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       unit.order = null;
       return { ok: true, state: next };
     }
+    case 'setGroupOrder': {
+      const set = setGroupMoveOrder(next, player, action.unitIds, action.to);
+      return 'error' in set ? fail(set.error) : { ok: true, state: next, groupOutcome: set.group };
+    }
+    case 'cancelGroupOrder': {
+      if (endGroupOrders(next, player, action.group) === 0) return fail({ code: 'notOwnUnit' });
+      return { ok: true, state: next };
+    }
     case 'attack': {
       const unit = next.units.find((u) => u.id === action.unitId);
       if (!unit || unit.owner !== player) return fail({ code: 'notOwnUnit' });
@@ -285,6 +300,10 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       unit.attacked = true;
       // An attack ends the orders of both sides (damage or not).
       unit.order = null;
+      // The attacked unit's whole army stops with it (also if the attack killed it).
+      if (target.order?.group !== undefined) {
+        endGroupOrders(next, target.owner, target.order.group);
+      }
       target.order = null;
       unit.hasMoved = true;
       unit.acted = true;

@@ -108,6 +108,13 @@ export interface MoveOrder {
    * cleared by the walk). Missing = false.
    */
   shot?: boolean;
+  /**
+   * Group orders only: the id shared by all units that march together. They walk at the pace of
+   * the slowest and stop together. Missing = the unit walks alone (also older saves).
+   */
+  group?: number;
+  /** Group orders only: the tile the player tapped; `to` is the unit's own spot on or around it. */
+  around?: Hex;
 }
 
 export interface Unit {
