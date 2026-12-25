@@ -16,7 +16,7 @@ import { footprintSignature, groundFootprints, unitFootprints } from './groundwo
 import { createOrderLayers, type OrderPath } from './orderLayers';
 import { playerColorOf } from './playerColor';
 import { createTerrainLayer } from './terrainLayer';
-import { createUnitLayers, type AttackTarget } from './unitLayers';
+import { createUnitLayers, type AttackTarget, type UnitStaging } from './unitLayers';
 import { theme } from './theme';
 
 export { mapWorldBounds };
@@ -33,6 +33,8 @@ export interface MapView {
   update(state: GameState, statuses: Record<number, BuildingStatus>, viewer?: PlayerId): void;
   /** Red outlines on attack targets; [] clears. */
   setAttackTargets(targets: readonly AttackTarget[]): void;
+  /** Director mode: staged unit positions/alpha per unit id; null = none. */
+  setUnitStaging(staging: ReadonlyMap<number, UnitStaging> | null): void;
   setSelection(h: Hex | null): void;
   /** Test option: no fog, enemy units and buildings drawn everywhere. Takes effect on the next update. */
   setRevealAll(value: boolean): void;
@@ -120,6 +122,7 @@ export function createMapView(
       unitLayers.update(state, viewer);
     },
     setAttackTargets: unitLayers.setAttackTargets,
+    setUnitStaging: unitLayers.setStaging,
     setGhost: unitLayers.setGhost,
     setHighlights: economy.setHighlights,
     setFireZone: economy.setFireZone,

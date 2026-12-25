@@ -11,6 +11,9 @@ import { createBackdrop, SEA_MARGIN, unionRect, visibleWorldRect, type Backdrop 
 import { coverZoom, toScreenCamera } from './cameraPath';
 import type { CameraState } from '../render/camera';
 import { createDirector, type Director } from './director';
+import type { RegieEvent } from './events';
+import type { RegieStatus } from './status';
+import { createOverlay, type Overlay } from './overlay';
 import { regieMessages } from './messages';
 import { parseScenario } from './scenario';
 
@@ -24,6 +27,12 @@ export interface PoleisRegie {
   canvas: HTMLCanvasElement;
   stateHash(): string;
   error: string | null;
+  /** Names of the optional abilities of this build, so a recorder can detect older versions. */
+  features: readonly string[];
+  /** Round, civilizations, cities (and for "moment" the scene of the current frame); plain JSON data. */
+  status(): RegieStatus | null;
+  /** Events of the scenario, sorted by round; the first call may take long (it plays the game ahead). */
+  events(): RegieEvent[];
 }
 
 declare global {
@@ -85,6 +94,9 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
     get error() {
       return error;
     },
+    features: ['status', 'events', 'moment'],
+    status: () => (director ? structuredClone(director.status()) : null),
+    events: () => (director ? structuredClone(director.events()) : []),
     stateHash: () => director?.hash() ?? '',
     step: () => {
       // Steps run one after another, even if the caller does not wait
@@ -114,7 +126,17 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
     return;
   }
   const scenario = parsed.scenario;
-  const dir = createDirector(scenario);
+  let dir: Director;
+  try {
+    dir = createDirector(scenario);
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    console.error(e);
+    error = text;
+    showMessage(uiContainer, text);
+    rejectReady(new Error(text));
+    return;
+  }
   director = dir;
 
   let updateBar: ((state: GameState) => void) | null = null;
@@ -150,6 +172,10 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
   };
 
   let backdrop: Backdrop | null = null;
+  let overlay: Overlay | null = null;
+  // Whether the previous frame had staged units / attack targets (to clear them only once)
+  let hadStaging = false;
+  let hadTargets = false;
 
   /** Screen camera of the current frame (or of `frame`); "fuellend" depends on the image size. */
   const screenCamera = (d: Director, r: Renderer, frame?: number): CameraState => {
@@ -159,6 +185,23 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
 
   function drawFrame(d: Director, r: Renderer, stateChanged: boolean): void {
     if (stateChanged) redrawState(r, d.state);
+    if (overlay) {
+      // After redrawState: setState redraws the units, the staging goes on top of that
+      const stage = d.stage();
+      const staged = stage !== null && stage.units.length > 0;
+      if (staged) {
+        r.setUnitStaging(
+          new Map(stage.units.map((u) => [u.id, { x: u.x, y: u.y, alpha: u.alpha }])),
+        );
+      } else if (hadStaging) {
+        r.setUnitStaging(null);
+      }
+      hadStaging = staged;
+      const targets = stage?.targets ?? [];
+      if (targets.length > 0 || hadTargets) r.setAttackTargets(targets);
+      hadTargets = targets.length > 0;
+      overlay.draw(stage);
+    }
     const cam = screenCamera(d, r);
     r.setCamera(cam);
     backdrop?.cover(visibleWorldRect(cam, r.viewport()));
@@ -185,6 +228,11 @@ export function startRegie(appContainer: HTMLElement, uiContainer: HTMLElement):
           seen = unionRect(seen, visibleWorldRect(screenCamera(dir, r, f), r.viewport()));
         }
         backdrop.cover(seen);
+      }
+      if (scenario.format === 'moment') {
+        // On top of the map view (the backdrop, if any, sits below it)
+        overlay = createOverlay(hexSize);
+        r.world.addChild(overlay.layer);
       }
       r.setRevealAll(!scenario.fog);
       canvas = r.app.canvas;
