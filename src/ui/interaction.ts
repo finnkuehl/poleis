@@ -223,11 +223,13 @@ export async function createGame(
   const toast = createToast(uiContainer);
   const resourceBar = createResourceBar(uiContainer, {
     onMenu: () => {
+      if (!closeNotice()) return;
       resetToIdle();
       closeSheets();
       gameMenu.open();
     },
     onOverview: () => {
+      if (!closeNotice()) return;
       resetToIdle();
       closeSheets();
       economySheet.open(economyOverview(state, viewer));
@@ -337,18 +339,20 @@ export async function createGame(
     },
   });
   const bottomBar = createBottomBar(uiContainer, {
-    onBuild: () => toggleBuildMenu(),
+    onBuild: () => {
+      if (closeNotice()) toggleBuildMenu();
+    },
     onUndo: () => {
       closeSheets();
       undo();
     },
     onUnits: () => {
-      if (state.result) return;
+      if (state.result || !closeNotice()) return;
       closeSheets();
       selectNextUnit();
     },
     onWarnings: () => {
-      if (state.result) return;
+      if (state.result || !closeNotice()) return;
       if (warningSheet.isOpen()) {
         warningSheet.close();
         return;
@@ -628,6 +632,16 @@ export async function createGame(
       onConfirm: () => {},
       onCancel: () => {},
     });
+  }
+
+  /**
+   * The player does something else while a notice (city lost, city being captured) is open: it
+   * counts as read. Otherwise the next panel would cover it and End turn would wait for it unseen.
+   * Returns false if closing it opened the next notice: then the action must not go on.
+   */
+  function closeNotice(): boolean {
+    if (confirm.isStickyOpen()) confirm.cancel();
+    return !confirm.isStickyOpen();
   }
 
   /** Camera on the city; selects the best unit that can strike the capturer, else the city tile. */
@@ -1434,6 +1448,7 @@ export async function createGame(
     if (state.result || !hex || (mode.kind !== 'idle' && mode.kind !== 'unit')) return false;
     const unit = unitAt(state, hex);
     if (!unit || unit.owner !== viewer || !(canAct(unit) || unit.order)) return false;
+    if (!closeNotice()) return false;
     // No re-centering: the map must stay under the finger.
     enterUnitMode(unit, false);
     if (mode.kind !== 'unit') return false;
@@ -1894,6 +1909,8 @@ export async function createGame(
     // A tap on the map closes any open sheet or menu and counts as a fresh tap.
     // Cancel path: a build confirm sheet clears the selection marker on cancel.
     confirm.cancel();
+    // Closing one notice may have opened the next one: the tap ends here.
+    if (confirm.isStickyOpen()) return;
     closeSheets();
     renderer.setPathPreview(null);
     if (menuOpen) {
