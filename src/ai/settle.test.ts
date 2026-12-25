@@ -63,6 +63,29 @@ function openWorld(enemyTower?: { col: number; row: number }) {
   return s;
 }
 
+describe('settlers while a city could soon advance', () => {
+  /** A Settlement with 20 residents on open land, with or without its oil production. */
+  function growing(withOil: boolean) {
+    const s = openWorld();
+    s.cities[0].residents = 20;
+    if (withOil) {
+      addBuilding(s, 'oliveGrove', at(2, 3));
+      addBuilding(s, 'oilPress', at(3, 4));
+    }
+    const ctx = buildContext(s, 0);
+    ctx.foodProd = 99; // plenty of food: only the saving rule decides
+    return mayExpandFrom(ctx, ctx.cities[0].city);
+  }
+
+  it('may go out while the oil production is still missing', () => {
+    expect(growing(false)).toBe(true);
+  });
+
+  it('stay home once only goods are missing for the advance', () => {
+    expect(growing(true)).toBe(false);
+  });
+});
+
 const walkKeys = (ctx: ReturnType<typeof buildContext>, unitId: number): string[] =>
   settlerCandidates(ctx)
     .filter((c) => c.action?.type === 'setOrder' && c.action.unitId === unitId)

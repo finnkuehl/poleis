@@ -389,8 +389,8 @@ export const aiConfig = {
     // A cramped civilization without a barracks keeps its last free plains tiles (at most this
     // many) for the barracks: no house is built there.
     crampedBarracksPlains: 1,
-    // While a city waits to advance (enough residents, but oil/goods missing) no settlers go out:
-    // they would take the workers the chain needs. Unless the city is this big.
+    // While a city only waits for goods to advance (enough residents, enough oil or wine made)
+    // no settlers go out: they cost goods, too. Unless the city is this big.
     expandWaitResidents: 40,
     // Most cities per personality.
     maxCities: { merchant: 2, warrior: 3, builder: 4 } as Record<Personality, number>,
