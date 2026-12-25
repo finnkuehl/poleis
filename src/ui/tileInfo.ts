@@ -549,8 +549,6 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
       nodes.push(row);
       if (o.legend) nodes.push(el('p', 'tile-info__legend', o.legend));
-      const actions = unitActions(o);
-      if (actions) nodes.push(actions);
     } else {
       if (o.capturing) {
         const row = el('p', 'tile-info__status is-problem');
@@ -586,6 +584,9 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       nodes.push(b);
       if (!found.ok && found.reason) nodes.push(el('p', 'city-next__reason', found.reason));
     }
+    // Last: a settler's "Found city here" is the more important button.
+    const actions = o.own ? unitActions(o) : null;
+    if (actions) nodes.push(actions);
     content.replaceChildren(...nodes);
     content.scrollTop = 0;
     panel.hidden = false;
