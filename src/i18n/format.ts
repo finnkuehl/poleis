@@ -27,6 +27,12 @@ export function formatTerrains(list: readonly TerrainId[]): string {
   return list.map((t) => en.terrain[t].toLowerCase()).join(' or ');
 }
 
+/** "Argos" / "Argos and Megara" / "Argos, Delphi and Thebes" */
+export function formatList(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')}${en.listAnd}${items[items.length - 1]}`;
+}
+
 /** Replaces {name} placeholders in a template. */
 export function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));

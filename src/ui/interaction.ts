@@ -473,8 +473,9 @@ export async function createGame(
 
   /** The news and the summary of the viewer's turn that is starting, then the lost-city notice. */
   function announceTurn(): void {
-    // News about the rivals first, then the player's own turn summary.
-    const lines = eventLines(state, viewer);
+    // News from the rivals' turns plus the player's own report; turnSummary sorts and shortens.
+    const news = eventLines(state, viewer);
+    let context: Parameters<typeof turnSummary>[1] = { news };
     const report = state.result ? null : state.lastReport;
     if (report) {
       // Without a snapshot (a game just started or loaded) nothing counts as new.
@@ -498,17 +499,12 @@ export async function createGame(
           ? []
           : [{ unitId: u.id, unitType: u.type, city: cityLabel(u.capturing) }],
       );
-      lines.push(...turnSummary(report, { canAdvance, spawnedUnits, cityNames, capturing }));
+      context = { news, canAdvance, spawnedUnits, cityNames, capturing };
     }
+    const lines = turnSummary(report, context);
     // One sheet for both notices: lost cities first, then the cities being captured.
     showLostCities(showCaptureThreats);
-    if (lines.length === 0) return;
-    const isError = lines.some((l) => l.kind === 'error');
-    toast.show(
-      lines.map((l) => l.text).join('\n'),
-      isError ? 'error' : 'info',
-      3000 + 1000 * (lines.length - 1),
-    );
+    if (lines.length > 0) toast.showLines(lines);
   }
 
   /** The screen the viewer saw last: camera restored, or the first city the first time. */
