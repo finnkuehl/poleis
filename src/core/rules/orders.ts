@@ -755,8 +755,9 @@ function seesEnemyToAttack(state: GameState, player: PlayerId, h: Hex): boolean 
 
 /**
  * Enemies in the unit's sight that its order has not seen yet. An attacking army takes them in its
- * stride if the enemy it was sent at is still in view and the unit is close to it: they then count
- * as seen for every member and are added to `noticed`. Returns false if the order has to stop.
+ * stride if the enemy it was sent at is still in view, the unit is close to it and somebody who can
+ * attack still marches: they then count as seen for every member and are added to `noticed`.
+ * Returns false if the order has to stop.
  */
 function takeNotice(
   state: GameState,
@@ -769,7 +770,10 @@ function takeNotice(
   if (!order.attack || !order.around || order.group === undefined) return false;
   if (distance(unit.hex, order.around) > militaryConfig.armyAttackRadius) return false;
   if (!seesEnemyToAttack(state, unit.owner, order.around)) return false;
-  for (const member of groupMembers(state, unit.owner, order.group)) {
+  const members = groupMembers(state, unit.owner, order.group);
+  // The soldiers are done and only settlers still march: that is no attack any more.
+  if (!members.some((u) => UNITS[u.type].range > 0)) return false;
+  for (const member of members) {
     member.order!.seenEnemies.push(
       ...fresh.filter((id) => !member.order!.seenEnemies.includes(id)),
     );

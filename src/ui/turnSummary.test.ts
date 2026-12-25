@@ -275,8 +275,8 @@ describe('an army that sees more enemies', () => {
     const entry = { unitId: 1, unitType: 'spearman', outcome: 'moreEnemies' } as const;
     const r = report();
     r.orders = [{ ...entry, enemies: 1 }];
-    expect(lines(r)).toEqual([{ text: 'Your army sees 1 more enemy', kind: 'error' }]);
+    expect(lines(r)).toEqual([{ text: 'Your army discovered 1 more enemy', kind: 'error' }]);
     r.orders = [{ ...entry, enemies: 3 }];
-    expect(lines(r)).toEqual([{ text: 'Your army sees 3 more enemies', kind: 'error' }]);
+    expect(lines(r)).toEqual([{ text: 'Your army discovered 3 more enemies', kind: 'error' }]);
   });
 });

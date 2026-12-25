@@ -804,7 +804,9 @@ export async function createGame(
     lastOrderOutcome = result.orderOutcome;
     lastGroupOutcome = result.groupOutcome;
     state = result.state;
-    if (undoable !== undefined && revealsNothing(before, state, viewer)) {
+    // An attacking army may have noticed an enemy on the way that is out of sight again by now.
+    const noticed = (result.groupOutcome?.spotted ?? 0) > 0;
+    if (undoable !== undefined && !noticed && revealsNothing(before, state, viewer)) {
       undoStack.push({ before, undo: undoable });
     } else {
       undoStack.length = 0;

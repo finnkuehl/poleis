@@ -521,6 +521,19 @@ describe('an attacking army lines up when it discovers more enemies', () => {
     expect(reports.map((o) => o.outcome)).toContain('enemySpotted');
   });
 
+  it('a settler that marches on after the soldiers are done stops', () => {
+    const { s, ids } = siege([[6, 3]]);
+    const settler = addUnit(s, 'settler', at(3, 3));
+    const { state } = march(s, [...ids, settler], target);
+    expect(unitOf(state, settler).order!.attack).toBe(true);
+    expect(unitOf(state, ids[0]).order).toBeNull();
+    addUnit(state, 'archer', at(7, 1), { owner: 1 });
+    const { r, reports } = endTurns(state, 4);
+    expect(reports).toContainEqual(expect.objectContaining({ outcome: 'enemySpotted' }));
+    expect(reports.map((o) => o.outcome)).not.toContain('moreEnemies');
+    expect(distance(hexOf(r, settler), target)).toBeGreaterThan(1);
+  });
+
   it('a watchtower in view counts as something to attack', () => {
     const { s, ids } = siege(NEAR, 'nothing');
     addBuilding(s, 'borderTower', target, 1);

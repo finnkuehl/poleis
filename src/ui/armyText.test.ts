@@ -60,14 +60,14 @@ describe('groupOrderMessage', () => {
     const more = (n: number) => group('underway', [], [], n);
     const at = { attackTarget: true, inPosition: 1 };
     expect(text(more(1), at)).toBe(
-      '1 of 3 units in position. Tap a unit to attack.\n1 more enemy in sight',
+      '1 of 3 units in position. Tap a unit to attack.\n1 more enemy discovered',
     );
     expect(groupOrderMessage(more(2), info)).toEqual({
-      text: 'Army of 3 on its way – arrives in 2 turns\n2 more enemies in sight',
+      text: 'Army of 3 on its way – arrives in 2 turns\n2 more enemies discovered',
       kind: 'info',
     });
     // Also when there is no other text.
-    expect(text(group('arrived', [], [], 2), { turns: 0 })).toBe('2 more enemies in sight');
+    expect(text(group('arrived', [], [], 2), { turns: 0 })).toBe('2 more enemies discovered');
   });
 
   it('says why it stopped', () => {
