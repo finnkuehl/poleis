@@ -44,8 +44,8 @@ export function endTurn(state: GameState): GameState {
   const before = { ...stock };
   // Start of the player's turn (docs/GAME_DESIGN.md, section 2):
   // Test mode: the passive enemy never takes a turn, so its cities and towers shoot at the start
-  // of the human's turn instead, before the capture (the capturer gets shot first, as in a real
-  // game; the shots never cancel the capture).
+  // of the human's turn instead, before the capture (as in a real game). A city and its own
+  // towers never shoot the unit that is capturing that city.
   if (next.players.find((p) => p.id === player)?.isHuman) {
     for (const p of next.players) if (p.alive && isPassive(p)) runDefense(next, p.id);
   }

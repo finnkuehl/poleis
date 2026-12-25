@@ -29,7 +29,10 @@ export interface UnitDef {
   defense: number;
   /** Hit points at full health. */
   hp: number;
-  /** Movement points per turn (plains cost 1, forest/hills 2). */
+  /**
+   * Movement points per turn (plains cost 1, forest/hills 2). A unit that has not moved yet may
+   * always step onto one neighbouring tile. A new unit cannot move until its owner's next turn.
+   */
   movement: number;
   /** Attack range in tiles. 0 = cannot attack. */
   range: number;
@@ -102,7 +105,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
     attack: 2,
     defense: 2,
     hp: 10,
-    movement: 1,
+    movement: 2,
     range: 1,
     cost: { planks: 2, bronze: 1 },
     residents: 0,
@@ -119,7 +122,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
     attack: 2,
     defense: 1,
     hp: 8,
-    movement: 1,
+    movement: 2,
     range: 2,
     cost: { planks: 3, bronze: 1 },
     residents: 0,
@@ -136,7 +139,7 @@ export const UNITS: Record<UnitId, UnitDef> = {
     attack: 2,
     defense: 3,
     hp: 12,
-    movement: 1,
+    movement: 2,
     range: 1,
     cost: { planks: 1, bronze: 3 },
     residents: 0,

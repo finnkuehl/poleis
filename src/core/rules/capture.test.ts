@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { UNITS } from '../../data';
 import { applyAction } from '../actions';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
 import { tileIndex } from '../map';
 import { endTurn } from '../turn';
 import type { GameState } from '../state';
+import { captureThreats } from './capture';
 
 /** 7x5 plains; enemy (player 1) city at (4,2) with a farm, human unit next to it. */
 function world(type: 'spearman' | 'settler' | 'scout' = 'spearman') {
@@ -67,14 +69,29 @@ describe('capturing', () => {
     expect(endTurn(off).cities[0].owner).toBe(1);
   });
 
-  it('being attacked cancels the capture', () => {
+  it('a wounded capturer still takes the city on its owner next turn', () => {
     const { s, unit } = world();
     const on = move(s, unit, at(4, 2));
     const enemy = addUnit(on, 'spearman', at(4, 1), { owner: 1 });
     on.currentPlayer = 1;
     const hit = applyAction(on, { type: 'attack', unitId: enemy, targetId: unit });
     if (!hit.ok) throw new Error('attack failed');
-    expect(hit.state.units.find((u) => u.id === unit)?.capturing).toBeNull();
+    const wounded = hit.state.units.find((u) => u.id === unit);
+    expect(wounded?.hp).toBeLessThan(UNITS.spearman.hp);
+    expect(wounded?.capturing).not.toBeNull();
+    const back = { ...hit.state, currentPlayer: 0 };
+    expect(endTurn(back).cities[0].owner).toBe(0);
+  });
+
+  it('a killed capturer does not take the city', () => {
+    const { s, unit } = world();
+    const on = move(s, unit, at(4, 2));
+    on.units.find((u) => u.id === unit)!.hp = 1;
+    const enemy = addUnit(on, 'spearman', at(4, 1), { owner: 1 });
+    on.currentPlayer = 1;
+    const hit = applyAction(on, { type: 'attack', unitId: enemy, targetId: unit });
+    if (!hit.ok) throw new Error('attack failed');
+    expect(hit.state.units.some((u) => u.id === unit)).toBe(false);
     const back = { ...hit.state, currentPlayer: 0 };
     expect(endTurn(back).cities[0].owner).toBe(1);
   });
@@ -107,5 +124,21 @@ describe('capturing', () => {
     const t = endTurn(s);
     expect(t.cities.find((c) => c.id === cityId)?.owner).toBe(1);
     expect(t.units.find((u) => u.id === unit)?.capturing).toBeNull();
+  });
+});
+
+describe('captureThreats', () => {
+  it('lists the own cities that are being captured, with the unit', () => {
+    const { s, cityId, unit } = world();
+    const on = move(s, unit, at(4, 2));
+    expect(captureThreats(on, 1)).toMatchObject([{ city: { id: cityId }, unit: { id: unit } }]);
+    // The capturer's owner is not threatened.
+    expect(captureThreats(on, 0)).toEqual([]);
+  });
+
+  it('is empty without a capturer, also for a unit on the center that is not capturing', () => {
+    const { s, unit } = world('scout');
+    expect(captureThreats(s, 1)).toEqual([]);
+    expect(captureThreats(move(s, unit, at(4, 2)), 1)).toEqual([]);
   });
 });

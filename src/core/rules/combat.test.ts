@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../actions';
-import { attackTargets, combatPreview } from './combat';
+import { attackTargets, canStrike, combatPreview } from './combat';
 import { addCity, addUnit, at, makeTestState } from '../testing';
 import type { GameState } from '../state';
 
@@ -173,5 +173,30 @@ describe('attack ends the turn', () => {
     if (!res.ok) return;
     const mv = applyAction(res.state, { type: 'move', unitId: a, to: at(1, 1) });
     expect(mv.ok === false && mv.error.code).toBe('cannotReach');
+  });
+});
+
+describe('canStrike', () => {
+  function duel(type: 'spearman' | 'archer', enemyCol: number, opts = {}) {
+    const s = world();
+    const a = addUnit(s, type, at(0, 0), opts);
+    const d = addUnit(s, 'spearman', at(enemyCol, 0), { owner: 1 });
+    return canStrike(s, a, d);
+  }
+
+  it('melee: in range, after a 2-tile walk, not out of reach', () => {
+    expect(duel('spearman', 1)).toBe(true);
+    expect(duel('spearman', 3)).toBe(true);
+    expect(duel('spearman', 4)).toBe(false);
+  });
+
+  it('an archer shoots at range 2', () => {
+    expect(duel('archer', 2, { movesLeft: 0, hasMoved: true })).toBe(true);
+    expect(duel('spearman', 2, { movesLeft: 0, hasMoved: true })).toBe(false);
+  });
+
+  it('not after an attack and not as a fresh unit', () => {
+    expect(duel('spearman', 1, { attacked: true, acted: true })).toBe(false);
+    expect(duel('spearman', 1, { movesLeft: 0, hasMoved: true, attacked: true })).toBe(false);
   });
 });

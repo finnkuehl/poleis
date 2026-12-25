@@ -45,7 +45,7 @@ const preview = (over: Partial<CombatPreview>): CombatPreview => ({
 
 describe('unitStatLine', () => {
   it('lists attack, defense, range and moves', () => {
-    expect(unitStatLine('spearman')).toBe('Attack 2 · Defense 2 · Range 1 · Moves 1');
+    expect(unitStatLine('spearman')).toBe('Attack 2 · Defense 2 · Range 1 · Moves 2');
     expect(unitStatLine('settler')).toBe('Attack 0 · Defense 1 · Range – · Moves 1');
   });
 });

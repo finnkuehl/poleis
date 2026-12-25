@@ -52,7 +52,9 @@ export const militaryConfig = {
 
   // City and watchtower fire (docs/GAME_DESIGN.md, section 7): at the start of its owner's turn
   // every city center and every watchtower shoots once at an enemy unit in range. The damage is
-  // fixed and the target never shoots back. Shots never cancel a capture.
+  // fixed and the target never shoots back. A city and its own watchtowers do not shoot the unit
+  // that is capturing that city (towers of another city still do). Damage never cancels a
+  // capture: only killing the capturing unit (or it leaving the city center) stops it.
   defense: {
     // No city or watchtower fires before this turn (peace time). Matches
     // `aiConfig.peaceUntilTurn`: nobody is attacked before then. The passive test-mode enemy

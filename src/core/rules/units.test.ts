@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../actions';
+import { UNITS } from '../../data';
 import { createGameState, type GameState } from '../state';
 import { neighbors } from '../hex';
 import { tileIndex } from '../map';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
 import { endTurn } from '../turn';
+import { attackTargets } from './combat';
+import { isFreeLand, reachableTiles } from './movement';
+import { isFreshUnit } from './units';
 
 const RICH = { planks: 50, bronze: 50, drachmas: 50, grain: 50 };
 
@@ -116,7 +120,7 @@ describe('train', () => {
       type: 'spearman',
       hex: neighbors(at(1, 2))[0],
       hp: 10,
-      movesLeft: 1,
+      movesLeft: 0,
     });
     expect(next.training).toEqual([]);
     expect(next.lastReport?.units.spawned).toBe(1);
@@ -163,6 +167,73 @@ describe('train', () => {
     );
     const later = endTurn(waiting);
     expect(later.units.filter((u) => u.owner === 0)).toHaveLength(1);
+  });
+});
+
+describe('new units', () => {
+  /** The spawned unit after ordering it and ending the turn. */
+  function spawned(type: 'spearman' | 'settler') {
+    const { s, barracks, city } = world({ residents: 5 });
+    const res = train(s, type === 'settler' ? city : barracks, type);
+    if (!res.ok) throw new Error('failed');
+    const next = endTurn(res.state);
+    return { next, unit: next.units.find((u) => u.type === type)! };
+  }
+
+  it.each(['spearman', 'settler'] as const)('a new %s cannot act until the next turn', (type) => {
+    const { next, unit } = spawned(type);
+    expect(unit).toMatchObject({ movesLeft: 0, hasMoved: true, attacked: true, acted: false });
+    expect(isFreshUnit(unit)).toBe(true);
+    expect(reachableTiles(next, unit.id)).toEqual([]);
+    expect(attackTargets(next, unit.id)).toEqual([]);
+    for (const h of neighbors(unit.hex)) {
+      const res = applyAction(next, { type: 'move', unitId: unit.id, to: h });
+      expect(res.ok).toBe(false);
+    }
+    const later = endTurn(next);
+    const ready = later.units.find((u) => u.id === unit.id)!;
+    expect(isFreshUnit(ready)).toBe(false);
+    expect(ready).toMatchObject({
+      movesLeft: UNITS[type].movement,
+      hasMoved: false,
+      attacked: false,
+    });
+    expect(reachableTiles(later, unit.id).length).toBeGreaterThan(0);
+  });
+
+  it('a new ship waits a turn as well', () => {
+    const s = makeTestState(['pppcc', 'pppcc', 'pppcc'], { goods: RICH });
+    addCity(s, at(1, 1), { level: 'polis' });
+    const harbor = addBuilding(s, 'harbor', at(2, 1));
+    s.training.push({ barracksId: harbor, unit: 'transport', owner: 0 });
+    const next = endTurn(s);
+    const ship = next.units.find((u) => u.type === 'transport')!;
+    expect(isFreshUnit(ship)).toBe(true);
+    expect(reachableTiles(next, ship.id)).toEqual([]);
+    const later = endTurn(next);
+    expect(isFreshUnit(later.units.find((u) => u.id === ship.id)!)).toBe(false);
+    expect(reachableTiles(later, ship.id).length).toBeGreaterThan(0);
+  });
+
+  it('a unit that attacked is not fresh', () => {
+    const s = makeTestState(['pppp']);
+    const a = addUnit(s, 'spearman', at(0, 0));
+    const d = addUnit(s, 'spearman', at(1, 0), { owner: 1 });
+    s.players.push({ ...structuredClone(s.players[0]), id: 1, isHuman: false });
+    const res = applyAction(s, { type: 'attack', unitId: a, targetId: d });
+    if (!res.ok) throw new Error('attack failed');
+    expect(isFreshUnit(res.state.units.find((u) => u.id === a)!)).toBe(false);
+  });
+
+  it('a fresh unit still counterattacks', () => {
+    const { next, unit } = spawned('spearman');
+    const enemyHex = neighbors(unit.hex).find((h) => isFreeLand(next, h))!;
+    const enemy = addUnit(next, 'spearman', enemyHex, { owner: 1 });
+    next.players.push({ ...structuredClone(next.players[0]), id: 1, isHuman: false });
+    next.currentPlayer = 1;
+    const res = applyAction(next, { type: 'attack', unitId: enemy, targetId: unit.id });
+    if (!res.ok) throw new Error('attack failed');
+    expect(res.state.units.find((u) => u.id === enemy)!.hp).toBeLessThan(UNITS.spearman.hp);
   });
 });
 

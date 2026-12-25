@@ -50,9 +50,9 @@ describe('reachableTiles', () => {
     expect(costTo(s, id, 1)).toBeUndefined();
   });
 
-  it('1-tile rule: a 1-move unit may enter forest/hills once, then has 0 moves', () => {
+  it('1-tile rule: a 1-move unit (settler) may enter forest/hills once, then has 0 moves', () => {
     const s = makeTestState(['pfh']);
-    const id = addUnit(s, 'spearman', at(0, 0));
+    const id = addUnit(s, 'settler', at(0, 0));
     expect(costTo(s, id, 1)).toBe(2);
     const res = applyAction(s, { type: 'move', unitId: id, to: at(1, 0) });
     expect(res.ok).toBe(true);
@@ -64,6 +64,30 @@ describe('reachableTiles', () => {
     expect(reachableTiles(res.state, id)).toEqual([]);
     // The rule does not apply to a second step.
     expect(costTo(s, id, 2)).toBeUndefined();
+  });
+});
+
+describe('infantry (2 movement)', () => {
+  it.each(['spearman', 'archer', 'hoplite'] as const)('%s walks 2 plains tiles', (type) => {
+    const s = makeTestState(['ppppp']);
+    const id = addUnit(s, type, at(0, 0));
+    expect(costTo(s, id, 2)).toBe(2);
+    expect(costTo(s, id, 3)).toBeUndefined();
+  });
+
+  it.each(['f', 'h'])('walks 1 %s tile', (terrain) => {
+    const s = makeTestState([`p${terrain}pp`]);
+    const id = addUnit(s, 'spearman', at(0, 0));
+    expect(costTo(s, id, 1)).toBe(2);
+    expect(costTo(s, id, 2)).toBeUndefined();
+  });
+
+  it('walks 4 road tiles on plains', () => {
+    const s = makeTestState(['pppppp']);
+    for (const c of [1, 2, 3, 4, 5]) addRoad(s, at(c, 0));
+    const id = addUnit(s, 'spearman', at(0, 0));
+    expect(costTo(s, id, 4)).toBe(2);
+    expect(costTo(s, id, 5)).toBeUndefined();
   });
 });
 
@@ -80,7 +104,8 @@ describe('move action', () => {
 
   it('errors for foreign or unknown units and unreachable targets', () => {
     const s = makeTestState(['pppppp']);
-    const own = addUnit(s, 'spearman', at(0, 0));
+    // A settler moves only 1.
+    const own = addUnit(s, 'settler', at(0, 0));
     const foreign = addUnit(s, 'spearman', at(3, 0), { owner: 1 });
     const unknown = applyAction(s, { type: 'move', unitId: 99, to: at(1, 0) });
     expect(unknown.ok === false && unknown.error.code).toBe('notOwnUnit');

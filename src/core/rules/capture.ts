@@ -3,7 +3,7 @@
 import { UNITS } from '../../data';
 import { hexEquals } from '../hex';
 import { tileIndex } from '../map';
-import type { GameState, PlayerId, Unit } from '../state';
+import type { City, GameState, PlayerId, Unit } from '../state';
 import { addEvent, playersSeeing } from './events';
 
 /** Sets `capturing` for a unit that has just arrived on a tile (call after moving). Mutates. */
@@ -11,6 +11,21 @@ export function updateCapturing(state: GameState, unit: Unit): void {
   const city = state.cities.find((c) => hexEquals(c.center, unit.hex));
   unit.capturing =
     city && city.owner !== unit.owner && UNITS[unit.type].canCapture ? city.id : null;
+}
+
+/**
+ * Own cities that an enemy unit is capturing right now (sorted by city id), each with that unit:
+ * the unit has `capturing` set to the city and stands on its center.
+ */
+export function captureThreats(state: GameState, player: PlayerId): { city: City; unit: Unit }[] {
+  const threats: { city: City; unit: Unit }[] = [];
+  for (const city of state.cities.filter((c) => c.owner === player).sort((a, b) => a.id - b.id)) {
+    const unit = state.units.find(
+      (u) => u.owner !== player && u.capturing === city.id && hexEquals(u.hex, city.center),
+    );
+    if (unit) threats.push({ city, unit });
+  }
+  return threats;
 }
 
 /**

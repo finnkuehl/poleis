@@ -281,8 +281,6 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       if (range <= 0 || distance(unit.hex, target.hex) > range) return fail({ code: 'notInRange' });
       const result = combatPreview(next, unit.id, target.id);
       target.hp -= result.damage;
-      // A wounded defender loses a pending capture.
-      if (result.damage > 0) target.capturing = null;
       unit.hp -= result.counter;
       unit.attacked = true;
       // An attack ends the orders of both sides (damage or not).
