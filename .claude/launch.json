@@ -8,6 +8,12 @@
       "port": 5173
     },
     {
+      "name": "poleis-test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "5175", "--strictPort"],
+      "port": 5175
+    },
+    {
       "name": "poleis-regie",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--mode", "regie", "--port", "5174"],

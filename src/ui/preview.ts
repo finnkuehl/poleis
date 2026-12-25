@@ -231,7 +231,7 @@ const cityStats: CityStats = {
   foodPerTurn: 6,
   needs: [],
   supply: null,
-  growthPerTurn: 1,
+  growthPerTurn: 2,
   taxPerTurn: 6,
 };
 const settlementCheck: AdvanceCheck = {

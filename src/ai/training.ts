@@ -96,11 +96,14 @@ function pickCombat(ctx: AiContext, city: City, role: 'defender' | 'attacker'): 
   return null;
 }
 
-/** Goods a city that is ready to advance still needs: units must not eat into them. */
+/**
+ * Goods a city that only waits for goods to advance still needs: units must not eat into them.
+ * (A city that still lacks the oil or wine production saves nothing: it may wait for many turns.)
+ */
 function advanceKeep(ctx: AiContext): Goods {
   for (const ci of ctx.cities) {
     const check = advanceCheck(ctx.state, ci.city.id, ctx.production);
-    if (check && check.to !== null && check.residents.ok && !check.canAdvance) {
+    if (check && check.to !== null && check.residents.ok && check.supply.ok && !check.canAdvance) {
       return check.cost.cost;
     }
   }

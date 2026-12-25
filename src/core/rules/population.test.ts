@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { populationConfig, type CityLevel, type Goods } from '../../data';
 import { addBuilding, addCity, at, makeTestState } from '../testing';
-import { cityStats, runPopulation } from './population';
+import { cityStats, growthFor, runPopulation } from './population';
 
 const rows = ['ppppppp', 'ppppppp', 'ppppppp'];
 
@@ -54,15 +54,15 @@ describe('food', () => {
 });
 
 describe('growth', () => {
-  it('+1 per turn up to the housing cap', () => {
+  it('+2 per turn up to the housing cap', () => {
     const { s, city } = setup({ goods: { fish: 20 }, residents: 4, houses: 1 });
     runPopulation(s, 0);
-    expect(city.residents).toBe(5);
+    expect(city.residents).toBe(6);
     city.residents = 12;
     runPopulation(s, 0);
     expect(city.residents).toBe(12);
   });
-  it('a polis grows +2 (with its oil) but not beyond the housing', () => {
+  it('a polis grows +3 (with its oil) but not beyond the housing', () => {
     const { s, city } = setup({
       goods: { fish: 20, oil: 5 },
       residents: 4,
@@ -70,7 +70,7 @@ describe('growth', () => {
       level: 'polis',
     });
     runPopulation(s, 0);
-    expect(city.residents).toBe(6);
+    expect(city.residents).toBe(7);
     city.residents = 11;
     runPopulation(s, 0);
     expect(city.residents).toBe(12);
@@ -95,8 +95,8 @@ describe('taxes', () => {
     expect(goods.drachmas).toBe(1);
   });
   it('6 residents with the bonus -> 3 drachmas (2 * 1.5)', () => {
-    // Fed: 5 -> 6 residents (cap 12), needs of a settlement (food only) are met.
-    const { s, goods } = setup({ goods: { fish: 10 }, residents: 5, houses: 1 });
+    // Fed: 4 -> 6 residents (cap 12), needs of a settlement (food only) are met.
+    const { s, goods } = setup({ goods: { fish: 10 }, residents: 4, houses: 1 });
     const [r] = runPopulation(s, 0);
     expect(r.residentsAfter).toBe(6);
     expect(r.needsMet).toBe(true);
@@ -106,12 +106,12 @@ describe('taxes', () => {
     const { s, goods } = setup({
       goods: { fish: 10, oil: 5 },
       level: 'polis',
-      residents: 8,
+      residents: 7,
       houses: 3,
     });
     const [r] = runPopulation(s, 0);
     expect(r.needsMet).toBe(true);
-    expect(r.residentsAfter).toBe(10); // 8 + 1 growth + 1 needs bonus
+    expect(r.residentsAfter).toBe(10); // 7 + 2 growth + 1 needs bonus
     expect(goods.drachmas).toBe(4);
   });
 });
@@ -143,15 +143,15 @@ describe('needs', () => {
     expect(ra.needsMet).toBe(true);
     expect(ra.needsConsumed).toEqual({ oil: 1 });
     expect(a.goods.oil).toBe(1);
-    // With the needs met: 10 residents pay floor(3 * 1.5) = 4.
-    expect(ra.residentsAfter).toBe(10);
+    // With the needs met: 11 residents pay floor(3 * 1.5) = 4.
+    expect(ra.residentsAfter).toBe(11);
     expect(ra.taxes).toBe(4);
     const b = setup({ goods: { fish: 5 }, level: 'polis', residents: 8, houses: 3 });
     const rb = runPopulation(b.s, 0)[0];
     expect(rb.needsMet).toBe(false);
     expect(b.city.level).toBe('polis');
-    // Without oil: 9 residents pay the plain 3 (no bonus).
-    expect(rb.residentsAfter).toBe(9);
+    // Without oil: 10 residents pay the plain 3 (no bonus).
+    expect(rb.residentsAfter).toBe(10);
     expect(rb.taxes).toBe(3);
   });
   it('+1 growth when the needs are met on a level with needs', () => {
@@ -165,6 +165,20 @@ describe('needs', () => {
     const unmet = setup({ goods: { fish: 5 }, level: 'polis', residents: 4, houses: 2 });
     runPopulation(unmet.s, 0);
     expect(unmet.city.residents).toBe(4 + base);
+  });
+  it('growth per level: 2 / 2 / 3, and one more with the needs met (not as a settlement)', () => {
+    expect(growthFor('settlement', false)).toBe(2);
+    expect(growthFor('settlement', true)).toBe(2);
+    expect(growthFor('polis', false)).toBe(2);
+    expect(growthFor('polis', true)).toBe(3);
+    expect(growthFor('metropolis', false)).toBe(3);
+    expect(growthFor('metropolis', true)).toBe(4);
+  });
+  it('growth never goes past the free housing', () => {
+    // City center 4 + one house 8 = 12 places, 11 taken: only 1 of the 2 newcomers fits.
+    const { s, city } = setup({ goods: { fish: 9 }, residents: 11, houses: 1 });
+    runPopulation(s, 0);
+    expect(city.residents).toBe(12);
   });
   it('a settlement gets no growth bonus', () => {
     const { s, city } = setup({ goods: { fish: 5, oil: 2 }, residents: 4, houses: 2 });

@@ -129,7 +129,7 @@ Woodcutter ─Wood─┴► Smelter ──Bronze──► Units, wonder
 
 - Residents live in the city center and houses (housing) and work in any connected building of the civilization automatically (shared workforce, order: food first, then raw materials, then processing, then city buildings).
 - **Consumption:** 1 food per 2 residents per turn (rounded up).
-- **Growth:** If food is covered and there is free housing → +1 resident per turn; **+1 more** on a Polis or Metropolis whose needs are all met.
+- **Growth:** If food is covered and there is free housing → **+2 residents per turn as a Settlement or Polis, +3 as a Metropolis**; **+1 more** on a Polis or Metropolis whose needs are all met (so +3 / +4). Doubled on 2026-12-25 because the game felt too slow: with +1 the growth rate, not food or housing, held cities back in the first 25 turns. Numbers: `growthPerTurn` in `src/data/population.ts`.
 - **Starvation:** If food is missing → −1 resident per turn.
 - **Taxes:** 1 drachma per 3 residents (lowered after the v0.6.7 playtests, money piled up); +50 % if all needs of the current level are covered.
 
@@ -255,6 +255,7 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 
 - **Peace time:** no AI attacks anyone before turn 15, and no city or watchtower fires before then either (section 7).
 - **Room to grow (after the v0.6.9 playtests, where the AIs froze once their land was full):** the AI may build as many watchtowers as the player (3 / 6 / 9 per city) and builds one before a city's last free plains/hills are used up. When every one of its cities is cramped, it may found up to 2 cities more than its personality allows (from turn 40 on). It only picks city sites with room for houses (at least 5 free plains/hills around them) and walks its settlers only along routes that never end a turn in range of a known enemy city or watchtower. A rich AI (300+ drachmas, with a marketplace) buys grain when its food falls a little short. Numbers in `src/data/ai.ts`.
+- **Saving for the next level** (with the doubled growth, 2026-12-25): an AI holds goods back for an advance only when nothing but goods is missing. While its oil or wine production is still too small it keeps training units and settlers – otherwise fast-growing cities saved for many turns and the armies nearly vanished. The AI also wants bronze more than before, so Sparta's army is about as big as with the old growth; Athens' is a little and Corinth's clearly smaller.
 - The player chooses their own civilization (name/color free), the AI takes the rest.
 - AI approach: **utility-based** – every possible action gets a score based on current needs (e.g. food scarce → farm scores high), weighted by the personality. The AI only uses regular player actions and only sees what its vision allows.
 - Difficulty levels later (e.g. production bonus for the AI).

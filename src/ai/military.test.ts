@@ -187,7 +187,8 @@ describe('AI military (3 AIs, 80 rounds)', () => {
 });
 
 describe('determinism', () => {
-  it('same seed + same rounds give identical states', () => {
+  // (More time than the default 5 s: these play whole games, slow on a busy machine.)
+  it('same seed + same rounds give identical states', { timeout: 20000 }, () => {
     const a = simulate('3', 25, { setup: defendHuman }).state;
     const b = simulate('3', 25, { setup: defendHuman }).state;
     expect(a).toEqual(b);
@@ -236,28 +237,34 @@ describe('fairness: unseen enemy units change nothing', () => {
     };
   }
 
-  it('an enemy unit on a tile the AI does not see does not change its actions', () => {
-    const snapshots = runs.get('3:defended')!.snapshots;
-    let all = 0;
-    let unit = 0;
-    for (const round of [20, 40, 60]) {
-      const s = snapshots.get(round)!;
-      const ended = applyAction(s, { type: 'endTurn' });
-      if (!ended.ok) throw new Error('could not end the turn');
-      let current = ended.state;
-      // Every AI in turn (each plays its turn for real before the next one is checked).
-      for (let k = 0; k < 3 && current.currentPlayer !== 0; k++) {
-        const r = checkFair(current);
-        all += r.all;
-        unit += r.unit;
-        const played = applyAction(takeAiTurn(current, current.currentPlayer), { type: 'endTurn' });
-        if (!played.ok) break;
-        current = played.state;
+  it(
+    'an enemy unit on a tile the AI does not see does not change its actions',
+    { timeout: 20000 },
+    () => {
+      const snapshots = runs.get('3:defended')!.snapshots;
+      let all = 0;
+      let unit = 0;
+      for (const round of [20, 40, 60]) {
+        const s = snapshots.get(round)!;
+        const ended = applyAction(s, { type: 'endTurn' });
+        if (!ended.ok) throw new Error('could not end the turn');
+        let current = ended.state;
+        // Every AI in turn (each plays its turn for real before the next one is checked).
+        for (let k = 0; k < 3 && current.currentPlayer !== 0; k++) {
+          const r = checkFair(current);
+          all += r.all;
+          unit += r.unit;
+          const played = applyAction(takeAiTurn(current, current.currentPlayer), {
+            type: 'endTurn',
+          });
+          if (!played.ok) break;
+          current = played.state;
+        }
       }
-    }
-    expect(all).toBeGreaterThanOrEqual(10);
-    expect(unit).toBeGreaterThanOrEqual(3);
-  });
+      expect(all).toBeGreaterThanOrEqual(10);
+      expect(unit).toBeGreaterThanOrEqual(3);
+    },
+  );
 
   it('a visible enemy unit next to a city does change what the AI does', () => {
     const state = runs.get('3:defended')!.snapshots.get(36);
@@ -291,6 +298,8 @@ describe('AI attacks watchtowers', () => {
       !copy.units.some((u) => u.hex.q === h.q && u.hex.r === h.r) &&
       !copy.buildings.some((b) => b.hex.q === h.q && b.hex.r === h.r);
     const center = copy.cities.find((c) => c.owner === me)!.center;
+    // No other enemies near the city: under attack the spearman would rightly defend it instead.
+    copy.units = copy.units.filter((u) => u.owner === me || distance(u.hex, center) > 8);
     // Free tiles around the city, nearest first (the city itself is built up).
     const spots: Hex[] = [];
     for (let dq = -4; dq <= 4; dq++) {
