@@ -260,6 +260,12 @@ export const aiConfig = {
       // Settler: found the city / walk to the chosen site.
       foundCity: 820,
       settleWalk: 250,
+      // Saving a city that is being captured (attacking the capturing unit or moving next to
+      // it; also in peace time). Above every other command, training and building.
+      rescue: 2000,
+      // A defender steps onto the empty center of a city with enemies nearby. Above attacking
+      // and walking to the post, below saving a city.
+      holdCenter: 1000,
       // Attacks (+ damage bonus), capturing an empty enemy city, moving to a spot to attack.
       attack: 700,
       capture: 760,
@@ -284,6 +290,11 @@ export const aiConfig = {
     },
 
     // --- Unit command tuning ---
+    // Saving a city: utility = rescue + rescueKillBonus (the capturer dies) +
+    // rescueNoCounterBonus (no counterattack) + damage. So killers go first, then units that
+    // take no counterattack, then the strongest hits.
+    rescueKillBonus: 200,
+    rescueNoCounterBonus: 100,
     // Attack utility = attack + damage x attackDamageWeight - counter x attackCounterWeight
     // + attackKillBonus when the defender dies.
     attackDamageWeight: 10,

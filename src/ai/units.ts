@@ -6,6 +6,8 @@ import { distance, findPath, hexEquals, neighbors, type Hex } from '../core/hex'
 import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import {
   attackTargets,
+  canStrike,
+  captureThreats,
   towerCombatPreview,
   towerTargets,
   shotDamage,
@@ -41,6 +43,8 @@ const M = aiConfig.military;
 interface Roles {
   /** Defender unit id -> the city it guards. */
   defenders: Map<number, City>;
+  /** Own units on the center of a threatened own city: they stay there. */
+  centerHolders: Set<number>;
   /** Combat units that are not defenders. */
   army: Unit[];
   scouts: Unit[];
@@ -55,20 +59,32 @@ function rolesOf(view: View): Roles {
   const combat = view.units.filter(isCombat);
   const taken = new Set<number>();
   const defenders = new Map<number, City>();
+  // A unit on the center of a threatened city always counts as that city's defender.
+  const centerHolders = new Set<number>();
   for (const ci of view.ctx.cities) {
-    const wanted = defendersWanted(view, ci.city);
+    if (!underThreat(view, ci.city)) continue;
+    const holder = combat.find((u) => hexEquals(u.hex, ci.city.center));
+    if (!holder) continue;
+    centerHolders.add(holder.id);
+    taken.add(holder.id);
+    defenders.set(holder.id, ci.city);
+  }
+  for (const ci of view.ctx.cities) {
+    const held = [...defenders.values()].filter((c) => c.id === ci.city.id).length;
+    const wanted = defendersWanted(view, ci.city) - held;
     const sorted = combat
       .filter((u) => !taken.has(u.id))
       .sort(
         (a, b) => distance(a.hex, ci.city.center) - distance(b.hex, ci.city.center) || a.id - b.id,
       );
-    for (const u of sorted.slice(0, wanted)) {
+    for (const u of sorted.slice(0, Math.max(0, wanted))) {
       taken.add(u.id);
       defenders.set(u.id, ci.city);
     }
   }
   const roles: Roles = {
     defenders,
+    centerHolders,
     army: combat.filter((u) => !taken.has(u.id)),
     scouts: view.units.filter((u) => u.type === 'scout'),
   };
@@ -78,10 +94,23 @@ function rolesOf(view: View): Roles {
 
 const idx = (view: View, h: Hex): number => tileIndex(view.state.map, h);
 
-/** Can the unit still be given a movement command now? */
-function ready(ctx: AiContext, u: Unit): boolean {
-  if (u.order || u.attacked || ctx.skip.has(`cmd:${u.id}`)) return false;
+/** A visible enemy combat unit is near the city. */
+function underThreat(view: View, city: City): boolean {
+  return view.enemies.some((e) => isCombat(e) && distance(e.hex, city.center) <= M.threatRadius);
+}
+
+/** Has the unit movement left and no command yet this turn? */
+function movable(ctx: AiContext, u: Unit): boolean {
+  if (u.attacked || ctx.skip.has(`cmd:${u.id}`)) return false;
   return u.movesLeft > 0 || !u.hasMoved;
+}
+
+/**
+ * Can the unit still be given a movement command now? A unit that is capturing a city holds its
+ * ground until the next turn.
+ */
+function ready(ctx: AiContext, u: Unit): boolean {
+  return !u.order && u.capturing === null && movable(ctx, u);
 }
 
 function cmd(
@@ -138,7 +167,7 @@ function peaceGuard(view: View): Candidate[] {
   const out: Candidate[] = [];
   const { state, ctx } = view;
   for (const u of view.units) {
-    if (u.capturing !== null && ready(ctx, u)) {
+    if (u.capturing !== null && !u.order && movable(ctx, u)) {
       const away = reachableTiles(state, u.id, { ignoreHiddenUnits: true }).find(
         (r) => !isEnemyCenter(view, r.hex),
       );
@@ -215,6 +244,139 @@ function exploreCandidates(view: View, roles: Roles): Candidate[] {
 }
 
 // --- Defending -----------------------------------------------------------------------------
+
+/** Damage and counterattack that are not pointless suicide. */
+const worthStriking = (p: CombatPreview): boolean => !p.attackerDies || p.defenderDies;
+
+/** Order: units that kill first, then those without a counterattack, then by damage. */
+function rescueUtility(p: CombatPreview): number {
+  return (
+    M.utility.rescue +
+    (p.defenderDies ? M.rescueKillBonus : 0) +
+    (p.counter === 0 ? M.rescueNoCounterBonus : 0) +
+    p.damage
+  );
+}
+
+/** The best tile to move to and hit the target from, or null. */
+function strikeTile(view: View, u: Unit, target: Unit): { hex: Hex; p: CombatPreview } | null {
+  const { state } = view;
+  const range = UNITS[u.type].range;
+  const options = reachableTiles(state, u.id, { ignoreHiddenUnits: true })
+    .filter((r) => {
+      const d = distance(r.hex, target.hex);
+      // In peace time the rescue must not start a capture of its own.
+      return (
+        r.kind === undefined && d >= 1 && d <= range && !(view.peace && isEnemyCenter(view, r.hex))
+      );
+    })
+    .map((r) => {
+      const terrain = terrainAt(state.map, r.hex);
+      return {
+        hex: r.hex,
+        p: previewFrom(state, u, r.hex, target),
+        cover: (terrain && TERRAIN[terrain].defenseBonus) || 1,
+        cost: r.cost,
+      };
+    })
+    .filter((o) => worthStriking(o.p))
+    .sort(
+      (a, b) =>
+        b.p.damage - a.p.damage ||
+        a.p.counter - b.p.counter ||
+        b.cover - a.cover ||
+        a.cost - b.cost ||
+        idx(view, a.hex) - idx(view, b.hex),
+    );
+  return options[0] ?? null;
+}
+
+/**
+ * A city being captured is only saved by killing the capturer: every combat unit that can hit it
+ * does, whatever its role and also in peace time (self-defence against this unit only).
+ */
+function rescueCandidates(view: View, roles: Roles): Candidate[] {
+  const out: Candidate[] = [];
+  const { state, ctx } = view;
+  for (const { unit: capturer } of captureThreats(state, view.me)) {
+    for (const u of view.units) {
+      if (!isCombat(u) || ctx.skip.has(`atk:${u.id}`)) continue;
+      if (!canStrike(state, u.id, capturer.id)) continue;
+      if (attackTargets(state, u.id).some((t) => t.id === capturer.id)) {
+        const p = combatPreview(state, u.id, capturer.id);
+        if (worthStriking(p)) {
+          out.push({
+            action: { type: 'attack', unitId: u.id, targetId: capturer.id },
+            utility: rescueUtility(p),
+            reason: 'save the city',
+            key: `atk:${u.id}:${capturer.id}`,
+            group: `atk:${u.id}`,
+            once: true,
+          });
+          continue;
+        }
+      }
+      // Walk there first (this also ends a move order); the attack follows in a later step.
+      if (u.capturing !== null || roles.centerHolders.has(u.id) || !movable(ctx, u)) continue;
+      const spot = strikeTile(view, u, capturer);
+      if (!spot) continue;
+      out.push(
+        cmd(
+          u,
+          { type: 'move', unitId: u.id, to: spot.hex },
+          rescueUtility(spot.p),
+          'move to save the city',
+          `rescue:${spot.hex.q},${spot.hex.r}`,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/** An empty center is what an attacker needs: put a defender on it while enemies are near. */
+function centerGuards(view: View, roles: Roles): Candidate[] {
+  const out: Candidate[] = [];
+  const { state, ctx } = view;
+  for (const u of view.units) {
+    // A holder with an order would walk off at the start of the next turn.
+    if (!roles.centerHolders.has(u.id) || !u.order || ctx.skip.has(`guard:${u.id}`)) continue;
+    out.push({
+      action: { type: 'cancelOrder', unitId: u.id },
+      utility: M.utility.holdCenter,
+      reason: 'stay in the threatened city',
+      key: `guard:${u.id}`,
+      once: true,
+    });
+  }
+  const value = (u: Unit): number => hpShare(u) * UNITS[u.type].defense;
+  for (const { city } of ctx.cities) {
+    if (view.occupied.has(idx(view, city.center)) || !underThreat(view, city)) continue;
+    const best = view.units
+      .filter(
+        (u) =>
+          roles.defenders.get(u.id)?.id === city.id &&
+          !roles.centerHolders.has(u.id) &&
+          u.capturing === null &&
+          movable(ctx, u) &&
+          reachableTiles(state, u.id, { ignoreHiddenUnits: true }).some((r) =>
+            hexEquals(r.hex, city.center),
+          ),
+      )
+      .sort((a, b) => value(b) - value(a) || a.id - b.id)[0];
+    if (!best) continue;
+    out.push(
+      cmd(
+        best,
+        { type: 'move', unitId: best.id, to: city.center },
+        M.utility.holdCenter,
+        'occupy the city center',
+        `center:${city.id}`,
+      ),
+    );
+  }
+  return out;
+}
 
 function defendPosts(view: View, roles: Roles): Candidate[] {
   const out: Candidate[] = [];
@@ -532,6 +694,8 @@ export function unitCandidates(ctx: AiContext): Candidate[] {
   const roles = rolesOf(view);
   return [
     ...peaceGuard(view),
+    ...rescueCandidates(view, roles),
+    ...centerGuards(view, roles),
     ...exploreCandidates(view, roles),
     ...defendPosts(view, roles),
     ...attackCandidates(view),

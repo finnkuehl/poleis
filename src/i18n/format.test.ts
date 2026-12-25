@@ -101,8 +101,8 @@ describe('i18n/format', () => {
   it('formats unit texts', () => {
     expect(formatMoves(2)).toBe('2');
     expect(formatMoves(0.5)).toBe('0.5');
-    expect(formatUnitsReady(1)).toBe('1 unit is ready');
-    expect(formatUnitsReady(3)).toBe('3 units are ready');
+    expect(formatUnitsReady(1)).toBe('1 unit has arrived – can act next turn');
+    expect(formatUnitsReady(3)).toBe('3 units have arrived – can act next turn');
     expect(formatUnitsLost(1)).toBe('1 unit was lost (hunger or missing pay)');
     expect(formatUnitsLost(2)).toBe('2 units were lost (hunger or missing pay)');
     expect(formatCaptured(['Argos'])).toBe('You captured Argos!');

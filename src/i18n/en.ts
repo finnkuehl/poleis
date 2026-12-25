@@ -137,7 +137,7 @@ export const en = {
     notConnectedMany: '{n} buildings have no road',
     missingInput: '{building} is missing {good}',
     missingInputMore: '{building} is missing {good} (+{n} more)',
-    beingCaptured: '{civ} is capturing {city}!',
+    beingCaptured: '{civ} is capturing {city}! Defeat the unit this turn',
     settlerWaitingOne: 'A settler is waiting for orders',
     settlerWaitingMany: '{n} settlers are waiting for orders',
   },
@@ -260,9 +260,9 @@ export const en = {
     hunger: 'Hunger in {city}: lost {residents}',
     hungerNoLoss: 'Hunger in {city}: too little food.',
     ready: '{city} is ready to advance to {level}',
-    unitReady: '{unit} is ready',
-    unitsReadyOne: '1 unit is ready',
-    unitsReadyMany: '{n} units are ready',
+    unitReady: '{unit} has arrived – can act next turn',
+    unitsReadyOne: '1 unit has arrived – can act next turn',
+    unitsReadyMany: '{n} units have arrived – can act next turn',
     unitsHungry: 'Your units are hungry: each lost {hp} HP',
     unitsUnpaid: 'Your soldiers were not paid: each lost {hp} HP',
     unitsHungryUnpaid: 'Your soldiers were hungry and not paid: each lost {hp} HP',
@@ -270,6 +270,30 @@ export const en = {
     unitsLostMany: '{n} units were lost (hunger or missing pay)',
     capturedOne: 'You captured {city}!',
     capturedMany: 'You captured {n} cities!',
+  },
+  /** Capturing cities (see src/ui/captureText.ts). {unit} inside a sentence is lower case. */
+  capture: {
+    started: 'Capturing {city}! Keep your {unit} alive there until your next turn.',
+    /** Turn summary: a move order brought the unit onto the city. */
+    summary: '{unit} is capturing {city} – keep it alive until your next turn',
+    panelOwn: 'Capturing {city} – it must survive here until your next turn',
+    panelEnemy: 'Capturing {city} – defeat it this turn, or the city is lost',
+    /** Added to the attack result against a capturing unit. */
+    stopped: 'The capture of {city} is stopped.',
+    continues: 'The {unit} is still capturing {city}.',
+    /** Notice at the start of the turn of the player whose city is being captured. */
+    noticeTitle: '{civ} is capturing {city}!',
+    noticeLine: 'Defeat the {unit} on it this turn, or the city is lost.',
+    reachNone: 'None of your units can reach it this turn.',
+    reachOne: '1 of your units can reach it.',
+    reachMany: '{n} of your units can reach it.',
+    citiesTitle: '{n} of your cities are being captured',
+    cityLine: '{city}: defeat the {unit} this turn – {reach}',
+    cityReachNone: 'none of your units can reach it',
+    cityReachOne: '1 of your units can reach it',
+    cityReachMany: '{n} of your units can reach it',
+    ok: 'OK',
+    goTo: 'Go to {city}',
   },
   unitText: {
     enemy: 'Enemy',
@@ -283,6 +307,7 @@ export const en = {
     statusReady: 'Ready',
     statusCanAttack: 'Can still attack',
     statusDone: 'Done for this turn',
+    statusFresh: 'Just trained – can act next turn',
     foundCity: 'Found city here',
     /** Button in the unit panel of a unit standing on an own building. {building} = its name. */
     openBuilding: 'Open {building}',
@@ -291,9 +316,9 @@ export const en = {
     settlerNoSpotTitle: 'No city can be founded there – go anyway?',
     settlerGo: 'Go',
     train: 'Train',
-    training: 'Training: {unit} – ready next turn',
-    readyNextTurn: 'Ready next turn',
-    /** Shown instead of "Ready next turn" while the training building already has an order. */
+    training: 'Training: {unit} – arrives next turn',
+    readyNextTurn: 'Arrives next turn',
+    /** Shown instead of "Arrives next turn" while the training building already has an order. */
     trainBusy: '{building} busy – one order per turn',
     /** Once per training list. {food} = food units, {pay} = drachmas (with unit word). */
     upkeep: 'Upkeep: {food} food + {pay} per unit per turn',
@@ -386,7 +411,7 @@ export const en = {
     attackedLost: '{unit} attacked: {n} damage. Your {lower} was lost.',
     attackedDefeated: '{unit} defeated the enemy.',
     cityFounded: '{city} founded.',
-    trainOrdered: '{unit} is being trained – ready next turn.',
+    trainOrdered: '{unit} is being trained – arrives next turn, can act the turn after.',
   },
   goods: {
     wood: 'Wood',

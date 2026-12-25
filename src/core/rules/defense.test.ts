@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { militaryConfig, UNITS } from '../../data';
+import { tileIndex } from '../map';
 import type { GameState } from '../state';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
 import { endTurn } from '../turn';
@@ -95,7 +96,7 @@ describe('city and tower fire', () => {
     expect(hpOf(s, u)).toBe(20 - 3 - 2 - 2);
   });
 
-  it('target choice: capturer first, then lowest hp, then nearest, then id', () => {
+  it('target choice: lowest hp, then nearest, then id', () => {
     const s = world();
     addCity(s, at(2, 2));
     const healthy = addUnit(s, 'spearman', at(3, 2), { owner: 1 });
@@ -104,16 +105,6 @@ describe('city and tower fire', () => {
     // Lowest hp beats nearest.
     expect(hpOf(s, weak)).toBe(1);
     expect(hpOf(s, healthy)).toBe(UNITS.spearman.hp);
-
-    // Capturer beats lowest hp.
-    const c = world();
-    const cityC = addCity(c, at(2, 2));
-    const weakC = addUnit(c, 'spearman', at(3, 2), { owner: 1, hp: 2 });
-    const capturer = addUnit(c, 'spearman', at(2, 2), { owner: 1 });
-    c.units.find((u) => u.id === capturer)!.capturing = cityC;
-    runDefense(c, 0);
-    expect(hpOf(c, capturer)).toBe(UNITS.spearman.hp - 3);
-    expect(hpOf(c, weakC)).toBe(2);
 
     // Same hp: nearest, then lowest id.
     const n = world();
@@ -168,14 +159,52 @@ describe('city and tower fire', () => {
     expect(hpOf(s, archer)).toBe(UNITS.archer.hp - 3);
   });
 
-  it('shots never cancel a capture', () => {
+  it('the city center and its tower skip the capturer and shoot another unit', () => {
     const s = world();
     const city = addCity(s, at(2, 2), { owner: 1 });
+    addBuilding(s, 'borderTower', at(3, 2), 1);
+    const hero = addUnit(s, 'spearman', at(2, 2), { owner: 0, hp: 2 });
+    s.units.find((u) => u.id === hero)!.capturing = city;
+    const other = addUnit(s, 'hoplite', at(4, 2), { owner: 0 });
+    runDefense(s, 1);
+    // The capturer is the weakest and nearest, but both shooters take the other unit.
+    expect(hpOf(s, hero)).toBe(2);
+    expect(hpOf(s, other)).toBe(UNITS.hoplite.hp - 3 - 2);
+    expect(s.units.find((u) => u.id === hero)?.capturing).toBe(city);
+  });
+
+  it('with only the capturer in range nobody shoots', () => {
+    const s = world();
+    const city = addCity(s, at(2, 2), { owner: 1 });
+    addBuilding(s, 'borderTower', at(3, 2), 1);
     const hero = addUnit(s, 'spearman', at(2, 2), { owner: 0 });
     s.units.find((u) => u.id === hero)!.capturing = city;
     runDefense(s, 1);
-    expect(hpOf(s, hero)).toBe(UNITS.spearman.hp - 3);
-    expect(s.units.find((u) => u.id === hero)?.capturing).toBe(city);
+    expect(hpOf(s, hero)).toBe(UNITS.spearman.hp);
+    expect(shots(s)).toHaveLength(0);
+  });
+
+  it('a tower of another city still shoots the capturer', () => {
+    const s = world();
+    const city = addCity(s, at(2, 2), { owner: 1, radius: 1 });
+    const second = addCity(s, at(8, 2), { owner: 1, radius: 1 });
+    const tower = at(4, 2);
+    addBuilding(s, 'borderTower', tower, 1);
+    s.tileCity[tileIndex(s.map, tower)] = second;
+    const hero = addUnit(s, 'spearman', at(2, 2), { owner: 0 });
+    s.units.find((u) => u.id === hero)!.capturing = city;
+    runDefense(s, 1);
+    expect(shots(s)).toHaveLength(1);
+    expect(shots(s)[0]).toMatchObject({ source: 'tower' });
+    expect(hpOf(s, hero)).toBe(UNITS.spearman.hp - 2);
+  });
+
+  it('a scout standing on the center is shot (it captures nothing)', () => {
+    const s = world();
+    addCity(s, at(2, 2), { owner: 1 });
+    const scout = addUnit(s, 'scout', at(2, 2), { owner: 0 });
+    runDefense(s, 1);
+    expect(hpOf(s, scout)).toBe(UNITS.scout.hp - 3);
   });
 
   it('endTurn: the city shoots at the start of its owner turn; captured towers shoot for the new owner', () => {
@@ -190,10 +219,11 @@ describe('city and tower fire', () => {
     s.tileCity[6 + 2 * 12] = city;
     const hero = addUnit(s, 'spearman', at(6, 2), { owner: 0 });
     s.units.find((u) => u.id === hero)!.capturing = city;
-    // Player 1's turn: city and tower shoot the capturer (3 + 2).
+    // Player 1's turn: neither the city nor its tower shoots the capturer.
     const t1 = endTurn(s);
     expect(t1.currentPlayer).toBe(1);
-    expect(hpOf(t1, hero)).toBe(UNITS.spearman.hp - 5);
+    expect(hpOf(t1, hero)).toBe(UNITS.spearman.hp);
+    expect(shots(t1)).toHaveLength(0);
     expect(t1.units.find((u) => u.id === hero)?.capturing).toBe(city);
     // Player 0's turn: the capture goes through and the tower now belongs to player 0.
     const t2 = endTurn(t1);
@@ -236,7 +266,7 @@ describe('city and tower fire', () => {
     expect(hpOf(v, mine)).toBe(UNITS.spearman.hp - 3);
   });
 
-  it('the passive enemy city shoots its capturer before the capture happens', () => {
+  it('the passive enemy city shoots before the capture, but never its capturer', () => {
     const s = world();
     s.turn = 1;
     s.players[1].civ = null;
@@ -245,11 +275,14 @@ describe('city and tower fire', () => {
     const city = addCity(s, at(6, 2), { owner: 1 });
     const hero = addUnit(s, 'spearman', at(6, 2), { owner: 0 });
     s.units.find((u) => u.id === hero)!.capturing = city;
+    // A second unit next to the city, so the city has something to shoot at.
+    addUnit(s, 'hoplite', at(7, 2), { owner: 0 });
     s.currentPlayer = 1;
     const t = endTurn(s);
     expect(t.currentPlayer).toBe(0);
     expect(t.cities.find((c) => c.id === city)?.owner).toBe(0);
     // (The unit may heal a little afterwards, so the event is checked, not the HP.)
-    expect(shots(t)[0]).toMatchObject({ shooter: 1, victim: 0, damage: 3 });
+    expect(shots(t)).toHaveLength(1);
+    expect(shots(t)[0]).toMatchObject({ shooter: 1, victim: 0, unit: 'hoplite', damage: 3 });
   });
 });

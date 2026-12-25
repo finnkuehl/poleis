@@ -4,6 +4,7 @@
 import { economyConfig, populationConfig, type BuildingId, type GoodId } from '../../data';
 import type { Hex } from '../hex';
 import type { GameState, PlayerId } from '../state';
+import { captureThreats } from './capture';
 import { economyOverview, type EconomyOverview } from './economy';
 import { previewProduction, type TurnReport } from './production';
 import { housing, workersNeeded } from './workers';
@@ -42,23 +43,14 @@ export function warnings(
   const list: Warning[] = [];
 
   // Cities being captured right now: the most urgent news, always first.
-  for (const city of state.cities.filter((c) => c.owner === player).sort((a, b) => a.id - b.id)) {
-    const capturer = state.units.find(
-      (u) =>
-        u.owner !== player &&
-        u.capturing === city.id &&
-        u.hex.q === city.center.q &&
-        u.hex.r === city.center.r,
-    );
-    if (capturer) {
-      list.push({
-        kind: 'beingCaptured',
-        cityId: city.id,
-        nameIndex: city.nameIndex,
-        by: capturer.owner,
-        hex: city.center,
-      });
-    }
+  for (const { city, unit } of captureThreats(state, player)) {
+    list.push({
+      kind: 'beingCaptured',
+      cityId: city.id,
+      nameIndex: city.nameIndex,
+      by: unit.owner,
+      hex: city.center,
+    });
   }
 
   // Food: net, stock and this turn's production summed over the food goods.

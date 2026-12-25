@@ -7,6 +7,8 @@ import { TERRAIN, type TerrainId } from '../data/terrain';
 import {
   advanceCheck,
   attackTargets,
+  captureThreats,
+  canStrike,
   towerCombatPreview,
   towerHp,
   towerTargets,
@@ -104,6 +106,7 @@ import {
 import { isStaleEndTurnTap } from './endTurnGuard';
 import { foundSpotVerdict } from './settlerSpot';
 import { orderWaitingUnits, type CycleCandidate } from './unitCycle';
+import { captureAttackText, captureNotice, captureStartText, strikerIds } from './captureText';
 import { browserStorage, listSaves, saveGame } from '../save';
 import { buildOptionsFor, costWithRoad, needsConnection } from './buildOptions';
 import { levelReached } from './buildingText';
@@ -149,6 +152,9 @@ function firstViewer(s: GameState): PlayerId {
 
 /** sessionStorage key: the in-game Load asks the next page load to open this slot directly. */
 export const BOOT_INTENT_KEY = 'poleis.boot';
+
+/** How long the "Capturing {city}!" toast stays. */
+const CAPTURE_TOAST_MS = 5000;
 
 type Mode =
   | { kind: 'idle' }
@@ -217,11 +223,13 @@ export async function createGame(
   const toast = createToast(uiContainer);
   const resourceBar = createResourceBar(uiContainer, {
     onMenu: () => {
+      if (!closeNotice()) return;
       resetToIdle();
       closeSheets();
       gameMenu.open();
     },
     onOverview: () => {
+      if (!closeNotice()) return;
       resetToIdle();
       closeSheets();
       economySheet.open(economyOverview(state, viewer));
@@ -331,18 +339,20 @@ export async function createGame(
     },
   });
   const bottomBar = createBottomBar(uiContainer, {
-    onBuild: () => toggleBuildMenu(),
+    onBuild: () => {
+      if (closeNotice()) toggleBuildMenu();
+    },
     onUndo: () => {
       closeSheets();
       undo();
     },
     onUnits: () => {
-      if (state.result) return;
+      if (state.result || !closeNotice()) return;
       closeSheets();
       selectNextUnit();
     },
     onWarnings: () => {
-      if (state.result) return;
+      if (state.result || !closeNotice()) return;
       if (warningSheet.isOpen()) {
         warningSheet.close();
         return;
@@ -495,9 +505,15 @@ export async function createGame(
         .map((u) => u.type);
       const cityNames: Record<number, string> = {};
       for (const c of state.cities) cityNames[c.id] = cityName(c.nameIndex);
-      lines.push(...turnSummary(report, { canAdvance, spawnedUnits, cityNames }));
+      const capturing = ownUnits().flatMap((u) =>
+        u.capturing === null
+          ? []
+          : [{ unitId: u.id, unitType: u.type, city: cityLabel(u.capturing) }],
+      );
+      lines.push(...turnSummary(report, { canAdvance, spawnedUnits, cityNames, capturing }));
     }
-    showLostCities();
+    // One sheet for both notices: lost cities first, then the cities being captured.
+    showLostCities(showCaptureThreats);
     if (lines.length === 0) return;
     const isError = lines.some((l) => l.kind === 'error');
     toast.show(
@@ -542,14 +558,18 @@ export async function createGame(
   /**
    * Own cities captured during the rivals' turns: ONE notice that must be dismissed (OK), for all
    * cities lost this round. Not after the game is over (the end screen handles that).
+   * `then` runs after the notice is closed, or at once if there is none.
    */
-  function showLostCities(): void {
+  function showLostCities(then: () => void): void {
     if (state.result) return;
     const lost = newsOf(state, viewer).filter(
       (e): e is Extract<GameEvent, { type: 'cityCaptured' }> =>
         e.type === 'cityCaptured' && e.from === viewer,
     );
-    if (lost.length === 0) return;
+    if (lost.length === 0) {
+      then();
+      return;
+    }
     const describe = (e: (typeof lost)[number]) => {
       const city = state.cities.find((c) => c.id === e.cityId);
       return {
@@ -558,7 +578,7 @@ export async function createGame(
       };
     };
     // A plain notice: OK (or a tap that cancels it) just closes it; it is sticky against resets.
-    const done = (): void => {};
+    const done = then;
     panel.hide();
     if (lost.length === 1) {
       const values = describe(lost[0]);
@@ -582,6 +602,70 @@ export async function createGame(
       onConfirm: done,
       onCancel: done,
     });
+  }
+
+  /**
+   * Own cities that are being captured: a notice that End turn waits for (like the city-lost
+   * one). Its second button leads to the first of these cities.
+   */
+  function showCaptureThreats(): void {
+    if (state.result || watch) return;
+    const threats = captureThreats(state, viewer);
+    if (threats.length === 0) return;
+    const notice = captureNotice(
+      threats.map(({ city, unit }) => ({
+        civ: civName(state, unit.owner),
+        city: cityName(city.nameIndex),
+        unit: unit.type,
+        reach: strikerIds(state, viewer, unit.id).length,
+      })),
+    );
+    const cityId = threats[0].city.id;
+    panel.hide();
+    confirm.show({
+      title: notice.title,
+      lines: notice.lines,
+      confirmLabel: en.capture.ok,
+      hideCancel: true,
+      sticky: true,
+      alt: { label: notice.goLabel, onConfirm: () => goToThreatenedCity(cityId) },
+      onConfirm: () => {},
+      onCancel: () => {},
+    });
+  }
+
+  /**
+   * The player does something else while a notice (city lost, city being captured) is open: it
+   * counts as read. Otherwise the next panel would cover it and End turn would wait for it unseen.
+   * Returns false if closing it opened the next notice: then the action must not go on.
+   */
+  function closeNotice(): boolean {
+    if (confirm.isStickyOpen()) confirm.cancel();
+    return !confirm.isStickyOpen();
+  }
+
+  /** Camera on the city; selects the best unit that can strike the capturer, else the city tile. */
+  function goToThreatenedCity(cityId: number): void {
+    const city = state.cities.find((c) => c.id === cityId);
+    if (!city || state.result) return;
+    resetToIdle();
+    const threat = captureThreats(state, viewer).find((t) => t.city.id === cityId);
+    const strikers = threat
+      ? waitingCandidates().filter((c) => canStrike(state, c.id, threat.unit.id))
+      : [];
+    // Nobody waiting can help: a unit on a move order may (attacking ends its order).
+    const id =
+      orderWaitingUnits(strikers)[0] ??
+      (threat ? strikerIds(state, viewer, threat.unit.id)[0] : undefined);
+    const unit = ownUnits().find((u) => u.id === id);
+    if (unit) {
+      enterUnitMode(unit, false);
+    } else {
+      selected = city.center;
+      renderer.selectTile(city.center);
+      showPanel();
+    }
+    centerAbovePanel(city.center, true);
   }
 
   let autosaveFailureShown = false;
@@ -1026,11 +1110,21 @@ export async function createGame(
             }
           : undefined,
       hasTargets: own && visibleTargets(unit).length > 0,
+      capturing: capturedCityName(unit),
       onSkip: own && isWaiting(unit) ? () => skipUnit(unit) : undefined,
       openBuilding,
       found,
       order: own && unit.order ? orderInfo(unit) : null,
     });
+  }
+
+  /** Name of the city a unit is capturing, as far as the viewer is concerned (own unit or city). */
+  function capturedCityName(unit: Unit): string | undefined {
+    if (unit.owner === viewer) {
+      return unit.capturing === null ? undefined : cityLabel(unit.capturing);
+    }
+    const threat = captureThreats(state, viewer).find((t) => t.unit.id === unit.id);
+    return threat ? cityName(threat.city.nameIndex) : undefined;
   }
 
   /** Number of free shore tiles a passenger could land on (0 for units that are not aboard). */
@@ -1135,7 +1229,15 @@ export async function createGame(
     doCommitOrder(unit, hex);
   }
 
+  /** Did this unit start capturing with the last action? Then the toast text, else undefined. */
+  function captureStarted(before: Unit): string | undefined {
+    const after = state.units.find((u) => u.id === before.id);
+    if (before.capturing !== null || !after || after.capturing === null) return undefined;
+    return captureStartText(cityLabel(after.capturing), after.type);
+  }
+
   function doCommitOrder(unit: Unit, hex: Hex): void {
+    const before = state.units.find((u) => u.id === unit.id) ?? unit;
     if (!commit({ type: 'setOrder', unitId: unit.id, to: hex }, unit.id)) {
       refreshUnitMode();
       return;
@@ -1146,7 +1248,13 @@ export async function createGame(
     if (outcome && outcome !== 'underway' && outcome !== 'arrived') {
       stopped = orderOutcomeText(outcome, unit.type).text;
     }
-    afterUnitAction(unit.id, stopped, stopped ? 'error' : 'info');
+    const capture = captureStarted(before);
+    if (capture) {
+      const message = stopped ? `${stopped}\n${capture}` : capture;
+      afterUnitAction(unit.id, message, 'info', true, CAPTURE_TOAST_MS);
+    } else {
+      afterUnitAction(unit.id, stopped, stopped ? 'error' : 'info');
+    }
   }
 
   /** Moves the unit to a reachable tile; the move can be undone unless it boards or lands. */
@@ -1155,16 +1263,26 @@ export async function createGame(
       hexEquals(r.hex, hex),
     );
     const undoable = step !== undefined && step.kind === undefined && unit.aboard === null;
+    const before = state.units.find((u) => u.id === unit.id) ?? unit;
     if (commit({ type: 'move', unitId: unit.id, to: hex }, undoable ? unit.id : undefined)) {
-      afterUnitAction(unit.id);
+      const capture = captureStarted(before);
+      if (capture) afterUnitAction(unit.id, capture, 'info', true, CAPTURE_TOAST_MS);
+      else afterUnitAction(unit.id);
     }
   }
 
   /** Attacks at once (no confirmation); the expected result was shown on the target. */
   function attackUnit(attacker: Unit, defender: Unit): void {
     const preview = combatPreview(state, attacker.id, defender.id);
+    // Was the target capturing one of the viewer's cities?
+    const threat = captureThreats(state, viewer).find((t) => t.unit.id === defender.id);
     if (commit({ type: 'attack', unitId: attacker.id, targetId: defender.id })) {
-      afterUnitAction(attacker.id, formatAttacked(en.units[attacker.type], preview), 'info', true);
+      let message = formatAttacked(en.units[attacker.type], preview);
+      if (threat) {
+        const stopped = !state.units.some((u) => u.id === defender.id);
+        message += `\n${captureAttackText(cityName(threat.city.nameIndex), defender.type, stopped)}`;
+      }
+      afterUnitAction(attacker.id, message, 'info', true);
     } else {
       refreshUnitMode();
     }
@@ -1173,6 +1291,8 @@ export async function createGame(
   /** Is this unit still to be handled this turn (no order, can still act)? */
   function isWaiting(u: Unit): boolean {
     if (u.order) return false;
+    // A capturing unit must stay put: it only waits if it can attack from where it stands.
+    if (u.capturing !== null) return canAttackFromHere(u);
     // A settler on a city spot waits for "Found city" even when its moves are used up.
     if (isSettlerOnSpot(u)) return true;
     return inUnitCycle(u, canAct(u), landingTiles(u));
@@ -1182,14 +1302,21 @@ export async function createGame(
     return u.type === 'settler' && checkFoundCity(state, viewer, u.id) === null;
   }
 
+  /** Is there a visible enemy unit or watchtower in reach without moving? */
+  function canAttackFromHere(unit: Unit): boolean {
+    return visibleTargets(unit).length > 0 || visibleTowerTargets(unit).length > 0;
+  }
+
   /** The units that wait for an order, with what the ordering needs to know. */
   function waitingCandidates(): CycleCandidate[] {
+    const threats = captureThreats(state, viewer);
     return ownUnits()
       .filter(isWaiting)
       .map((u) => ({
         id: u.id,
         onCitySpot: isSettlerOnSpot(u),
         skipped: skippedUnits.has(u.id),
+        canSaveCity: threats.some((t) => canStrike(state, u.id, t.unit.id)),
       }));
   }
 
@@ -1226,10 +1353,15 @@ export async function createGame(
     message?: string,
     kind: 'info' | 'error' = 'info',
     holdCamera = false,
+    durationMs?: number,
   ): void {
     const unit = state.units.find((u) => u.id === unitId && u.owner === viewer);
-    if (unit && !unit.order && canAct(unit)) {
-      if (message) toast.show(message, kind);
+    const stays =
+      unit !== undefined &&
+      !unit.order &&
+      (unit.capturing === null ? canAct(unit) : canAttackFromHere(unit));
+    if (stays) {
+      if (message) toast.show(message, kind, durationMs);
       return;
     }
     // Same order as the Units button; units the player skipped are left alone.
@@ -1253,7 +1385,7 @@ export async function createGame(
       } else {
         enterUnitMode(next);
       }
-      if (message) toast.show(message, kind);
+      if (message) toast.show(message, kind, durationMs);
       return;
     }
     if (mode.kind === 'unit') {
@@ -1261,7 +1393,7 @@ export async function createGame(
       showPanel();
     }
     const done = allDoneText();
-    toast.show(message ? `${message}\n${done}` : done, kind);
+    toast.show(message ? `${message}\n${done}` : done, kind, durationMs);
   }
 
   function foundHere(unit: Unit): void {
@@ -1316,6 +1448,7 @@ export async function createGame(
     if (state.result || !hex || (mode.kind !== 'idle' && mode.kind !== 'unit')) return false;
     const unit = unitAt(state, hex);
     if (!unit || unit.owner !== viewer || !(canAct(unit) || unit.order)) return false;
+    if (!closeNotice()) return false;
     // No re-centering: the map must stay under the finger.
     enterUnitMode(unit, false);
     if (mode.kind !== 'unit') return false;
@@ -1415,9 +1548,9 @@ export async function createGame(
    * bottom bar) or hidden under / right next to an open panel. Otherwise the map stays still.
    * If it has to move, the hex goes to the free area above (or, on wide screens, beside) the panel.
    * On short landscape screens the panel is a full-height strip on the right: the hex goes to the
-   * free area to its left.
+   * free area to its left. `always` moves the camera also when the hex is visible already.
    */
-  function centerAbovePanel(hex: Hex): void {
+  function centerAbovePanel(hex: Hex, always = false): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const rectOf = (e: Element | null): Rect | null => {
@@ -1434,6 +1567,7 @@ export async function createGame(
       .map(rectOf)
       .filter((r): r is Rect => r !== null);
     if (
+      !always &&
       !needsCentering(renderer.hexToScreen(hex), free, sheets, cameraConfig.keepVisibleMarginPx)
     ) {
       return;
@@ -1775,6 +1909,8 @@ export async function createGame(
     // A tap on the map closes any open sheet or menu and counts as a fresh tap.
     // Cancel path: a build confirm sheet clears the selection marker on cancel.
     confirm.cancel();
+    // Closing one notice may have opened the next one: the tap ends here.
+    if (confirm.isStickyOpen()) return;
     closeSheets();
     renderer.setPathPreview(null);
     if (menuOpen) {
@@ -1958,6 +2094,9 @@ export async function createGame(
   if (!watch && !state.result && state.players.filter((p) => p.isHuman).length > 1) {
     restoreCamera();
     handover.show(state, viewer);
+  } else {
+    // A continued game may have been saved while a city was being captured.
+    showCaptureThreats();
   }
   if (watch) startWatch();
   // A new or loaded game is saved right away, so Continue always has something to continue.

@@ -267,7 +267,8 @@ describe('fairness: unseen enemy units change nothing', () => {
   );
 
   it('a visible enemy unit next to a city does change what the AI does', () => {
-    const state = runs.get('3:defended')!.snapshots.get(36);
+    // Round 41: the AI has soldiers to react with (at round 36 it has none).
+    const state = runs.get('3:defended')!.snapshots.get(41);
     const ended = applyAction(state!, { type: 'endTurn' });
     if (!ended.ok) throw new Error('could not end the turn');
     const base = ended.state;

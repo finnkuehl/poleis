@@ -46,6 +46,7 @@ import {
 } from './cityText';
 import { buildingIcon, goodIcon, goodText, ownerColor, unitIcon } from './art';
 import { button, el } from './dom';
+import { capturePanelText } from './captureText';
 import {
   aboardText,
   cargoText,
@@ -135,6 +136,8 @@ export interface UnitInfo {
   own: boolean;
   /** Own units: is there an attack target in reach (for the status line)? */
   hasTargets?: boolean;
+  /** Name of the city this unit is capturing (own unit, or an enemy on an own city). */
+  capturing?: string;
   /** Own selected unit with attack labels on the map: the one-line legend of those labels. */
   legend?: string;
   /**
@@ -505,10 +508,14 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         ),
       );
       const status = unitStatus(o.unit, o.hasTargets ?? false);
-      const statusText = o.order
-        ? onTheWayText(o.order.turns, o.order.guess)
-        : unitStatusText(status);
-      const tone = o.order || status !== 'done' ? 'ok' : 'neutral';
+      // A capturing unit has to stay where it is, so that replaces "Ready".
+      const statusText = o.capturing
+        ? capturePanelText(o.capturing, true)
+        : o.order
+          ? onTheWayText(o.order.turns, o.order.guess)
+          : unitStatusText(status);
+      const waits = status === 'done' || status === 'fresh';
+      const tone = o.capturing || o.order || !waits ? 'ok' : 'neutral';
       const row = el('p', `tile-info__status is-${tone}`);
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
       nodes.push(row);
@@ -519,6 +526,14 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         nodes.push(stop);
       }
     } else {
+      if (o.capturing) {
+        const row = el('p', 'tile-info__status is-problem');
+        row.append(
+          el('span', 'status-dot'),
+          document.createTextNode(capturePanelText(o.capturing, false)),
+        );
+        nodes.push(row);
+      }
       nodes.push(terrainLine(o.terrain));
     }
     if (o.own && o.aboard) {

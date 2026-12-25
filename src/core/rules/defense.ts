@@ -24,8 +24,10 @@ export function shotDamage(state: GameState, building: Building): number {
 
 /**
  * Picks the target of a shooter at `from`: enemy units within range that are alive and not
- * passengers (their ship takes the shot). Order: the unit capturing `city` first, then the
- * lowest HP, then the nearest, then the lowest id. Returns undefined if nothing is in range.
+ * passengers (their ship takes the shot). `city` is the shooter's own city (the center itself,
+ * or the city whose land the tower stands on): the unit capturing it is not a target for it
+ * (towers of other cities may still shoot that unit). Order: lowest HP, then the nearest, then
+ * the lowest id. Returns undefined if nothing is in range.
  */
 export function pickTarget(
   state: GameState,
@@ -38,15 +40,11 @@ export function pickTarget(
       u.owner !== player &&
       u.hp > 0 &&
       u.aboard === null &&
+      (city === undefined || u.capturing !== city.id) &&
       distance(from, u.hex) <= militaryConfig.defense.range,
   );
-  const capturer = (u: Unit): number => (city !== undefined && u.capturing === city.id ? 0 : 1);
   candidates.sort(
-    (a, b) =>
-      capturer(a) - capturer(b) ||
-      a.hp - b.hp ||
-      distance(from, a.hex) - distance(from, b.hex) ||
-      a.id - b.id,
+    (a, b) => a.hp - b.hp || distance(from, a.hex) - distance(from, b.hex) || a.id - b.id,
   );
   return candidates[0];
 }
@@ -56,7 +54,8 @@ export function pickTarget(
  * watchtower (each group by building id ascending), each at the best enemy unit in range.
  * No counterattack. Dead units (and the passengers of sunk ships) are removed right after
  * each shot. No fire in peace time (before `defenseFromTurn`; the passive test-mode enemy
- * always fires). Shots never cancel a capture (`capturing` is left alone). Mutates.
+ * always fires). A city and its own towers skip the unit capturing that city (see `pickTarget`);
+ * shots never cancel a capture (`capturing` is left alone). Mutates.
  */
 export function runDefense(state: GameState, player: PlayerId): void {
   // Peace time: no fire before `defenseFromTurn`, except the passive test-mode enemy.

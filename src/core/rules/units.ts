@@ -12,7 +12,7 @@ import {
 } from '../../data';
 import { neighbors, type Hex } from '../hex';
 import { tileIndex } from '../map';
-import type { GameState, PlayerId } from '../state';
+import type { GameState, PlayerId, Unit } from '../state';
 import type { RuleError } from './errors';
 import { canAfford, missingGoods, pay } from './goods';
 import { isFreeLand, isFreeWater, pruneUnits } from './movement';
@@ -77,6 +77,15 @@ export function healAndResetUnits(state: GameState, player: PlayerId): void {
   }
 }
 
+/**
+ * Did the unit just appear (so it cannot act this turn)? An attack always sets both `attacked`
+ * and `acted`, so `attacked` without `acted` only exists on a unit that was just spawned (see
+ * `spawnUnits`). `healAndResetUnits` at the start of the owner's next turn clears it.
+ */
+export function isFreshUnit(unit: Unit): boolean {
+  return unit.attacked && !unit.acted;
+}
+
 /** Turns the player's training orders into units; returns how many appeared. */
 export function spawnUnits(state: GameState, player: PlayerId): number {
   let spawned = 0;
@@ -114,10 +123,13 @@ export function spawnUnits(state: GameState, player: PlayerId): number {
       owner: player,
       hex: spot,
       hp: def.hp,
-      movesLeft: def.movement,
-      hasMoved: false,
+      // A new unit cannot move or attack on the turn it appears (it still defends and
+      // counterattacks). `attacked` without `acted` marks it as fresh (see `isFreshUnit`).
+      // `healAndResetUnits` runs before this, so the flags last the whole first turn.
+      movesLeft: 0,
+      hasMoved: true,
       acted: false,
-      attacked: false,
+      attacked: true,
       capturing: null,
       order: null,
       aboard: null,

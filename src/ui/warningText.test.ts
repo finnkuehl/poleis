@@ -67,7 +67,9 @@ describe('capture and settler warnings', () => {
       by: 1,
       hex: { q: 1, r: 1 },
     };
-    expect(formatWarning(w, () => 'Sparta')).toBe('Sparta is capturing Argos!');
+    expect(formatWarning(w, () => 'Sparta')).toBe(
+      'Sparta is capturing Argos! Defeat the unit this turn',
+    );
     expect(warningAction(w)).toEqual({ kind: 'tile', hex: { q: 1, r: 1 } });
   });
   it('uses singular and plural for waiting settlers and selects the unit', () => {

@@ -4,6 +4,7 @@ import { militaryConfig, TERRAIN, UNITS } from '../../data';
 import { distance, hexEquals } from '../hex';
 import { terrainAt } from '../map';
 import type { Building, GameState, Unit } from '../state';
+import { reachableTiles } from './movement';
 
 export interface CombatPreview {
   /** Damage the defender takes. */
@@ -59,6 +60,31 @@ export function attackTargets(state: GameState, unitId: number): Unit[] {
       u.aboard === null &&
       (def.attacksShips || UNITS[u.type].domain === 'land') &&
       distance(unit.hex, u.hex) <= def.range,
+  );
+}
+
+/**
+ * Can the unit attack this enemy unit this turn, from where it stands or after one move? Same
+ * preconditions as `attackTargets`. Moves that end in boarding or landing do not count, and
+ * enemy units the owner cannot see do not block the way (nothing hidden leaks).
+ */
+export function canStrike(state: GameState, unitId: number, targetId: number): boolean {
+  const unit = state.units.find((u) => u.id === unitId);
+  const target = state.units.find((u) => u.id === targetId);
+  if (!unit || !target || unit.attacked || unit.aboard !== null) return false;
+  if (target.owner === unit.owner || target.aboard !== null) return false;
+  const def = UNITS[unit.type];
+  if (def.range <= 0) return false;
+  if (!def.attacksShips && UNITS[target.type].domain === 'sea') return false;
+  const inRange = (from: Unit['hex']): boolean => {
+    const d = distance(from, target.hex);
+    return d >= 1 && d <= def.range;
+  };
+  return (
+    inRange(unit.hex) ||
+    reachableTiles(state, unitId, { ignoreHiddenUnits: true }).some(
+      (t) => t.kind === undefined && inRange(t.hex),
+    )
   );
 }
 

@@ -25,6 +25,8 @@ export interface SummaryContext {
   spawnedUnits?: readonly UnitId[];
   /** City id -> display name; unknown ids fall back to a generic "City". */
   cityNames?: Readonly<Record<number, string>>;
+  /** Own units that are capturing a city now (a move order brought them there). */
+  capturing?: readonly { unitId: number; unitType: UnitId; city: string }[];
 }
 
 /**
@@ -88,8 +90,17 @@ export function turnSummary(report: TurnReport, ctx: SummaryContext = {}): Summa
   if (report.units.lost > 0) {
     lines.push({ text: formatUnitsLost(report.units.lost), kind: 'error' });
   }
+  const capturing = ctx.capturing ?? [];
   for (const entry of report.orders) {
+    // The capture line below replaces "arrived".
+    if (entry.outcome === 'arrived' && capturing.some((c) => c.unitId === entry.unitId)) continue;
     lines.push(orderOutcomeText(entry.outcome, entry.unitType));
+  }
+  for (const c of capturing) {
+    lines.push({
+      text: fill(en.capture.summary, { unit: en.units[c.unitType], city: c.city }),
+      kind: 'info',
+    });
   }
   if (report.captured.length > 0) {
     lines.push({ text: formatCaptured(report.captured.map(nameOf)), kind: 'info' });

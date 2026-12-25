@@ -164,14 +164,14 @@ Every city of a civilization has its own level; the stock is shared.
 |---|---|---|---|---|---|---|---|
 | Scout | 1 | 1 | 5 | 3 | 1 | 2 planks, 5 drachmas | Settlement |
 | Settler | 0 | 1 | 5 | 1 | – | 4 grain, 4 planks, 2 residents | Settlement |
-| Spearman | 2 | 2 | 10 | 1 | 1 | 2 planks, 1 bronze | Settlement |
-| Archer | 2 | 1 | 8 | 1 | 2 | 3 planks, 1 bronze | Settlement |
-| Hoplite | 2 | 3 | 12 | 1 | 1 | 1 planks, 3 bronze | Polis |
+| Spearman | 2 | 2 | 10 | 2 | 1 | 2 planks, 1 bronze | Settlement |
+| Archer | 2 | 1 | 8 | 2 | 2 | 3 planks, 1 bronze | Settlement |
+| Hoplite | 2 | 3 | 12 | 2 | 1 | 1 planks, 3 bronze | Polis |
 | Horseman | 3 | 1 | 10 | 3 | 1 | 2 bronze, 4 grain | Metropolis |
 | Transport ship | 0 | 1 | 8 | 3 | – | 6 planks | Polis (harbor) |
 | Trireme | 3 | 2 | 12 | 3 | 1 | 8 planks, 2 bronze | Metropolis (harbor) |
 
-- Training: land units in the barracks, ships in the harbor, **settlers in the city center**. The unit appears on the next turn.
+- Training: land units in the barracks, ships in the harbor, **settlers in the city center**. The unit appears on the next turn and **can act from the turn after that** (it defends itself right away).
 - **Upkeep:** every unit costs **1 food and 1 drachma (soldiers' pay)** per turn. If either is short, every unit loses 2 HP (once, even if both are short).
 - Per turn: move and/or attack (an attack ends the unit's turn).
 - Healing: +2 HP per turn without acting, +4 inside your own territory.
@@ -190,8 +190,8 @@ counterattack = round(defensePower / total × Defense_D × 4.5)   // only if D s
 At the start of its owner's turn, **every city center and every watchtower shoots once** at an enemy unit within **2 tiles**. Fixed damage, no counterattack: city center 3 (Settlement), 4 (Polis), 5 (Metropolis); watchtower 2 (numbers in `src/data/military.ts`).
 - **Peace time:** no city or tower fire before turn 15 (`defenseFromTurn`, the same turn as the AI peace time in section 9). The passive test-mode enemy fires from turn 1, at the start of the human's turn and before the capture, so its fire can be tried in the sandbox.
 - Order: city centers first, then watchtowers, each by building id. Dead units are removed right after the shot, so the next shooter picks a new target.
-- Target: the unit capturing this city first, then the lowest HP, then the nearest, then the lowest unit id. Passengers are never targets (their ship is, and a sunk ship takes them along). Ships near the coast can be hit.
-- **Shots never cancel a capture** (only an attack by a unit does), otherwise no city could ever be taken. The army has to survive the fire for a turn.
+- Target: the lowest HP, then the nearest, then the lowest unit id. **A city and its own watchtowers never shoot at the unit that is capturing that city** (they would hit their own center); watchtowers of another city in range still do. Passengers are never targets (their ship is, and a sunk ship takes them along). Ships near the coast can be hit.
+- **Damage never cancels a capture**, neither shots nor attacks; only killing the capturing unit does. The rest of the army around the city is still under fire.
 - The sequence at the start of a turn: capture, elimination, **city and tower fire**, healing/new units, move orders, production. A city captured this turn already shoots for its new owner.
 - Shooting needs no extra vision (city and tower vision is 3, range 2). The turn summary reports shots on your units (naming what fired: "Corinth's watchtower shot at your scout (−2 HP)") and your shots at enemies.
 
@@ -204,7 +204,9 @@ Enemy **watchtowers can be attacked and destroyed** like a unit (numbers in `src
 - Only watchtowers can be attacked this way; city centers are taken by capturing.
 
 ### Capturing cities
-An enemy land unit that stands on a city center undisturbed for one turn takes over the city, including the buildings in its territory.
+An enemy land unit that stands on a city center until its owner's next turn takes over the city, including the buildings in its territory. The defender has **one turn to kill it**; wounding it is not enough.
+
+These siege rules (decided after a check of 400 simulated sieges, where a city that kept training defenders almost never fell) aim at this balance: a well-defended city falls to about twice as many attackers as defenders, plus a few more for its watchtowers.
 
 ### Detailed rules (decided in M4)
 - **Movement:** a unit's movement points are spent on the cost of each tile it enters (plains 1, forest/hills 2; mountains and water are impassable for land units; a road on the entered tile halves the cost, minimum 0.5). **A unit that has not moved yet this turn may always step onto one neighboring tile**, whatever it costs.
@@ -217,7 +219,9 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 - **Settlers** take 2 residents from the city whose center trains them (that city needs at least 3). A settler founds a city on a free plains tile at least 4 tiles from every city center; the settler is used up, the new city starts with **2 residents** and claims the unclaimed land in radius 2.
 - **Upkeep:** units eat after the residents and are paid in drachmas (1 food + 1 drachma each; passengers aboard ships count, units still in training do not). If the food or the pay does not last for all units, every unit loses 2 HP once. A unit at 0 HP is gone. The turn summary says when soldiers were hungry or not paid; the economy overview lists the pay as drachma consumption.
 - **Combat:** move and/or attack per turn; an attack ends the unit's turn. Defender bonuses multiply: forest/hills ×1.5, **a unit defending on a city center counts as walled (×1.5)**. After a win the attacker stays where it is.
-- **Capturing:** a land unit (**never a settler or a scout**) that stands on an enemy city center and is still there, unattacked, at the start of its owner's next turn takes the city with the buildings and territory of that city.
+- **Capturing:** a land unit (**never a settler or a scout**) that stands on an enemy city center and is still there at the start of its owner's next turn takes the city with the buildings and territory of that city. Being attacked or shot does not stop it as long as it survives; stepping off the center does.
+- **New units wait a turn:** a unit appears at the start of its owner's turn without moves and without an attack and is ready on the owner's next turn. This holds for all units (settlers, scouts and ships, too). So a defender trained while the enemy already stands on the city center comes too late.
+- **Capture messages:** stepping onto an enemy city center says that the capture has begun and that the unit must survive there until the next turn; the unit panel repeats it. The owner of the city sees a notice at the start of their turn that names the city, the enemy unit and how many of their units can reach it this turn, with a button that goes there.
 - **Test mode** (`&sandbox`): a passive enemy civilization (one city, two spearmen) is placed nearby so combat and capturing can be tried before the AI arrives (M5). It takes no actions.
 
 ### Detailed rules (decided after M4: move orders)
@@ -253,7 +257,8 @@ An enemy land unit that stands on a city center undisturbed for one turn takes o
 | Sparta | Warrior | Barracks early, hoplites, attacks neighbors |
 | Corinth | Builder | Fast growth, wonder race |
 
-- **Peace time:** no AI attacks anyone before turn 15, and no city or watchtower fires before then either (section 7).
+- **Peace time:** no AI attacks anyone before turn 15, and no city or watchtower fires before then either (section 7). An AI civilization does defend itself against a unit that is capturing one of its cities, also in peace time.
+- **Defending cities:** when one of its cities is being captured, every combat unit of the AI that can reach the capturing unit attacks it, walking there first if needed (only an attack that would kill the attacker without killing the capturer is left out). While enemy soldiers are near a city, one of its defenders moves onto the empty city center and stays there.
 - **Room to grow (after the v0.6.9 playtests, where the AIs froze once their land was full):** the AI may build as many watchtowers as the player (3 / 6 / 9 per city) and builds one before a city's last free plains/hills are used up. When every one of its cities is cramped, it may found up to 2 cities more than its personality allows (from turn 40 on). It only picks city sites with room for houses (at least 5 free plains/hills around them) and walks its settlers only along routes that never end a turn in range of a known enemy city or watchtower. A rich AI (300+ drachmas, with a marketplace) buys grain when its food falls a little short. Numbers in `src/data/ai.ts`.
 - **Saving for the next level** (with the doubled growth, 2026-12-25): an AI holds goods back for an advance only when nothing but goods is missing. While its oil or wine production is still too small it keeps training units and settlers – otherwise fast-growing cities saved for many turns and the armies nearly vanished. The AI also wants bronze more than before, so Sparta's army is about as big as with the old growth; Athens' is a little and Corinth's clearly smaller.
 - The player chooses their own civilization (name/color free), the AI takes the rest.
