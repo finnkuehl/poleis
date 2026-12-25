@@ -852,11 +852,14 @@
 .toast {
   white-space: pre-line;
   position: absolute;
-  top: calc(var(--bar-h-live) + var(--safe-top) + 64px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(var(--bar-h-live) + var(--safe-top) + 8px);
+  /* Centered by the margins: `left: 50%` would leave the box only half the screen. */
+  left: var(--safe-left);
+  right: var(--safe-right);
+  margin: 0 auto;
+  width: fit-content;
   box-sizing: border-box;
-  max-width: min(440px, calc(100% - 32px));
+  max-width: min(440px, calc(100% - 32px - var(--safe-left) - var(--safe-right)));
   padding: 10px 16px;
   border-radius: var(--radius-button);
   background: var(--ink);
@@ -870,10 +873,35 @@
 }
 .toast.is-visible {
   opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
 }
 .toast--error {
   background: var(--wine);
   color: #fff;
+}
+.toast__line + .toast__line {
+  margin-top: 4px;
+}
+/* Bad news: light red text (readable on the dark box) with a small red marker in front. */
+.toast__line--bad {
+  position: relative;
+  padding-left: 14px;
+  color: #ffb4a9;
+}
+.toast__line--bad::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff6b5e;
+}
+/* The mode banner (with its Cancel button) sits in the same place: the message goes below it. */
+#ui:has(.mode-banner:not([hidden])) .toast {
+  top: calc(var(--bar-h-live) + var(--safe-top) + 64px);
 }
 
 /* ---------- Wide screens and landscape: cards at the bottom left ---------- */
@@ -2136,7 +2164,6 @@
   color: var(--marble);
   pointer-events: auto;
   touch-action: none;
-  animation: handover-in 320ms ease-out;
 }
 .handover[hidden] {
   display: none;
@@ -2148,6 +2175,8 @@
   gap: 14px;
   max-width: 360px;
   text-align: center;
+  /* Only the content fades in: the cover itself hides the map from the first frame. */
+  animation: handover-in 320ms ease-out;
 }
 .handover__seal {
   box-sizing: border-box;
@@ -2197,7 +2226,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .handover {
+  .handover__inner {
     animation: none;
   }
 }
@@ -2446,7 +2475,9 @@
     right: min(380px, 46vw);
   }
   /* Toast and mode banner are centered in the free map area left of the open panel. */
-  #ui:has(.sheet:not([hidden])) .toast,
+  #ui:has(.sheet:not([hidden])) .toast {
+    right: min(380px, 46vw);
+  }
   #ui:has(.sheet:not([hidden])) .mode-banner {
     left: calc((100% - min(380px, 46vw)) / 2);
   }

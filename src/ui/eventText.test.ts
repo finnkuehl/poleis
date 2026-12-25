@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createGameState, type GameEvent } from '../core/state';
 import { cityName } from '../i18n/cityNames';
 import { en } from '../i18n/en';
-import { eventLines } from './eventText';
+import { eventLines as allLines } from './eventText';
 
 const hex = { q: 3, r: 3 };
+
+const eventLines = (...args: Parameters<typeof allLines>) =>
+  allLines(...args).map(({ text, kind }) => ({ text, kind }));
 
 function stateWith(...events: GameEvent[]) {
   const state = createGameState('events', { settings: { aiCount: 2 } });
@@ -147,5 +150,98 @@ describe('tower attack events', () => {
         { kind: 'error', text: `${civ(b, 1)}'s city shot your scout dead` },
       ]);
     });
+  });
+});
+
+describe('combined events', () => {
+  const base = { turn: 5, hex, seenBy: [0, 1, 2] };
+  const shot = (
+    shooter: number,
+    victim: number,
+    killed: boolean,
+  ): Extract<GameEvent, { type: 'defenseShot' }> => ({
+    ...base,
+    type: 'defenseShot',
+    shooter,
+    victim,
+    source: 'city',
+    unit: 'scout',
+    damage: 2,
+    killed,
+  });
+  const tower = (destroyed: boolean, q: number): GameEvent => ({
+    ...base,
+    type: 'towerAttack',
+    attacker: 1,
+    defender: 0,
+    attackerUnit: 'hoplite',
+    hex: { q, r: 0 },
+    damage: 5,
+    destroyed,
+  });
+  const texts = (...events: GameEvent[]) => eventLines(stateWith(...events), 0).map((l) => l.text);
+  const name = (id: number) => civ(stateWith(), id);
+
+  it('joins all attacks of one rival, with the losses', () => {
+    const state = stateWith(
+      attack({ defenderKilled: true, defenderUnit: 'hoplite' }),
+      attack({ defenderKilled: true, defenderUnit: 'spearman' }),
+      attack({}),
+      attack({}),
+      shot(1, 0, false),
+    );
+    expect(eventLines(state, 0)).toEqual([
+      {
+        kind: 'error',
+        text: `${name(1)} attacked: you lost 1 hoplite and 1 spearman, 3 more hits`,
+      },
+    ]);
+  });
+  it('uses singular and plural for losses and hits', () => {
+    expect(
+      texts(
+        attack({ defenderKilled: true, defenderUnit: 'spearman' }),
+        attack({ defenderKilled: true, defenderUnit: 'spearman' }),
+        attack({}),
+      ),
+    ).toEqual([`${name(1)} attacked: you lost 2 spearmen, 1 more hit`]);
+    expect(texts(attack({}), attack({}))).toEqual([`${name(1)} attacked: 2 hits on your units`]);
+  });
+  it('names watchtowers, one line per rival', () => {
+    expect(texts(tower(true, 1), attack({}))).toEqual([
+      `${name(1)} attacked: 1 watchtower destroyed, 1 hit on your units`,
+    ]);
+    expect(texts(tower(false, 1), tower(false, 1))).toEqual([
+      `${name(1)} attacked: watchtower hit`,
+    ]);
+    // A tower that was hit and then fell is only "destroyed".
+    expect(texts(tower(false, 1), tower(true, 1))).toEqual([
+      `${name(1)} attacked: 1 watchtower destroyed`,
+    ]);
+    expect(texts(attack({}), attack({ attacker: 2 }))).toHaveLength(2);
+  });
+  it('sums up the own defense', () => {
+    const fell = attack({ attackerKilled: true });
+    expect(texts(fell, shot(0, 1, true), shot(0, 2, false))).toContain(
+      'Your defense killed 2 enemies and hit 1',
+    );
+    expect(texts(shot(0, 1, true), shot(0, 2, true))).toEqual(['Your defense killed 2 enemies']);
+    expect(texts(shot(0, 1, false), shot(0, 2, false))).toEqual(['Your defense hit 2 enemies']);
+    expect(texts(shot(0, 1, true), shot(0, 1, false))).toEqual([
+      'Your defense killed 1 enemy and hit 1',
+    ]);
+    expect(texts(shot(0, 1, true))).toEqual(['Your city killed an enemy scout']);
+  });
+  it('gives one line per pair of fighting rivals', () => {
+    expect(
+      eventLines(
+        stateWith(
+          attack({ attacker: 1, defender: 2 }),
+          attack({ attacker: 2, defender: 1 }),
+          shot(2, 1, false),
+        ),
+        0,
+      ),
+    ).toEqual([{ kind: 'info', text: `${name(1)} and ${name(2)} are fighting` }]);
   });
 });

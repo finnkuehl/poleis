@@ -45,4 +45,12 @@ export const gameConfig = {
   maxHumans: 4,
   // Number of selectable player colors.
   playerColorCount: 4,
+  // The most lines of the message at the start of a turn; the rest is counted as "+ 3 more".
+  summaryMaxLines: 6,
+  // How long that message stays: this long for one line (milliseconds) ...
+  summaryBaseMs: 3000,
+  // ... plus this long for every further line ...
+  summaryMsPerLine: 1000,
+  // ... but never longer than this.
+  summaryMaxMs: 8000,
 } as const;
