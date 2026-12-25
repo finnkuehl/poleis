@@ -5,6 +5,7 @@ import type { GameState, PlayerId } from '../state';
 import { connectedBuildingIds } from './connection';
 import type { CityReport } from './population';
 import { addGoods, canAfford, missingGoods, pay } from './goods';
+import type { WokenGuard } from './guard';
 import type { OrderReport } from './orders';
 import { addEvent } from './events';
 import { assignWorkers, isWonderComplete, workersNeeded } from './workers';
@@ -61,6 +62,8 @@ export interface TurnReport {
   captured: number[];
   /** Outcomes of move orders that ended at the start of this turn (filled by endTurn). */
   orders: OrderReport[];
+  /** Guards that saw a new enemy (filled by endTurn). Missing in older saves = none. */
+  woken?: WokenGuard[];
 }
 
 function hasGoods(goods: Goods): boolean {

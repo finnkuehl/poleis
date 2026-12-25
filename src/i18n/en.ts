@@ -520,6 +520,7 @@ export const en = {
     alreadyTraining: 'This building is already training a unit this turn.',
     wrongTrainingBuilding: 'This unit cannot be trained in this building.',
     passengerCannotAct: 'A unit on board a ship cannot do that. Land it first.',
+    landUnitsOnly: 'Only land units can march together.',
     shipFull: 'The ship is full.',
     cannotAttackShip: 'Only archers and triremes can attack ships.',
     notEnemy: 'You can only attack enemy units.',

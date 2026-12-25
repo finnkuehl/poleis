@@ -108,6 +108,13 @@ export interface MoveOrder {
    * cleared by the walk). Missing = false.
    */
   shot?: boolean;
+  /**
+   * Group orders only: the id shared by all units that march together. They walk at the pace of
+   * the slowest and stop together. Missing = the unit walks alone (also older saves).
+   */
+  group?: number;
+  /** Group orders only: the tile the player tapped; `to` is the unit's own spot on or around it. */
+  around?: Hex;
 }
 
 export interface Unit {
@@ -139,6 +146,11 @@ export interface Unit {
    * Counted when its owner ends the turn. Missing = 0, so old saves need no migration.
    */
   idleTurns?: number;
+  /**
+   * The unit is on guard: it stays put until something happens. `seenEnemies` are the enemy
+   * units it already saw when it was told to; they do not wake it. Missing = not on guard.
+   */
+  guard?: { seenEnemies: number[] };
 }
 
 /** A unit ordered in a barracks; it appears at the start of the owner's next turn. */

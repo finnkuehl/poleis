@@ -45,6 +45,14 @@ export const militaryConfig = {
   // Group spreading: if the destination of a move order is taken by an own unit, the unit goes
   // to the nearest free tile within this many tiles of the destination.
   spreadRadius: 3,
+  // The "Army" button picks the tapped unit plus your soldiers within this many tiles of it.
+  armyPickRadius: 2,
+  // The button picks soldiers in a chain (each within `armyPickRadius` of another picked one),
+  // but never farther than this many tiles from the tapped unit.
+  armyMaxSpread: 5,
+  // Units marching together: if a companion is in the way, a unit walks around it when that
+  // makes the route at most this many tiles longer. Otherwise it waits for the companion.
+  armyDetour: 2,
   // Vision range of units, in tiles.
   visionUnit: 2,
   // Vision range of city centers and border towers, in tiles.
