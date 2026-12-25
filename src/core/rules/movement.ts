@@ -1,6 +1,8 @@
 // Unit movement: which tiles a unit can reach this turn (docs/GAME_DESIGN.md, section 7).
 // Land units walk on land, ships sail on water. A land unit boards an adjacent own transport
 // ship and a passenger lands on an adjacent free land tile; both end its move (M6 rules).
+// Units walk through own units if their movement lasts until a free tile (a "leap"); two units
+// never stop on the same tile.
 
 import { militaryConfig, TERRAIN, UNITS } from '../../data';
 import { hexEquals, neighbors, reachable, type Hex } from '../hex';
@@ -98,6 +100,7 @@ export function hiddenEnemyIds(state: GameState, unit: Unit): Set<number> {
  * Land units: terrain cost, halved on a road (never below the minimum step cost); buildings do
  * not block, except enemy watchtowers. Ships: `seaStepCost` per water tile. Passengers never move by themselves, and
  * boarding / landing is not a normal step (see `reachableTiles`).
+ * `blocked`: the result of `blockedTiles` for searches that ask about many tiles.
  */
 export function stepCost(
   state: GameState,
@@ -105,6 +108,7 @@ export function stepCost(
   _from: Hex,
   to: Hex,
   ignoredUnitIds?: ReadonlySet<number>,
+  blocked?: ReadonlySet<number>,
 ): number | null {
   if (unit.aboard !== null) return null;
   if (!inBounds(state.map, to)) return null;
@@ -117,15 +121,131 @@ export function stepCost(
   const base = sea ? militaryConfig.seaStepCost : TERRAIN[terrain].moveCost;
   if (base === null) return null;
   // Enemy watchtowers block the way (they must be attacked); own ones and other buildings do not.
-  if (!sea && enemyTowerAt(state, unit.owner, to)) return null;
-  const blocked = state.units.some(
-    (u) =>
-      u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !ignoredUnitIds?.has(u.id),
-  );
-  if (blocked) return null;
+  const taken = blocked
+    ? blocked.has(i)
+    : (!sea && enemyTowerAt(state, unit.owner, to)) ||
+      state.units.some(
+        (u) =>
+          u.id !== unit.id &&
+          u.aboard === null &&
+          hexEquals(u.hex, to) &&
+          !ignoredUnitIds?.has(u.id),
+      );
+  if (taken) return null;
   if (sea) return base;
   const cost = state.roads[i] ? base * militaryConfig.roadFactor : base;
   return Math.max(militaryConfig.minStepCost, cost);
+}
+
+/** Own units of the unit's domain (land or sea) on the map, except itself: it may cross them. */
+function crossable(state: GameState, unit: Unit): Unit[] {
+  const sea = isShip(unit);
+  return state.units.filter(
+    (u) => u.id !== unit.id && u.owner === unit.owner && u.aboard === null && isShip(u) === sea,
+  );
+}
+
+/** Ids of the own units the unit may walk through, added to `ignored` (for `stepCost`). */
+export function withOwnUnits(
+  state: GameState,
+  unit: Unit,
+  ignored?: ReadonlySet<number>,
+): Set<number> {
+  const ids = new Set(ignored);
+  for (const u of crossable(state, unit)) ids.add(u.id);
+  return ids;
+}
+
+/** Indices of the tiles held by own units (not those in `ignored`): crossed, never stopped on. */
+export function ownHeldTiles(
+  state: GameState,
+  unit: Unit,
+  ignored?: ReadonlySet<number>,
+): Set<number> {
+  const held = new Set<number>();
+  for (const u of crossable(state, unit)) {
+    if (!ignored?.has(u.id)) held.add(tileIndex(state.map, u.hex));
+  }
+  return held;
+}
+
+/** A way over one or more own-held tiles in a row onto the free tile behind them. */
+export interface Leap {
+  /** The tiles entered, in order; the last one is the free landing tile. */
+  path: Hex[];
+  cost: number;
+}
+
+/**
+ * The leaps from `from`: for every free landing tile the cheapest way that leads there over
+ * own-held tiles only (cheapest, then fewest tiles, then lowest tile index), within the unit's
+ * full movement. `held`: see `ownHeldTiles`. `cost(a, b)`: cost of entering `b` with the own
+ * units out of the way, null if it cannot be entered (also every unexplored tile).
+ */
+export function leapsFrom(
+  state: GameState,
+  unit: Unit,
+  from: Hex,
+  held: ReadonlySet<number>,
+  cost: (from: Hex, to: Hex) => number | null,
+): Leap[] {
+  const isHeld = (h: Hex) => inBounds(state.map, h) && held.has(tileIndex(state.map, h));
+  const result: Leap[] = [];
+  if (!neighbors(from).some(isHeld)) return result;
+  const limit = UNITS[unit.type].movement;
+  const done = new Set<number>([tileIndex(state.map, from)]);
+  // The open list stays tiny (own units and the tiles around them): a linear search is enough.
+  const open: (Leap & { index: number })[] = [];
+  const expand = (at: Hex, way: Leap) => {
+    for (const n of neighbors(at)) {
+      if (!inBounds(state.map, n)) continue;
+      // The first tile of a leap is an own-held one (a free neighbour is a normal step).
+      if (way.path.length === 0 && !isHeld(n)) continue;
+      const index = tileIndex(state.map, n);
+      if (done.has(index)) continue;
+      const step = cost(at, n);
+      if (step === null || way.cost + step > limit) continue;
+      open.push({ path: [...way.path, n], cost: way.cost + step, index });
+    }
+  };
+  expand(from, { path: [], cost: 0 });
+  while (open.length > 0) {
+    let best = 0;
+    for (let i = 1; i < open.length; i++) {
+      const a = open[i];
+      const b = open[best];
+      const order = a.cost - b.cost || a.path.length - b.path.length || a.index - b.index;
+      if (order < 0) best = i;
+    }
+    const [next] = open.splice(best, 1);
+    if (done.has(next.index)) continue;
+    done.add(next.index);
+    if (held.has(next.index)) expand(next.path[next.path.length - 1], next);
+    else result.push({ path: next.path, cost: next.cost });
+  }
+  return result;
+}
+
+/** Indices of the tiles `stepCost` refuses because a unit or an enemy watchtower is on them. */
+export function blockedTiles(
+  state: GameState,
+  unit: Unit,
+  ignoredUnitIds?: ReadonlySet<number>,
+): Set<number> {
+  const blocked = new Set<number>();
+  for (const u of state.units) {
+    if (u.id !== unit.id && u.aboard === null && !ignoredUnitIds?.has(u.id)) {
+      blocked.add(tileIndex(state.map, u.hex));
+    }
+  }
+  if (!isShip(unit)) {
+    for (const b of state.buildings) {
+      if (b.type === 'borderTower' && b.owner !== unit.owner) {
+        blocked.add(tileIndex(state.map, b.hex));
+      }
+    }
+  }
+  return blocked;
 }
 
 /** Does an enemy watchtower of `owner` stand on the tile? Enemy watchtowers block movement. */
@@ -183,7 +303,8 @@ function transitionTiles(
 
 /**
  * Tiles the unit can reach this turn, with the movement points the trip costs.
- * A unit that has not moved yet this turn may always enter one neighboring tile.
+ * The way may lead through own units; their tiles are not offered.
+ * A unit that has not moved yet this turn may always enter one (free) neighboring tile.
  * A unit that has attacked this turn reaches nothing.
  * Boarding a ship and landing are single steps (`kind`), not part of a longer walk.
  */
@@ -197,11 +318,14 @@ export function reachableTiles(
   const ignored = opts.ignoreHiddenUnits ? hiddenEnemyIds(state, unit) : undefined;
   // Passengers can only land.
   if (unit.aboard !== null) return transitionTiles(state, unit, ignored);
+  const through = withOwnUnits(state, unit, ignored);
+  const blocked = blockedTiles(state, unit, through);
+  const held = ownHeldTiles(state, unit);
   const result: ReachTile[] = reachable(
     unit.hex,
-    (from, to) => stepCost(state, unit, from, to, ignored),
+    (from, to) => stepCost(state, unit, from, to, through, blocked),
     unit.movesLeft,
-  );
+  ).filter((r) => !held.has(tileIndex(state.map, r.hex)));
   if (!unit.hasMoved) {
     for (const n of neighbors(unit.hex)) {
       if (result.some((r) => hexEquals(r.hex, n))) continue;

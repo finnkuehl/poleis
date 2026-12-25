@@ -841,6 +841,17 @@ export const theme = {
   cargoBadgeColor: 0xfdf6e3,
   cargoBadgeRimColor: 0x3a2a1a,
   cargoBadgeTextColor: 0x3a2a1a,
+  /** Shield badge of own units on guard (upper left of the token), size as a fraction of hex size */
+  guardBadgeRadiusFactor: 0.2,
+  guardBadgeColor: 0xfdf6e3,
+  guardBadgeRimColor: 0x3a2a1a,
+  guardShieldColor: 0x3a2a1a,
+  /** Outline of the units of an army while it is being picked: gold on a dark rim */
+  armyColor: 0xf2b82e,
+  armyOuterColor: 0x1d2b36,
+  armyWidth: 3.5,
+  armyOuterWidth: 6,
+  armyFillAlpha: 0.2,
   /** Ghost token while dragging a unit: opacity and size relative to the normal token */
   dragGhostAlpha: 0.7,
   dragGhostScale: 1.25,
@@ -853,6 +864,9 @@ export const theme = {
   hpBarGoodColor: 0x4caf50,
   hpBarMidColor: 0xc2902a,
   hpBarLowColor: 0xd6453a,
+  /** Thin rim around the HP bar of enemy units, to tell the sides apart (width in world px) */
+  hpBarEnemyRimColor: 0xa8201a,
+  hpBarEnemyRimWidth: 1.5,
   /** Health bar under a damaged watchtower: width and height (fractions of hex size) and its distance below the tile center (fraction of hex size; at the tower's foot, like the unit bars) */
   towerHpBarWidthFactor: 0.6,
   towerHpBarHeightFactor: 0.12,

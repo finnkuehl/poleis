@@ -24,6 +24,10 @@ export const militaryConfig = {
   fogStepCost: 1,
   // No single step costs less than this, even with a road.
   minStepCost: 0.5,
+  // Route planning only, units never pay it: walking through own units counts this much extra per
+  // crossing, so that of two equally long ways the one over free tiles is taken. Keep it far below
+  // any real step cost. (1/1024, because computers add such fractions without rounding errors.)
+  leapTieCost: 1 / 1024,
   // Combat damage = share of attack power x attack x this factor.
   damageFactor: 4.5,
   // Defense multiplier for a unit standing on a city center.
@@ -45,6 +49,27 @@ export const militaryConfig = {
   // Group spreading: if the destination of a move order is taken by an own unit, the unit goes
   // to the nearest free tile within this many tiles of the destination.
   spreadRadius: 3,
+  // The "Army" button picks the tapped unit plus your soldiers within this many tiles of it.
+  armyPickRadius: 2,
+  // The button picks soldiers in a chain (each within `armyPickRadius` of another picked one),
+  // but never farther than this many tiles from the tapped unit.
+  // It also limits how far from a target an army looks for spots to queue up (with `spreadRadius`).
+  armyMaxSpread: 5,
+  // Units marching together: if a companion is in the way, a unit walks around it when that
+  // makes the route at most this many tiles longer. Otherwise it waits for the companion.
+  armyDetour: 2,
+  // Spots around a target (an enemy, or a tile companions already hold): a unit only takes one
+  // that is at most this many tiles farther than its shortest way up to the target. 1 = front
+  // and flanks, but it never walks around to the far side; it closes up behind the others.
+  armyFlankDetour: 1,
+  // An army sent at an enemy the player can see keeps lining up when more enemies come into
+  // sight, if the unit that notices them is at most this many tiles from the tapped enemy.
+  // Farther away (or on a normal march) the whole army stops.
+  armyAttackRadius: 3,
+  // Units marching together can get in each other's way for good, pacing back and forth. The
+  // march ends when all of them repeat the same positions for the third time; this is the longest
+  // such cycle (in turns) that is noticed.
+  armyLoopTurns: 4,
   // Vision range of units, in tiles.
   visionUnit: 2,
   // Vision range of city centers and border towers, in tiles.

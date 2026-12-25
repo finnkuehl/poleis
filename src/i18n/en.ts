@@ -172,6 +172,8 @@ export const en = {
     needsUse: 'city needs',
   },
   // Singular and plural forms (see formatResidents, formatDrachmas, formatTurns).
+  /** Before the last entry of a list: "Argos, Delphi and Thebes". */
+  listAnd: ' and ',
   plural: {
     resident: { one: 'resident', many: 'residents' },
     drachma: { one: 'drachma', many: 'drachmas' },
@@ -256,10 +258,38 @@ export const en = {
     buyBulkLabel: 'Buy {n} {good} for {price}',
   },
   turnSummary: {
-    line: 'Turn {turn}, {city}: {parts}',
     hunger: 'Hunger in {city}: lost {residents}',
     hungerNoLoss: 'Hunger in {city}: too little food.',
     ready: '{city} is ready to advance to {level}',
+    /** Several cities; {city} = "Argos and Megara". */
+    readyMany: '{city} are ready to advance',
+    /** Several new units; {units} = "2 spearmen, 1 archer". */
+    unitsNew: 'New: {units} – can act next turn',
+    /** Several move orders with the same result ({n} is 2 or more). */
+    orders: {
+      arrived: '{n} units arrived',
+      enemySpotted: '{n} units stopped: enemy in sight',
+      blocked: '{n} units stopped: the way is blocked',
+      underFire: '{n} units stopped: under enemy fire',
+      fireAhead: '{n} units stopped: enemy fire ahead',
+    },
+    /** The last unit of an army is done. */
+    armyArrived: 'Your army has arrived',
+    /** An attacking army noticed further enemies and lines up on. */
+    armyMoreEnemiesOne: 'Your army discovered {n} more enemy',
+    armyMoreEnemies: 'Your army discovered {n} more enemies',
+    /** A group that stopped together at the start of the turn; {n} = its size. */
+    armyOrders: {
+      enemySpotted: 'Army of {n} stopped: enemy in sight',
+      blocked: 'Army of {n} stopped: the way is blocked',
+      underFire: 'Army of {n} stopped: under enemy fire',
+      fireAhead: 'Army of {n} stopped: enemy fire ahead',
+    },
+    /** Guards that stopped waiting because an enemy came into sight. */
+    guardWoken: '{unit} on guard: enemy in sight',
+    guardsWoken: '{n} guards see an enemy',
+    /** Last line when not all lines fit. */
+    more: '+ {n} more',
     unitReady: '{unit} has arrived – can act next turn',
     unitsReadyOne: '1 unit has arrived – can act next turn',
     unitsReadyMany: '{n} units have arrived – can act next turn',
@@ -303,16 +333,20 @@ export const en = {
     range: 'Range {n}',
     noRange: 'Range –',
     moves: 'Moves {n}',
-    movesLeft: 'Moves left {left} / {max}',
+    /** Own units: moves left this turn / movement. */
+    movesOf: 'Moves {left} / {max}',
     statusReady: 'Ready',
     statusCanAttack: 'Can still attack',
     statusDone: 'Done for this turn',
     statusFresh: 'Just trained – can act next turn',
+    statusGuard: 'On guard',
+    guard: 'Guard',
+    endGuard: 'End guard',
+    /** Short message after "Guard"; {unit} = its name. */
+    guardSet: '{unit} on guard. The Units button skips it.',
     foundCity: 'Found city here',
     /** Button in the unit panel of a unit standing on an own building. {building} = its name. */
     openBuilding: 'Open {building}',
-    skip: 'Skip',
-    skipped: 'All other units are done – {n} skipped (Units shows them again).',
     settlerNoSpotTitle: 'No city can be founded there – go anyway?',
     settlerGo: 'Go',
     train: 'Train',
@@ -345,6 +379,33 @@ export const en = {
     stoppedBlocked: '{unit} stopped: the way is blocked',
     stoppedUnderFire: '{unit} stopped: under enemy fire',
     stoppedFireAhead: '{unit} stopped: enemy fire ahead',
+  },
+  army: {
+    /** Button in the unit panel; {n} = units the army would have. */
+    button: 'Army · {n}',
+    title: 'Army · {n} units',
+    titleOne: 'Army · {n} unit',
+    hint: 'Tap the target. Tap your units to add or remove them.',
+    capturingStays: 'A unit that is capturing a city has to stay.',
+    stop: 'Stop army',
+    stopped: 'Army order cancelled',
+    onTheWay: 'Army of {n} on its way – arrives in {turns}',
+    onTheWayGuess: 'Army of {n} on its way – about {turns}',
+    inPosition: 'Your army is in position. Tap a unit to attack.',
+    /** Some units are next to the enemy while the rest still marches. */
+    partlyInPosition: '{k} of {n} units in position. Tap a unit to attack.',
+    noFreeSpot: 'No free spot next to the enemy. Your army waits behind the front.',
+    alreadyThere: 'Your army is already there.',
+    blockedOne: '1 unit is blocked',
+    blocked: '{n} units are blocked',
+    stoppedEnemy: 'Army stopped: enemy in sight',
+    /** Added after an order to attack: further enemies that did not stop the army. */
+    moreEnemiesOne: '{n} more enemy discovered',
+    moreEnemies: '{n} more enemies discovered',
+    stoppedUnderFire: 'Army stopped: under enemy fire',
+    stoppedFireAhead: 'Army stopped: enemy fire ahead',
+    leftOutOne: '{n} unit has no way there',
+    leftOut: '{n} units have no way there',
   },
   attack: {
     /** Labels on attackable enemies: damage, kill (skull), counterattack, own unit lost. */
@@ -459,6 +520,16 @@ export const en = {
     transport: 'Transport ship',
     trireme: 'Trireme',
   },
+  unitsPlural: {
+    scout: 'Scouts',
+    settler: 'Settlers',
+    spearman: 'Spearmen',
+    archer: 'Archers',
+    hoplite: 'Hoplites',
+    horseman: 'Horsemen',
+    transport: 'Transport ships',
+    trireme: 'Triremes',
+  },
   levels: {
     settlement: 'Settlement',
     polis: 'Polis',
@@ -496,6 +567,7 @@ export const en = {
     alreadyTraining: 'This building is already training a unit this turn.',
     wrongTrainingBuilding: 'This unit cannot be trained in this building.',
     passengerCannotAct: 'A unit on board a ship cannot do that. Land it first.',
+    landUnitsOnly: 'Only land units can march together.',
     shipFull: 'The ship is full.',
     cannotAttackShip: 'Only archers and triremes can attack ships.',
     notEnemy: 'You can only attack enemy units.',
@@ -656,6 +728,27 @@ export const en = {
     eliminated: '{civ} is out of the game',
     wonderStarted: '{civ} started a world wonder',
     wonderCompleted: '{civ} completed its world wonder',
+    /** Several fights in one line. */
+    combined: {
+      /** {what} = the parts below, separated by commas. */
+      attacked: '{civ} attacked: {what}',
+      /** {units} = "1 hoplite and 1 spearman". */
+      lost: 'you lost {units}',
+      moreHitsOne: '1 more hit',
+      moreHitsMany: '{n} more hits',
+      hitsOne: '1 hit on your units',
+      hitsMany: '{n} hits on your units',
+      towerDestroyedOne: '1 watchtower destroyed',
+      towerDestroyedMany: '{n} watchtowers destroyed',
+      towerHit: 'watchtower hit',
+      /** {enemies} = "1 enemy" / "2 enemies". */
+      defenseKilled: 'Your defense killed {enemies}',
+      defenseHit: 'Your defense hit {enemies}',
+      defenseBoth: 'Your defense killed {enemies} and hit {n}',
+      enemyOne: 'enemy',
+      enemyMany: 'enemies',
+      fighting: '{civ} and {other} are fighting',
+    },
   },
   // Messages when saving or loading fails (keys match the error codes of src/save/index.ts).
   saveErrors: {

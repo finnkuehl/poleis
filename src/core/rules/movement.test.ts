@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../actions';
 import { hexEquals } from '../hex';
-import { addRoad, addUnit, at, makeTestState } from '../testing';
+import { addBuilding, addRoad, addUnit, at, makeTestState } from '../testing';
 import { tileIndex } from '../map';
 import { reachableTiles } from './movement';
 import { isVisible } from './vision';
 
-const costTo = (s: ReturnType<typeof makeTestState>, id: number, col: number, row = 0) =>
+type State = ReturnType<typeof makeTestState>;
+const costTo = (s: State, id: number, col: number, row = 0) =>
   reachableTiles(s, id).find((r) => hexEquals(r.hex, at(col, row)))?.cost;
 
 describe('reachableTiles', () => {
@@ -155,5 +156,73 @@ describe('fog and unseen units', () => {
     const s = makeTestState(['pppp']);
     const id = addUnit(s, 'spearman', at(0, 0), { attacked: true });
     expect(reachableTiles(s, id)).toEqual([]);
+  });
+});
+
+describe('walking through own units', () => {
+  it('a soldier passes one own unit on plains; the unit itself is not offered', () => {
+    const s = makeTestState(['ppppp']);
+    const id = addUnit(s, 'spearman', at(0, 0));
+    addUnit(s, 'spearman', at(1, 0));
+    expect(costTo(s, id, 1)).toBeUndefined();
+    expect(costTo(s, id, 2)).toBe(2);
+    const res = applyAction(s, { type: 'move', unitId: id, to: at(2, 0) });
+    expect(res.ok && res.state.units[0]).toMatchObject({ hex: at(2, 0), movesLeft: 0 });
+  });
+
+  it('not two in a row, unless the movement is enough (horseman)', () => {
+    const s = makeTestState(['ppppp']);
+    const spear = addUnit(s, 'spearman', at(0, 0));
+    addUnit(s, 'spearman', at(1, 0));
+    addUnit(s, 'spearman', at(2, 0));
+    expect(reachableTiles(s, spear)).toEqual([]);
+
+    const t = makeTestState(['ppppp']);
+    const horse = addUnit(t, 'horseman', at(0, 0));
+    addUnit(t, 'spearman', at(1, 0));
+    addUnit(t, 'spearman', at(2, 0));
+    expect(costTo(t, horse, 3)).toBe(3);
+    expect(costTo(t, horse, 4)).toBeUndefined();
+  });
+
+  it('not through an own unit in a forest (the 1-tile rule pays for no crossing)', () => {
+    const s = makeTestState(['pfpp']);
+    const id = addUnit(s, 'spearman', at(0, 0));
+    addUnit(s, 'spearman', at(1, 0));
+    expect(reachableTiles(s, id)).toEqual([]);
+  });
+
+  it('a settler passes on a road only', () => {
+    const s = makeTestState(['pppp']);
+    const id = addUnit(s, 'settler', at(0, 0));
+    addUnit(s, 'spearman', at(1, 0));
+    expect(reachableTiles(s, id)).toEqual([]);
+    for (const col of [1, 2]) addRoad(s, at(col, 0));
+    expect(costTo(s, id, 2)).toBe(1);
+  });
+
+  it.each([
+    ['an enemy unit', (s: State) => addUnit(s, 'spearman', at(1, 0), { owner: 1 })],
+    ['an enemy watchtower', (s: State) => addBuilding(s, 'borderTower', at(1, 0), 1)],
+    [
+      'an own and an enemy unit',
+      (s: State) => {
+        addUnit(s, 'spearman', at(1, 0));
+        addUnit(s, 'spearman', at(2, 0), { owner: 1 });
+      },
+    ],
+  ])('never through %s', (_name, place) => {
+    const s = makeTestState(['ppppp']);
+    const id = addUnit(s, 'horseman', at(0, 0));
+    place(s);
+    expect(reachableTiles(s, id)).toEqual([]);
+  });
+
+  it('ships sail through own ships', () => {
+    const s = makeTestState(['cccc']);
+    const id = addUnit(s, 'trireme', at(0, 0));
+    addUnit(s, 'transport', at(1, 0));
+    const tiles = reachableTiles(s, id).filter((r) => r.kind === undefined);
+    expect(tiles.map((r) => r.hex)).toEqual([at(2, 0), at(3, 0)]);
   });
 });

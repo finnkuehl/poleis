@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { distance, hex, hexKey, neighbors, type Hex } from './coords';
-import { findPath, reachable } from './pathfinding';
+import { axialToOffset, distance, hex, hexKey, neighbors, offsetToAxial, type Hex } from './coords';
+import { findPath, floodGrid, reachable, type Jump } from './pathfinding';
 
 const open = (): number => 1;
 
@@ -112,5 +112,82 @@ describe('reachable', () => {
 
   it('is deterministic', () => {
     expect(reachable(hex(3, -1), open, 3)).toEqual(reachable(hex(3, -1), open, 3));
+  });
+});
+
+describe('jumps', () => {
+  const W = 9;
+  const H = 7;
+  const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const tile = (i: number) => offsetToAxial({ col: i % W, row: Math.floor(i / W) });
+  const indexOf = (h: Hex): number => {
+    const { col, row } = axialToOffset(h);
+    return col < 0 || col >= W || row < 0 || row >= H ? -1 : row * W + col;
+  };
+
+  it('findPath and floodGrid agree on random maps; the path lists the tiles jumped over', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const rnd = random(seed * 331 + 7);
+      // 0 = cannot be entered at all, -1 = can only be jumped over.
+      const costs = Array.from({ length: W * H }, () => {
+        const x = rnd();
+        return x < 0.15 ? 0 : x < 0.4 ? -1 : x < 0.6 ? 2 : x < 0.7 ? 0.5 : 1;
+      });
+      costs[0] = 1;
+      const step = (to: Hex) => {
+        const i = indexOf(to);
+        return i < 0 || costs[i] <= 0 ? null : costs[i];
+      };
+      const jumps = (from: Hex): Jump[] =>
+        neighbors(from)
+          .filter((n) => costs[indexOf(n)] === -1)
+          .flatMap((over) =>
+            neighbors(over).flatMap((land) => {
+              const cost = step(land);
+              return cost === null || hexKey(land) === hexKey(from)
+                ? []
+                : [{ path: [over, land], cost: cost + 1 }];
+            }),
+          );
+      const flood = floodGrid(
+        W,
+        H,
+        0,
+        (i) => step(tile(i)),
+        (i) =>
+          jumps(tile(i)).map((j) => ({
+            to: indexOf(j.path[1]),
+            steps: j.path.length,
+            cost: j.cost,
+          })),
+      );
+      for (let goal = 1; goal < W * H; goal++) {
+        const found = findPath(tile(0), tile(goal), (_a, b) => step(b), {
+          minStepCost: 0.5,
+          jumps,
+        });
+        expect({ seed, goal, cost: found?.cost ?? Infinity }).toEqual({
+          seed,
+          goal,
+          cost: flood.cost[goal],
+        });
+        if (!found) continue;
+        let total = 0;
+        for (let k = 1; k < found.path.length; k++) {
+          expect(distance(found.path[k - 1], found.path[k])).toBe(1);
+          total += costs[indexOf(found.path[k])] === -1 ? 1 : costs[indexOf(found.path[k])];
+        }
+        expect(total).toBe(found.cost);
+      }
+    }
+  });
+
+  it('without jumps nothing changes', () => {
+    const cost = (_f: Hex, to: Hex) => (indexOf(to) < 0 ? null : 1);
+    const a = findPath(tile(0), tile(40), cost, { minStepCost: 1 });
+    const b = findPath(tile(0), tile(40), cost, { minStepCost: 1, jumps: () => [] });
+    expect(b).toEqual(a);
+    const enter = (i: number) => (i % 5 === 2 ? null : 1);
+    expect(floodGrid(W, H, 0, enter, () => [])).toEqual(floodGrid(W, H, 0, enter));
   });
 });

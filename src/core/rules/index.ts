@@ -16,6 +16,8 @@ export * from './advance';
 export * from './trade';
 export * from './movement';
 export * from './orders';
+export * from './army';
+export * from './guard';
 export * from './units';
 export * from './combat';
 export * from './capture';

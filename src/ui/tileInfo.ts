@@ -26,7 +26,6 @@ import {
   formatDrachmas,
   formatGoods,
   formatMissing,
-  formatMoves,
   formatResidents,
   formatStatus,
   formatTileGain,
@@ -54,6 +53,7 @@ import {
   onTheWayText,
   trainBusyText,
   unitStatLine,
+  ownUnitStatLine,
   unitStatus,
   unitStatusText,
   upkeepText,
@@ -142,19 +142,31 @@ export interface UnitInfo {
   legend?: string;
   /**
    * Own units walking on a move order: `turns` = estimated turns until arrival (null = unknown),
-   * `onStop` cancels the order. Shown instead of the usual status, plus a "Stop" button.
+   * `onStop` cancels the order (`army`: of the whole group, "Stop army"). Shown instead of the
+   * usual status, plus the stop button.
    */
-  order?: { turns: number | null; guess?: boolean; onStop(): void } | null;
-  /** Own units that still wait for an order: the "Skip" button (wait this turn). */
-  onSkip?: () => void;
-  /** An own unit standing on an own building: the "Open {building}" button shows its panel. */
-  openBuilding?: { name: string; onOpen(): void };
+  order?: { turns: number | null; guess?: boolean; army?: boolean; onStop(): void } | null;
+  /** Own land units with others around: the "Army · n" button. */
+  army?: { count: number; onArmy(): void };
+  /** Own units: "Guard" / "End guard" (`on` = the unit is on guard now). */
+  guard?: { on: boolean; onToggle(): void };
+  /** An own unit standing on an own building: the header icon button shows its panel. */
+  openBuilding?: { type: BuildingId; name: string; onOpen(): void };
   /** Settlers only: the "Found city here" button. */
   found?: { ok: boolean; reason?: string; onFound(): void };
   /** Own transport ships: the passengers (each a button that selects it). */
   cargo?: { capacity: number; passengers: Unit[]; onSelect(id: number): void };
   /** A passenger: can it land (a free shore tile)? `onShip` selects its ship again. */
   aboard?: { state: AboardState; onShip(): void };
+}
+
+export interface ArmyInfo {
+  /** "Army · 8 units" */
+  title: string;
+  /** "3 hoplites, 2 spearmen" */
+  composition: string;
+  /** The most numerous type, shown in the header. */
+  unit: UnitId;
 }
 
 export interface TradeInfo {
@@ -216,6 +228,7 @@ export interface TileInfoPanel {
   showBuilding(o: BuildingInfo): void;
   showCity(o: CityInfo): void;
   showUnit(o: UnitInfo): void;
+  showArmy(o: ArmyInfo): void;
   showRoad(o: RoadInfo): void;
   /** Same as `showTerrain` (kept for existing callers). */
   show(h: Hex, terrain: TerrainId, extra?: TerrainExtra): void;
@@ -235,7 +248,12 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
   titles.append(title, coords);
   const close = button('icon-button', '\u2715');
   close.setAttribute('aria-label', en.tileInfo.close);
-  header.append(mark, titles, close);
+  // Own unit on an own building: an icon button left of ✕ that opens the building.
+  const openButton = button('unit-open-building', '');
+  openButton.hidden = true;
+  let onOpenBuilding: (() => void) | null = null;
+  openButton.addEventListener('click', () => onOpenBuilding?.());
+  header.append(mark, titles, openButton, close);
 
   const content = el('div', 'tile-info__content');
   panel.append(header, content);
@@ -263,6 +281,8 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     terrain: TerrainId,
   ): void {
     const { col, row } = axialToOffset(h);
+    openButton.hidden = true;
+    onOpenBuilding = null;
     title.textContent = name;
     coords.textContent = `${en.tileInfo.tile} ${col + 1}/${row + 1}`;
     if (glyph === null) {
@@ -475,6 +495,20 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     return wrap;
   }
 
+  /** One row of equally wide buttons: stop the order, pick the army, guard. */
+  function unitActions(o: UnitInfo): HTMLElement | null {
+    const row = el('div', 'unit-actions');
+    const add = (label: string, onClick: () => void): void => {
+      const b = button('btn btn--secondary', label);
+      b.addEventListener('click', onClick);
+      row.appendChild(b);
+    };
+    if (o.order) add(o.order.army ? en.army.stop : en.orders.stop, o.order.onStop);
+    if (o.army) add(fill(en.army.button, { n: o.army.count }), o.army.onArmy);
+    if (o.guard) add(o.guard.on ? en.unitText.endGuard : en.unitText.guard, o.guard.onToggle);
+    return row.childElementCount > 0 ? row : null;
+  }
+
   function showUnit(o: UnitInfo): void {
     const def = UNITS[o.unit.type];
     setHeader(
@@ -498,14 +532,7 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     if (!o.own) nodes.push(el('p', 'tile-info__line', unitStatLine(o.unit.type)));
     if (o.own) {
       nodes.push(
-        el(
-          'p',
-          'tile-info__line',
-          fill(en.unitText.movesLeft, {
-            left: formatMoves(o.unit.movesLeft),
-            max: def.movement,
-          }),
-        ),
+        el('p', 'tile-info__line tile-info__stats', ownUnitStatLine(o.unit.type, o.unit.movesLeft)),
       );
       const status = unitStatus(o.unit, o.hasTargets ?? false);
       // A capturing unit has to stay where it is, so that replaces "Ready".
@@ -513,18 +540,15 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         ? capturePanelText(o.capturing, true)
         : o.order
           ? onTheWayText(o.order.turns, o.order.guess)
-          : unitStatusText(status);
-      const waits = status === 'done' || status === 'fresh';
+          : o.guard?.on
+            ? en.unitText.statusGuard
+            : unitStatusText(status);
+      const waits = o.guard?.on || status === 'done' || status === 'fresh';
       const tone = o.capturing || o.order || !waits ? 'ok' : 'neutral';
       const row = el('p', `tile-info__status is-${tone}`);
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
       nodes.push(row);
       if (o.legend) nodes.push(el('p', 'tile-info__legend', o.legend));
-      if (o.order) {
-        const stop = button('btn btn--secondary unit-stop', en.orders.stop);
-        stop.addEventListener('click', o.order.onStop);
-        nodes.push(stop);
-      }
     } else {
       if (o.capturing) {
         const row = el('p', 'tile-info__status is-problem');
@@ -543,18 +567,14 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       nodes.push(back);
     }
     if (o.own && o.cargo) nodes.push(cargoSection(o.cargo));
-    if (o.own && o.onSkip) {
-      const skip = button('btn btn--secondary unit-stop', en.unitText.skip);
-      skip.addEventListener('click', o.onSkip);
-      nodes.push(skip);
-    }
     if (o.own && o.openBuilding) {
-      const open = button(
-        'btn btn--secondary unit-stop unit-open-building',
-        fill(en.unitText.openBuilding, { building: o.openBuilding.name.toLowerCase() }),
-      );
-      open.addEventListener('click', o.openBuilding.onOpen);
-      nodes.push(open);
+      const { type, name, onOpen } = o.openBuilding;
+      const label = fill(en.unitText.openBuilding, { building: name.toLowerCase() });
+      openButton.replaceChildren(buildingIcon(type));
+      openButton.setAttribute('aria-label', label);
+      openButton.title = label;
+      openButton.hidden = false;
+      onOpenBuilding = onOpen;
     }
     if (o.own && o.found) {
       const found = o.found;
@@ -564,6 +584,9 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       nodes.push(b);
       if (!found.ok && found.reason) nodes.push(el('p', 'city-next__reason', found.reason));
     }
+    // Last: a settler's "Found city here" is the more important button.
+    const actions = o.own ? unitActions(o) : null;
+    if (actions) nodes.push(actions);
     content.replaceChildren(...nodes);
     content.scrollTop = 0;
     panel.hidden = false;
@@ -817,6 +840,16 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
     showBuilding: showBuildingInner,
     showCity,
     showUnit,
+    showArmy(o) {
+      setHeader({ q: 0, r: 0 }, o.title, unitIcon(o.unit, ownerColor()), 'plains');
+      // An army stands on several tiles: no tile number.
+      coords.textContent = '';
+      content.replaceChildren(
+        el('p', 'tile-info__line', o.composition),
+        el('p', 'tile-info__hint', en.army.hint),
+      );
+      panel.hidden = false;
+    },
     showRoad(o) {
       setHeader(o.hex, en.ui.road, '\u{1F6E4}\uFE0F', o.terrain);
       content.replaceChildren(terrainLine(o.terrain), demolishButton(o.onDemolish));

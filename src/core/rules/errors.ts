@@ -35,6 +35,7 @@ export type RuleErrorCode =
   | 'alreadyTraining'
   | 'wrongTrainingBuilding'
   | 'passengerCannotAct'
+  | 'landUnitsOnly'
   | 'shipFull'
   | 'cannotAttackShip'
   | 'notEnemy'

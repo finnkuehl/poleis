@@ -1,4 +1,4 @@
-// Unit figures/tokens, fog of war and attack-target outlines.
+// Unit figures/tokens, fog of war and attack-target outlines and labels.
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { hexCorners, hexToPixel, neighbors, pixelToHex, type Hex } from '../core/hex';
 import { hexAtIndex, inBounds, tileIndex } from '../core/map';
@@ -30,10 +30,14 @@ export interface AttackTarget {
 }
 
 export interface UnitLayers {
-  /** Layers in drawing order: units, fog, attack targets (outlines and result labels). */
+  /** The unit figures with HP bars and cargo badges. */
   units: Container;
+  /** Fog of war (under the units: hidden units are not drawn at all). */
   fog: Graphics;
-  attack: Container;
+  /** Fill and outline of attack targets (under the figures). */
+  attackShapes: Graphics;
+  /** Expected-result labels on attack targets (above everything but the drag ghost). */
+  attackLabels: Container;
   /** Drag ghost, to be added on top of everything. */
   ghost: Container;
   update(state: GameState, viewer: PlayerId): void;
@@ -213,10 +217,8 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
   units.addChild(tokens, figures, bars, badges);
   const badgeTexts = new Map<number, Text>();
   const fog = new Graphics();
-  const attack = new Container();
   const attackShapes = new Graphics();
   const attackLabels = new Container();
-  attack.addChild(attackShapes, attackLabels);
 
   /** Visuals of one unit, created/destroyed only when units appear/disappear. */
   interface UnitVisual {
@@ -315,6 +317,33 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
       const by = Math.min(cy + tokenBottom + 2, base.y + hpBarLowest(barW, barH));
       bars.rect(bx, by, barW, barH).fill({ color: theme.hpBarBackColor, alpha });
       bars.rect(bx, by, barW * share, barH).fill({ color: hpBarColor(share), alpha });
+      if (u.owner !== viewer) {
+        // Rim just outside the bar
+        const rim = theme.hpBarEnemyRimWidth;
+        bars
+          .rect(bx - rim / 2, by - rim / 2, barW + rim, barH + rim)
+          .stroke({ color: theme.hpBarEnemyRimColor, width: rim, alpha });
+      }
+
+      // Guard badge: a small shield at the upper left of the token (own units only)
+      if (u.owner === viewer && u.guard) {
+        const br = hexSize * theme.guardBadgeRadiusFactor;
+        const gx = cx - radius * 0.85;
+        const gy = cy - radius * 0.85;
+        bars
+          .circle(gx, gy, br)
+          .fill({ color: theme.guardBadgeColor, alpha })
+          .stroke({ color: theme.guardBadgeRimColor, width: theme.unitRimWidth, alpha });
+        const w = br * 0.55;
+        bars
+          .moveTo(gx - w, gy - w)
+          .lineTo(gx + w, gy - w)
+          .lineTo(gx + w, gy)
+          .quadraticCurveTo(gx + w, gy + w * 0.8, gx, gy + w * 1.25)
+          .quadraticCurveTo(gx - w, gy + w * 0.8, gx - w, gy)
+          .closePath()
+          .fill({ color: theme.guardShieldColor, alpha });
+      }
 
       // Cargo badge: a round bubble with the passenger count at the upper right of the token
       const cargo = cargoBadgeCount(state, u, viewer);
@@ -475,7 +504,8 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
   return {
     units,
     fog,
-    attack,
+    attackShapes,
+    attackLabels,
     ghost,
     setGhost(unit, x = 0, y = 0) {
       if (!unit) {

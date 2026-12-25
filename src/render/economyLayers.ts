@@ -45,7 +45,9 @@ export interface EconomyLayers {
   below: Container[];
   /** The container that sorts the building art by row (zIndex = depthKey). */
   sorted: Container;
-  /** Layers above the units (highlights, road preview), in drawing order. */
+  /** Tile tints under the units (fire zone, reachable tiles), in drawing order. */
+  zones: Container[];
+  /** Layers above the units (anchor marks, road preview), in drawing order. */
   above: Container[];
   /** Buildings (with rings, labels, badges) only on tiles `viewer` has explored. */
   update(state: GameState, statuses: Record<number, BuildingStatus>, viewer: PlayerId): void;
@@ -179,6 +181,8 @@ export function createEconomyLayers(art: ArtSet = NO_ART): EconomyLayers {
   const labels = new Container();
   const badges = new Graphics();
   const highlights = new Graphics();
+  /** Anchor marks on ships that can be boarded (above the ship's figure). */
+  const boardMarks = new Graphics();
   // Fire zone tint, drawn under the highlights
   const fireZone = new Graphics();
 
@@ -474,7 +478,8 @@ export function createEconomyLayers(art: ArtSet = NO_ART): EconomyLayers {
   return {
     below: [tint, border, roads.roads, ground, objects, labels, badges],
     sorted: objects,
-    above: [fireZone, highlights, roads.preview],
+    zones: [fireZone, highlights],
+    above: [boardMarks, roads.preview],
     update(state, statuses, viewer) {
       drawTerritory(state, viewer);
       // Repaints only when the road network (as the viewer may see it) changed
@@ -486,7 +491,8 @@ export function createEconomyLayers(art: ArtSet = NO_ART): EconomyLayers {
     },
     setHighlights(hexes, board = []) {
       highlights.clear();
-      for (const h of board) drawAnchorMark(highlights, hexToPixel(h, hexSize));
+      boardMarks.clear();
+      for (const h of board) drawAnchorMark(boardMarks, hexToPixel(h, hexSize));
       for (const h of hexes) {
         highlights
           .poly(flatCorners(hexToPixel(h, hexSize)))
