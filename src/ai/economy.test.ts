@@ -110,17 +110,16 @@ describe('AI economy after 50 rounds (3 AIs)', () => {
     expect(polis).toBeGreaterThanOrEqual(2);
   });
 
-  it('Sparta (warrior) builds its barracks no later than Athens (merchant), usually much earlier', () => {
+  // At least 2 of the 3 maps (decided with the user when the growth was doubled): on one map
+  // Sparta becomes a Polis first and builds its barracks right after.
+  it('Sparta (warrior) builds its barracks earlier than Athens (merchant) on most maps', () => {
     let earlier = 0;
     for (const seed of SEEDS) {
       const { result } = runs.get(seed)!;
       const civId = (civ: string): PlayerId => result.state.players.find((p) => p.civ === civ)!.id;
       const sparta = result.firstRound(civId('sparta'), 'barracks');
       const athens = result.firstRound(civId('athens'), 'barracks') ?? Infinity;
-      // (On seed 2 Sparta has no free plains left for a barracks at all.)
-      if (sparta === null) continue;
-      expect(sparta, `seed ${seed}`).toBeLessThanOrEqual(athens);
-      if (sparta < athens) earlier += 1;
+      if (sparta !== null && sparta < athens) earlier += 1;
     }
     expect(earlier).toBeGreaterThanOrEqual(2);
   });

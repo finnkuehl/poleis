@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../core/testing';
 import { buildContext } from './context';
-import { trainingCandidates } from './training';
+import { keepsAdvanceGoods, trainingCandidates } from './training';
 
 /** An AI (player 0 in the test state) with a city, a barracks and plenty of goods. */
 function context(units: number, drachmaIncome: number) {
@@ -40,5 +40,33 @@ describe('AI trains within its money', () => {
     ctx.stock.drachmas = 0;
     // Real income 2 - 6 = -4; even the warrior's margin (-1) is far away.
     expect(trains(ctx)).toEqual([]);
+  });
+});
+
+describe('saving goods for the next city level', () => {
+  /** A Settlement with 20 residents and just the planks a Polis costs (drachmas are missing). */
+  function growing(withOil: boolean) {
+    const s = makeTestState(['ppppppp', 'ppppppp', 'ppppppp'], {
+      goods: { planks: 20, stone: 40, bronze: 10, grain: 50, drachmas: 0 },
+    });
+    addCity(s, at(3, 1), { residents: 20 });
+    addBuilding(s, 'house', at(4, 1));
+    addBuilding(s, 'house', at(4, 0));
+    if (withOil) {
+      addBuilding(s, 'oliveGrove', at(2, 1));
+      addBuilding(s, 'oilPress', at(3, 0));
+    }
+    return buildContext(s, 0);
+  }
+  const spear = { planks: 2, bronze: 1 };
+
+  it('saves nothing while the oil production for the next level is missing', () => {
+    const ctx = growing(false);
+    expect(keepsAdvanceGoods(ctx, ctx.stock, spear)).toBe(true);
+  });
+
+  it('saves the goods once only goods are missing', () => {
+    const ctx = growing(true);
+    expect(keepsAdvanceGoods(ctx, ctx.stock, spear)).toBe(false);
   });
 });

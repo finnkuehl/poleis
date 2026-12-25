@@ -67,7 +67,8 @@ export const aiConfig = {
     // Chains that prepare the next city level.
     oilChain: 60,
     wineChain: 60,
-    bronzeChain: 55,
+    // (Raised with the faster growth: units and the Metropolis need bronze much earlier.)
+    bronzeChain: 82,
     // Optional buildings.
     marketplace: 40,
     temple: 45,

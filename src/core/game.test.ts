@@ -60,9 +60,9 @@ describe('economy flow', () => {
     const sawmillId = t.buildings.find((b) => b.type === 'sawmill')!.id;
     expect(statusOf(t, sawmillId)).toMatchObject({ kind: 'missingWorkers' });
     t = run(t, { type: 'build', building: 'house', hex: at(2, 0) }, { type: 'endTurn' });
-    // The house gives room, but the 5th resident only moves in at the end of this turn.
+    // The house gives room, but the new residents only move in at the end of this turn.
     expect(statusOf(t, sawmillId)).toMatchObject({ kind: 'missingWorkers' });
-    expect(t.cities[0].residents).toBe(5);
+    expect(t.cities[0].residents).toBe(6);
     t = run(t, { type: 'endTurn' });
     expect(statusOf(t, sawmillId)).toEqual({ kind: 'producing' });
   });
@@ -128,9 +128,9 @@ describe('advancing to polis', () => {
     // An olive grove and an oil press make 4 oil per turn: enough for 20 residents at a Polis.
     addBuilding(s, 'oliveGrove', at(3, 2));
     addBuilding(s, 'oilPress', at(3, 0));
-    // 4 houses + city center = 28 housing; the city grows by 1 per turn, from 4 to 20 in 16 turns.
+    // 4 houses + city center = 28 housing; the city grows by 2 per turn, from 4 to 20 in 8 turns.
     let t = s;
-    for (let i = 0; i < 16; i++) t = run(t, { type: 'endTurn' });
+    for (let i = 0; i < 8; i++) t = run(t, { type: 'endTurn' });
     expect(t.cities[0].residents).toBe(20);
     expect(advanceCheck(t, t.cities[0].id)?.supply).toMatchObject({ made: 4, needed: 2, ok: true });
     t = run(t, { type: 'advanceCity', cityId: t.cities[0].id });

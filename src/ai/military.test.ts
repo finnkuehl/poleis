@@ -291,6 +291,8 @@ describe('AI attacks watchtowers', () => {
       !copy.units.some((u) => u.hex.q === h.q && u.hex.r === h.r) &&
       !copy.buildings.some((b) => b.hex.q === h.q && b.hex.r === h.r);
     const center = copy.cities.find((c) => c.owner === me)!.center;
+    // No other enemies near the city: under attack the spearman would rightly defend it instead.
+    copy.units = copy.units.filter((u) => u.owner === me || distance(u.hex, center) > 8);
     // Free tiles around the city, nearest first (the city itself is built up).
     const spots: Hex[] = [];
     for (let dq = -4; dq <= 4; dq++) {

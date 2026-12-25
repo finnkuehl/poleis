@@ -174,7 +174,13 @@ export function mayExpandFrom(ctx: AiContext, city: City): boolean {
   if (city.residents < M.expandMinResidents) return false;
   const waiting = ctx.cities.some((c) => {
     const check = advanceCheck(ctx.state, c.city.id, ctx.production);
-    return check !== null && check.to !== null && check.residents.ok && !check.canAdvance;
+    return (
+      check !== null &&
+      check.to !== null &&
+      check.residents.ok &&
+      check.supply.ok &&
+      !check.canAdvance
+    );
   });
   if (waiting && city.residents < M.expandWaitResidents) return false;
   // The food must carry the settler and everybody else.

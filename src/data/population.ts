@@ -8,8 +8,9 @@ export const populationConfig = {
   residentsPerFood: 2,
   // Food goods in the order they are eaten (fish first, grain is kept back for settlers and horsemen).
   foodOrder: ['fish', 'grain'] as const,
-  // Residents that move in per turn if the city is fed and has free housing.
-  growthPerTurn: { settlement: 1, polis: 1, metropolis: 1 },
+  // Residents that move in per turn if the city is fed and has free housing. Higher = faster game,
+  // but houses fill up sooner too (a house holds 8), so more taps for placing houses.
+  growthPerTurn: { settlement: 2, polis: 2, metropolis: 3 },
   // Extra residents per turn when all needs are covered (only on levels that have needs: Polis, Metropolis).
   growthBonusNeedsMet: 1,
   // Residents lost per turn if there is not enough food.
