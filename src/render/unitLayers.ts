@@ -325,6 +325,26 @@ export function createUnitLayers(art: ArtSet = NO_ART): UnitLayers {
           .stroke({ color: theme.hpBarEnemyRimColor, width: rim, alpha });
       }
 
+      // Guard badge: a small shield at the upper left of the token (own units only)
+      if (u.owner === viewer && u.guard) {
+        const br = hexSize * theme.guardBadgeRadiusFactor;
+        const gx = cx - radius * 0.85;
+        const gy = cy - radius * 0.85;
+        bars
+          .circle(gx, gy, br)
+          .fill({ color: theme.guardBadgeColor, alpha })
+          .stroke({ color: theme.guardBadgeRimColor, width: theme.unitRimWidth, alpha });
+        const w = br * 0.55;
+        bars
+          .moveTo(gx - w, gy - w)
+          .lineTo(gx + w, gy - w)
+          .lineTo(gx + w, gy)
+          .quadraticCurveTo(gx + w, gy + w * 0.8, gx, gy + w * 1.25)
+          .quadraticCurveTo(gx - w, gy + w * 0.8, gx - w, gy)
+          .closePath()
+          .fill({ color: theme.guardShieldColor, alpha });
+      }
+
       // Cargo badge: a round bubble with the passenger count at the upper right of the token
       const cargo = cargoBadgeCount(state, u, viewer);
       if (cargo !== null) {

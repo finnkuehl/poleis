@@ -34,6 +34,8 @@ export interface MapView {
   /** Red outlines on attack targets; [] clears. */
   setAttackTargets(targets: readonly AttackTarget[]): void;
   setSelection(h: Hex | null): void;
+  /** Gold outlines on the units of the army being picked; [] clears. */
+  setArmy(hexes: readonly Hex[]): void;
   /** Test option: no fog, enemy units and buildings drawn everywhere. Takes effect on the next update. */
   setRevealAll(value: boolean): void;
   /** Ghost token at world position; null hides it. */
@@ -63,6 +65,7 @@ export function createMapView(
   // Ground under the buildings (yards, plazas, fields, the fishery's sandy yard), see groundLayer.ts
   const ground = createGroundLayer(hexSize);
   const selection = new Graphics();
+  const army = new Graphics();
   const economy = createEconomyLayers(art);
   const unitLayers = createUnitLayers(art);
   const orders = createOrderLayers();
@@ -85,6 +88,7 @@ export function createMapView(
     ...economy.zones,
     unitLayers.attackShapes,
     selection,
+    army,
     unitLayers.units,
     orders.layer,
     ...economy.above,
@@ -129,6 +133,18 @@ export function createMapView(
     setFireZone: economy.setFireZone,
     setPathPreview: economy.setPathPreview,
     setOrderPaths: orders.setOrderPaths,
+    setArmy(hexes) {
+      army.clear();
+      for (const h of hexes) {
+        const corners = hexCorners(hexToPixel(h, hexSize), hexSize).flatMap((p) => [p.x, p.y]);
+        army
+          .poly(corners)
+          .fill({ color: theme.armyColor, alpha: theme.armyFillAlpha })
+          .stroke({ color: theme.armyOuterColor, width: theme.armyOuterWidth, join: 'round' })
+          .poly(corners)
+          .stroke({ color: theme.armyColor, width: theme.armyWidth, join: 'round' });
+      }
+    },
     setSelection(h) {
       selection.clear();
       if (!h || !inBounds(map, h)) return;

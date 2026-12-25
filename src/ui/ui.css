@@ -1292,6 +1292,18 @@
   width: 100%;
   min-height: 44px;
 }
+/* Unit panel: stop, army and guard side by side. */
+.unit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.unit-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 6px;
+}
 /* Own unit's stats: small enough for one line on a 375 px wide screen (wraps if narrower). */
 .tile-info__stats {
   font-size: 14px;

@@ -38,6 +38,8 @@ export interface Renderer {
   /** Red outlines on attack targets; [] clears. */
   setAttackTargets(targets: readonly AttackTarget[]): void;
   selectTile(h: Hex | null): void;
+  /** Gold outlines on the units of the army being picked; [] clears. */
+  setArmy(hexes: readonly Hex[]): void;
   /** Test option: shows the whole map (no fog, all units and buildings); takes effect on the next setState. */
   setRevealAll(value: boolean): void;
   /** Highlights valid tiles; [] clears. */
@@ -203,6 +205,7 @@ export async function createRenderer(
     setDragGhost,
     screenToHex,
     selectTile,
+    setArmy: view.setArmy,
     setRevealAll: view.setRevealAll,
     setHighlights: view.setHighlights,
     setFireZone: view.setFireZone,

@@ -841,6 +841,17 @@ export const theme = {
   cargoBadgeColor: 0xfdf6e3,
   cargoBadgeRimColor: 0x3a2a1a,
   cargoBadgeTextColor: 0x3a2a1a,
+  /** Shield badge of own units on guard (upper left of the token), size as a fraction of hex size */
+  guardBadgeRadiusFactor: 0.2,
+  guardBadgeColor: 0xfdf6e3,
+  guardBadgeRimColor: 0x3a2a1a,
+  guardShieldColor: 0x3a2a1a,
+  /** Outline of the units of an army while it is being picked: gold on a dark rim */
+  armyColor: 0xf2b82e,
+  armyOuterColor: 0x1d2b36,
+  armyWidth: 3.5,
+  armyOuterWidth: 6,
+  armyFillAlpha: 0.2,
   /** Ghost token while dragging a unit: opacity and size relative to the normal token */
   dragGhostAlpha: 0.7,
   dragGhostScale: 1.25,

@@ -100,13 +100,22 @@ function spawnedLines(report: TurnReport, spawned: readonly UnitId[]): SummaryLi
   return [summaryLine('own', fill(en.turnSummary.unitsNew, { units }))];
 }
 
-/** One line per outcome: a single unit by name, several as a count. */
+/**
+ * One line per army that stopped together; for single units one line per outcome: a single unit
+ * by name, several as a count.
+ */
 function orderLines(orders: readonly OrderReport[]): SummaryLine[] {
+  const armies: SummaryLine[] = [];
   const byOutcome = new Map<OrderReport['outcome'], OrderReport[]>();
   for (const entry of orders) {
+    if ((entry.units ?? 1) > 1) {
+      const text = fill(en.turnSummary.armyOrders[entry.outcome], { n: entry.units! });
+      armies.push(summaryLine('stopped', text));
+      continue;
+    }
     byOutcome.set(entry.outcome, [...(byOutcome.get(entry.outcome) ?? []), entry]);
   }
-  return [...byOutcome].map(([outcome, entries]) => {
+  const singles = [...byOutcome].map(([outcome, entries]) => {
     const single = orderOutcomeText(outcome, entries[0].unitType);
     const text =
       entries.length === 1
@@ -114,6 +123,17 @@ function orderLines(orders: readonly OrderReport[]): SummaryLine[] {
         : fill(en.turnSummary.orders[outcome], { n: entries.length });
     return summaryLine(single.kind === 'error' ? 'stopped' : 'own', text);
   });
+  return [...armies, ...singles];
+}
+
+/** Guards that woke up: bad news, like a stopped order. */
+function guardLines(woken: NonNullable<TurnReport['woken']>): SummaryLine[] {
+  if (woken.length === 0) return [];
+  const text =
+    woken.length === 1
+      ? fill(en.turnSummary.guardWoken, { unit: en.units[woken[0].unitType] })
+      : fill(en.turnSummary.guardsWoken, { n: woken.length });
+  return [summaryLine('stopped', text)];
 }
 
 function reportLines(report: TurnReport, ctx: SummaryContext): SummaryLine[] {
@@ -155,6 +175,7 @@ function reportLines(report: TurnReport, ctx: SummaryContext): SummaryLine[] {
       ),
     ),
   );
+  lines.push(...guardLines(report.woken ?? []));
   for (const c of capturing) {
     const text = fill(en.capture.summary, { unit: en.units[c.unitType], city: c.city });
     lines.push(summaryLine('own', text));

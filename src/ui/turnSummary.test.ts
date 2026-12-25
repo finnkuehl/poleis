@@ -233,3 +233,27 @@ describe('turnSummary', () => {
     expect(texts(null, { news: news(8, 1) }).slice(4)).toEqual(['bad 4', '+ 4 more']);
   });
 });
+
+describe('armies and guards', () => {
+  it('shows one line per army that stopped together, a lone unit by name', () => {
+    const r = report();
+    r.orders = [
+      { unitId: 1, unitType: 'spearman', outcome: 'enemySpotted', units: 5 },
+      { unitId: 7, unitType: 'archer', outcome: 'underFire', units: 3 },
+      { unitId: 9, unitType: 'hoplite', outcome: 'blocked', units: 1 },
+    ];
+    expect(texts(r)).toEqual([
+      'Army of 5 stopped: enemy in sight',
+      'Army of 3 stopped: under enemy fire',
+      'Hoplite stopped: the way is blocked',
+    ]);
+  });
+  it('reports woken guards as bad news', () => {
+    const r = report();
+    const guard = { unitId: 1, unitType: 'spearman' as const, hex: { q: 0, r: 0 } };
+    r.woken = [guard];
+    expect(lines(r)).toEqual([{ text: 'Spearman on guard: enemy in sight', kind: 'error' }]);
+    r.woken = [guard, { ...guard, unitId: 2 }];
+    expect(texts(r)).toEqual(['2 guards see an enemy']);
+  });
+});

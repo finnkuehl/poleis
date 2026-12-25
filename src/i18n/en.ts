@@ -273,6 +273,17 @@ export const en = {
       underFire: '{n} units stopped: under enemy fire',
       fireAhead: '{n} units stopped: enemy fire ahead',
     },
+    /** A group that stopped together at the start of the turn; {n} = its size. */
+    armyOrders: {
+      arrived: 'Army of {n} arrived',
+      enemySpotted: 'Army of {n} stopped: enemy in sight',
+      blocked: 'Army of {n} stopped: the way is blocked',
+      underFire: 'Army of {n} stopped: under enemy fire',
+      fireAhead: 'Army of {n} stopped: enemy fire ahead',
+    },
+    /** Guards that stopped waiting because an enemy came into sight. */
+    guardWoken: '{unit} on guard: enemy in sight',
+    guardsWoken: '{n} guards see an enemy',
     /** Last line when not all lines fit. */
     more: '+ {n} more',
     unitReady: '{unit} has arrived – can act next turn',
@@ -324,6 +335,11 @@ export const en = {
     statusCanAttack: 'Can still attack',
     statusDone: 'Done for this turn',
     statusFresh: 'Just trained – can act next turn',
+    statusGuard: 'On guard',
+    guard: 'Guard',
+    endGuard: 'End guard',
+    /** Short message after "Guard"; {unit} = its name. */
+    guardSet: '{unit} on guard – Units skips it',
     foundCity: 'Found city here',
     /** Button in the unit panel of a unit standing on an own building. {building} = its name. */
     openBuilding: 'Open {building}',
@@ -359,6 +375,25 @@ export const en = {
     stoppedBlocked: '{unit} stopped: the way is blocked',
     stoppedUnderFire: '{unit} stopped: under enemy fire',
     stoppedFireAhead: '{unit} stopped: enemy fire ahead',
+  },
+  army: {
+    /** Button in the unit panel; {n} = units the army would have. */
+    button: 'Army · {n}',
+    title: 'Army · {n} units',
+    titleOne: 'Army · {n} unit',
+    hint: 'Tap the target. Tap your units to add or remove them.',
+    capturingStays: 'A unit that is capturing a city has to stay.',
+    stop: 'Stop army',
+    stopped: 'Army order cancelled',
+    onTheWay: 'Army of {n} on its way – arrives in {turns}',
+    onTheWayGuess: 'Army of {n} on its way – about {turns}',
+    inPosition: 'Your army is in position. Tap a unit to attack.',
+    stoppedEnemy: 'Army stopped: enemy in sight',
+    stoppedBlocked: 'Army stopped: the way is blocked',
+    stoppedUnderFire: 'Army stopped: under enemy fire',
+    stoppedFireAhead: 'Army stopped: enemy fire ahead',
+    leftOutOne: '{n} unit has no way there',
+    leftOut: '{n} units have no way there',
   },
   attack: {
     /** Labels on attackable enemies: damage, kill (skull), counterattack, own unit lost. */

@@ -6,7 +6,10 @@ import { hexAtIndex, terrainAt, tileIndex } from '../core/map';
 import { TERRAIN, type TerrainId } from '../data/terrain';
 import {
   advanceCheck,
+  armyAround,
   attackTargets,
+  canJoinArmy,
+  type GroupOutcome,
   captureThreats,
   canStrike,
   towerCombatPreview,
@@ -61,6 +64,14 @@ import {
 } from '../core/state';
 import { militaryConfig } from '../data';
 import { healthText } from './buildingText';
+import {
+  armyComposition,
+  armyCounts,
+  armyTitle,
+  cannotJoinText,
+  groupOrderMessage,
+  orderLineChoices,
+} from './armyText';
 import {
   BUILDING_IDS,
   BUILDINGS,
@@ -161,7 +172,8 @@ type Mode =
   | { kind: 'placing'; building: BuildingId }
   | { kind: 'roadStart' }
   | { kind: 'roadEnd'; from: Hex }
-  | { kind: 'unit'; unitId: number };
+  | { kind: 'unit'; unitId: number }
+  | { kind: 'army'; unitIds: number[] };
 
 /** Dev/test options from the URL: `reveal` = no fog (display only), `watch` = an AI plays the human too. */
 export interface GameOptions {
@@ -191,7 +203,8 @@ export async function createGame(
   let preferBuilding = false;
   // States before the player's last moves (newest last). Only moves that revealed nothing new are
   // kept; every other action, ending the turn or loading clears the stack.
-  const undoStack: { before: GameState; unitId: number }[] = [];
+  // `undo` = the unit that moved, or the units of an army order.
+  const undoStack: { before: GameState; undo: number | number[] }[] = [];
 
   // Seed label first: later elements stack above it.
   createSeedLabel(uiContainer, state.seedText, testMode, watch);
@@ -311,7 +324,7 @@ export async function createGame(
   const cameras = new Map<PlayerId, CameraState>();
   const turnSnapshots = new Map<PlayerId, { ready: Set<number>; units: Set<number> }>();
   const panel = createTileInfoPanel(uiContainer, () => {
-    if (mode.kind === 'unit') {
+    if (mode.kind === 'unit' || mode.kind === 'army') {
       resetToIdle();
       return;
     }
@@ -712,6 +725,7 @@ export async function createGame(
     selected = null;
     preferBuilding = false;
     renderer.selectTile(null);
+    renderer.setArmy([]);
     panel.hide();
     clearDragPreview();
     showOrderPaths();
@@ -764,18 +778,20 @@ export async function createGame(
     bottomBar.setUndoEnabled(undoStack.length > 0 && !watch);
     if (mode.kind === 'idle') showPanel();
     else if (mode.kind === 'unit') refreshUnitMode();
+    else if (mode.kind === 'army') refreshArmyMode();
     showOrderPaths();
   }
 
   /**
    * Applies an action; on success stores the state and refreshes, otherwise shows the error.
-   * `undoUnit`: the action is a move of this unit that can be taken back, provided it revealed
-   * nothing new. Every other action clears the undo stack.
+   * `undoable`: the action is a move of this unit (or army) that can be taken back, provided it
+   * revealed nothing new. Every other action clears the undo stack.
    */
   /** How the first walk of the last accepted move order ended (set by `commit`). */
   let lastOrderOutcome: OrderOutcome | undefined;
+  let lastGroupOutcome: GroupOutcome | undefined;
 
-  function commit(action: Action, undoUnit?: number): boolean {
+  function commit(action: Action, undoable?: number | number[]): boolean {
     const before = state;
     const result = applyAction(state, action);
     if (!result.ok) {
@@ -783,9 +799,10 @@ export async function createGame(
       return false;
     }
     lastOrderOutcome = result.orderOutcome;
+    lastGroupOutcome = result.groupOutcome;
     state = result.state;
-    if (undoUnit !== undefined && revealsNothing(before, state, viewer)) {
-      undoStack.push({ before, unitId: undoUnit });
+    if (undoable !== undefined && revealsNothing(before, state, viewer)) {
+      undoStack.push({ before, undo: undoable });
     } else {
       undoStack.length = 0;
     }
@@ -800,8 +817,12 @@ export async function createGame(
     resetToIdle();
     state = entry.before;
     refresh();
-    const unit = ownUnits().find((u) => u.id === entry.unitId);
-    if (unit) enterUnitMode(unit);
+    if (Array.isArray(entry.undo)) {
+      enterArmyMode(entry.undo);
+    } else {
+      const unit = ownUnits().find((u) => u.id === entry.undo);
+      if (unit) enterUnitMode(unit);
+    }
     toast.show(en.ui.undone);
   }
 
@@ -1096,7 +1117,113 @@ export async function createGame(
       openBuilding,
       found,
       order: own && unit.order ? orderInfo(unit) : null,
+      army: armyButton(unit),
+      guard: guardButton(unit),
     });
+  }
+
+  /** "Army · n" for an own land unit that has others around it. */
+  function armyButton(unit: Unit): { count: number; onArmy(): void } | undefined {
+    if (!canJoinArmy(state, viewer, unit.id)) return undefined;
+    const ids = armyAround(state, unit.id);
+    if (ids.length < 2) return undefined;
+    return { count: ids.length, onArmy: () => enterArmyMode(ids, unit.hex) };
+  }
+
+  /** "Guard" / "End guard" for own units that are not aboard and not capturing. */
+  function guardButton(unit: Unit): { on: boolean; onToggle(): void } | undefined {
+    if (unit.owner !== viewer || unit.aboard !== null || unit.capturing !== null) return undefined;
+    const on = unit.guard !== undefined;
+    return {
+      on,
+      onToggle: () => {
+        if (!commit({ type: 'setGuard', unitId: unit.id, on: !on }) || on) return;
+        resetToIdle();
+        toast.show(fill(en.unitText.guardSet, { unit: en.units[unit.type] }));
+      },
+    };
+  }
+
+  /** Picks an army: gold outlines and the small panel. `lead`: the tapped unit's tile. */
+  function enterArmyMode(unitIds: number[], lead?: Hex): void {
+    resetToIdle();
+    mode = { kind: 'army', unitIds };
+    refreshArmyMode();
+    showOrderPaths();
+    if (lead) centerAbovePanel(lead);
+  }
+
+  function refreshArmyMode(): void {
+    if (mode.kind !== 'army') return;
+    const ids = mode.unitIds.filter((id) => canJoinArmy(state, viewer, id));
+    const units = ownUnits().filter((u) => ids.includes(u.id));
+    if (units.length === 0) {
+      resetToIdle();
+      return;
+    }
+    mode = { kind: 'army', unitIds: ids };
+    showFireZone(units[0]);
+    renderer.setArmy(units.map((u) => u.hex));
+    const types = units.map((u) => u.type);
+    panel.showArmy({
+      title: armyTitle(units.length),
+      composition: armyComposition(types),
+      unit: armyCounts(types)[0].type,
+    });
+  }
+
+  /** A tap while an army is picked: add or remove an own unit, anywhere else = march there. */
+  function tapArmyMode(unitIds: number[], hex: Hex | null): void {
+    if (!hex) return;
+    const unit = unitAt(state, hex);
+    if (!unit || unit.owner !== viewer) {
+      commitArmyOrder(unitIds, hex);
+    } else if (!canJoinArmy(state, viewer, unit.id)) {
+      toast.show(cannotJoinText(unit), 'error');
+    } else {
+      const ids = unitIds.includes(unit.id)
+        ? unitIds.filter((id) => id !== unit.id)
+        : [...unitIds, unit.id];
+      mode = { kind: 'army', unitIds: ids };
+      refreshArmyMode();
+      showOrderPaths();
+    }
+  }
+
+  /** Orders the whole army to `hex` at once (no confirmation); armies never attack by themselves. */
+  function commitArmyOrder(unitIds: number[], hex: Hex): void {
+    const attackTarget =
+      state.units.some(
+        (u) => u.owner !== viewer && hexEquals(u.hex, hex) && isVisible(state, viewer, hex),
+      ) ||
+      (isExplored(hex) &&
+        state.buildings.some(
+          (b) =>
+            b.owner !== viewer &&
+            hexEquals(b.hex, hex) &&
+            (b.type === 'borderTower' || b.type === 'cityCenter'),
+        ));
+    const before = ownUnits();
+    if (!commit({ type: 'setGroupOrder', unitIds, to: hex }, unitIds)) return;
+    const group = lastGroupOutcome!;
+    // The longest way any unit still has to go.
+    let turns = 0;
+    let guess = false;
+    for (const u of ownUnits()) {
+      if (!group.ordered.includes(u.id) || !u.order) continue;
+      const planned = planMoveOrder(state, u.id, u.order.to);
+      if (!planned.ok) continue;
+      // A unit that still has an order needs at least one more turn.
+      turns = Math.max(turns, planned.plan.turns, 1);
+      guess ||= planned.plan.guess;
+    }
+    const message = groupOrderMessage(group, { turns, guess, attackTarget });
+    const capture = before.map(captureStarted).find((text) => text !== undefined);
+    resetToIdle();
+    const lines = [message?.text, capture].filter((text) => text !== undefined);
+    if (lines.length > 0) {
+      toast.show(lines.join('\n'), message?.kind, capture ? CAPTURE_TOAST_MS : undefined);
+    }
   }
 
   /** Name of the city a unit is capturing, as far as the viewer is concerned (own unit or city). */
@@ -1128,15 +1255,26 @@ export async function createGame(
     enterUnitMode(p, false);
   }
 
-  /** Panel data of a unit on a move order: turns until arrival and the "Stop" action. */
-  function orderInfo(unit: Unit): { turns: number | null; guess: boolean; onStop(): void } {
+  /** Panel data of a unit on a move order: turns until arrival and the stop action. */
+  function orderInfo(unit: Unit): {
+    turns: number | null;
+    guess: boolean;
+    army: boolean;
+    onStop(): void;
+  } {
     const planned = unit.order ? planMoveOrder(state, unit.id, unit.order.to) : null;
+    const group = unit.order?.group;
     return {
       turns: planned?.ok ? planned.plan.turns : null,
       guess: planned?.ok ? planned.plan.guess : false,
+      army: group !== undefined,
       onStop: () => {
-        if (commit({ type: 'cancelOrder', unitId: unit.id })) {
-          toast.show(en.orders.stopped);
+        const action: Action =
+          group === undefined
+            ? { type: 'cancelOrder', unitId: unit.id }
+            : { type: 'cancelGroupOrder', group };
+        if (commit(action)) {
+          toast.show(group === undefined ? en.orders.stopped : en.army.stopped);
           refreshUnitMode();
         }
       },
@@ -1155,17 +1293,22 @@ export async function createGame(
   function showOrderPaths(preview: { unitId: number; plan: OrderPlan } | null = dragPreview): void {
     const selectedId = mode.kind === 'unit' ? mode.unitId : null;
     const paths: OrderPath[] = [];
-    for (const u of ownUnits()) {
-      if (preview && preview.unitId === u.id) continue;
-      if (!u.order) continue;
-      const planned = planMoveOrder(state, u.id, u.order.to);
-      if (!planned.ok) continue;
-      paths.push({
-        path: planned.plan.path,
-        stops: planned.plan.stops,
-        style: u.id === selectedId ? 'active' : 'faint',
-        guess: planned.plan.guess,
-      });
+    const units = ownUnits().filter((u) => u.id !== preview?.unitId);
+    const army = mode.kind === 'army' ? mode.unitIds : null;
+    for (const line of orderLineChoices(units, selectedId, army)) {
+      // The first unit of the line that still has a route draws it.
+      for (const id of line.unitIds) {
+        const u = units.find((x) => x.id === id)!;
+        const planned = planMoveOrder(state, u.id, u.order!.to);
+        if (!planned.ok) continue;
+        paths.push({
+          path: planned.plan.path,
+          stops: planned.plan.stops,
+          style: line.active ? 'active' : 'faint',
+          guess: planned.plan.guess,
+        });
+        break;
+      }
     }
     if (preview) {
       paths.push({
@@ -1271,7 +1414,7 @@ export async function createGame(
 
   /** Is this unit still to be handled this turn (no order, can still act)? */
   function isWaiting(u: Unit): boolean {
-    if (u.order) return false;
+    if (u.order || u.guard) return false;
     // A capturing unit must stay put: it only waits if it can attack from where it stands.
     if (u.capturing !== null) return canAttackFromHere(u);
     // A settler on a city spot waits for "Found city" even when its moves are used up.
@@ -1357,6 +1500,7 @@ export async function createGame(
    */
   function selectNextUnit(): void {
     if (state.result) return;
+    if (mode.kind === 'army') resetToIdle();
     const current = selected ? unitAt(state, selected) : undefined;
     const currentId =
       mode.kind === 'unit' ? mode.unitId : current?.owner === viewer ? current.id : undefined;
@@ -1858,6 +2002,9 @@ export async function createGame(
         break;
       case 'unit':
         tapUnitMode(mode.unitId, hex);
+        break;
+      case 'army':
+        tapArmyMode(mode.unitIds, hex);
         break;
     }
   }
