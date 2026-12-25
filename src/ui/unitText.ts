@@ -177,7 +177,7 @@ export function onTheWayText(turns: number | null, guess = false): string {
 
 /** Toast text for an order that ended at the start of the turn (arrived = info, stopped = error). */
 export function orderOutcomeText(
-  outcome: OrderReport['outcome'],
+  outcome: Exclude<OrderReport['outcome'], 'moreEnemies'>,
   unit: UnitId,
 ): { text: string; kind: 'info' | 'error' } {
   const o = en.orders;

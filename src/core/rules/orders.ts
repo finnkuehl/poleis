@@ -54,7 +54,10 @@ export type OrderOutcome =
 export interface OrderReport {
   unitId: number;
   unitType: UnitId;
-  outcome: Exclude<OrderOutcome, 'underway'>;
+  /** `moreEnemies`: an attacking army noticed further enemies and lines up on (no stop). */
+  outcome: Exclude<OrderOutcome, 'underway'> | 'moreEnemies';
+  /** `moreEnemies`: how many new enemy units. */
+  enemies?: number;
   /** A group that stopped together: how many units lost their order (including this one). */
   units?: number;
   /** `arrived` of a whole army: the last of its units is done. */
@@ -68,6 +71,8 @@ export interface GroupOutcome {
   leftOut: number[];
   /** Units whose order ended during the first walk because there was no way on. */
   blocked: number[];
+  /** New enemy units an attacking army noticed on the first walk without stopping. */
+  spotted: number;
 }
 
 /** Reasons that stop a whole group, not only the unit that noticed. */
@@ -739,14 +744,56 @@ export function enemiesInSight(state: GameState, unit: Unit): number[] {
     .sort((a, b) => a - b);
 }
 
+/** Is there an enemy unit or watchtower on the tile that the player sees right now? */
+function seesEnemyToAttack(state: GameState, player: PlayerId, h: Hex): boolean {
+  if (!visibleTiles(state, player)[tileIndex(state.map, h)]) return false;
+  return (
+    state.units.some((u) => u.owner !== player && u.aboard === null && hexEquals(u.hex, h)) ||
+    enemyTowerAt(state, player, h)
+  );
+}
+
+/**
+ * Enemies in the unit's sight that its order has not seen yet. An attacking army takes them in its
+ * stride if the enemy it was sent at is still in view and the unit is close to it: they then count
+ * as seen for every member and are added to `noticed`. Returns false if the order has to stop.
+ */
+function takeNotice(
+  state: GameState,
+  unit: Unit,
+  fresh: readonly number[],
+  noticed: Set<number>,
+): boolean {
+  const order = unit.order!;
+  if (fresh.length === 0) return true;
+  if (!order.attack || !order.around || order.group === undefined) return false;
+  if (distance(unit.hex, order.around) > militaryConfig.armyAttackRadius) return false;
+  if (!seesEnemyToAttack(state, unit.owner, order.around)) return false;
+  for (const member of groupMembers(state, unit.owner, order.group)) {
+    member.order!.seenEnemies.push(
+      ...fresh.filter((id) => !member.order!.seenEnemies.includes(id)),
+    );
+  }
+  for (const id of fresh) noticed.add(id);
+  return true;
+}
+
+/** Ids of the enemies in the unit's sight that are new to its order. */
+function newInSight(state: GameState, unit: Unit): number[] {
+  return enemiesInSight(state, unit).filter((id) => !unit.order!.seenEnemies.includes(id));
+}
+
 /** Why the unit's order has to end before it takes another step, if it does. */
-function alarm(state: GameState, unit: Unit): 'underFire' | 'enemySpotted' | null {
+function alarm(
+  state: GameState,
+  unit: Unit,
+  noticed: Set<number>,
+): 'underFire' | 'enemySpotted' | null {
   const order = unit.order;
   if (!order) return null;
   // Shot since the last walk: an order given without knowing the fire stops here.
   if (order.shot && !order.intoFire) return 'underFire';
-  const isNew = (id: number) => !order.seenEnemies.includes(id);
-  return enemiesInSight(state, unit).some(isNew) ? 'enemySpotted' : null;
+  return takeNotice(state, unit, newInSight(state, unit), noticed) ? null : 'enemySpotted';
 }
 
 /**
@@ -769,16 +816,16 @@ export function walkOrder(
   state: GameState,
   unit: Unit,
   pace: number = UNITS[unit.type].movement,
+  noticed: Set<number> = new Set(),
 ): OrderOutcome {
   const order = unit.order;
   if (!order) return 'underway';
-  const stop = alarm(state, unit);
+  const stop = alarm(state, unit, noticed);
   delete order.shot;
   if (stop) {
     unit.order = null;
     return stop;
   }
-  const isNew = (id: number) => !order.seenEnemies.includes(id);
   const mates = matesOf(state, unit);
   const group = order.group === undefined ? undefined : { mates };
   // A group aims at the tapped tile: each unit takes the nearest spot around it that is free.
@@ -908,17 +955,17 @@ export function walkOrder(
       return 'blocked';
     }
     // A leap is always finished, even if an enemy comes into sight on the way.
-    let spotted = false;
+    const fresh = new Set<number>();
     for (const h of tiles) {
       moveUnitTo(state, unit, h);
       updateExplored(state, unit.owner);
-      spotted ||= enemiesInSight(state, unit).some(isNew);
+      for (const id of newInSight(state, unit)) fresh.add(id);
     }
     unit.movesLeft = Math.max(0, unit.movesLeft - move.cost);
     unit.hasMoved = true;
     unit.acted = true;
     updateCapturing(state, unit);
-    if (spotted) {
+    if (!takeNotice(state, unit, [...fresh], noticed)) {
       unit.order = null;
       return 'enemySpotted';
     }
@@ -1046,6 +1093,8 @@ interface GroupWalk {
   stopped?: OrderOutcome;
   arrived: Unit[];
   blocked: Unit[];
+  /** New enemy units noticed without stopping (0 if the army stopped). */
+  spotted: number;
 }
 
 /**
@@ -1062,7 +1111,7 @@ function walkGroup(
   const members = groupMembers(state, player, group).sort(
     (a, b) => distance(a.hex, a.order!.to) - distance(b.hex, b.order!.to) || a.id - b.id,
   );
-  const walk: GroupWalk = { reports: [], arrived: [], blocked: [] };
+  const walk: GroupWalk = { reports: [], arrived: [], blocked: [], spotted: 0 };
   if (members.length === 0) return walk;
   const pace = slowest(members);
   const arrivedEarlier = members.some((u) => u.order!.matesArrived);
@@ -1072,9 +1121,20 @@ function walkGroup(
     walk.stopped = outcome;
     return walk;
   };
-  // Shot or a new enemy in sight before the march: nobody walks.
+  const noticed = new Set<number>();
+  /** The first member that noticed a further enemy (the report names it). */
+  let noticer: Unit | undefined;
+  const note = (unit: Unit) => {
+    if (noticed.size > 0) noticer ??= unit;
+  };
+  // Shot or a new enemy in sight before the march: nobody walks. First all members that may take
+  // new enemies in their stride, so that what they see does not stop one that is farther back.
   for (const unit of members) {
-    const stop = alarm(state, unit);
+    takeNotice(state, unit, newInSight(state, unit), noticed);
+    note(unit);
+  }
+  for (const unit of members) {
+    const stop = alarm(state, unit, noticed);
     if (stop) return stopAll(unit, stop, 0);
   }
   let moved = false;
@@ -1085,7 +1145,8 @@ function walkGroup(
       if (unit.order?.group !== group) continue;
       if (!first && spent(state, unit, pace, isOn(state, ownHeldTiles(state, unit)))) continue;
       const from = unit.hex;
-      const outcome = walkOrder(state, unit, pace);
+      const outcome = walkOrder(state, unit, pace, noticed);
+      note(unit);
       if (!hexEquals(from, unit.hex)) progress = moved = true;
       if (STOPS_GROUP.includes(outcome)) {
         return stopAll(unit, outcome as Exclude<OrderOutcome, 'underway'>, 1);
@@ -1112,6 +1173,15 @@ function walkGroup(
       walk.arrived.push(...open);
       endGroupOrders(state, player, group);
     }
+  }
+  if (noticer) {
+    walk.spotted = noticed.size;
+    walk.reports.push({
+      unitId: noticer.id,
+      unitType: noticer.type,
+      outcome: 'moreEnemies',
+      enemies: noticed.size,
+    });
   }
   const left = groupMembers(state, player, group);
   if (walk.arrived.length > 0) for (const u of left) u.order!.matesArrived = true;
@@ -1177,7 +1247,7 @@ function giveOrder(
   unit: Unit,
   plan: OrderPlan,
   intoFire: boolean,
-  group?: { group: number; around: Hex; matesArrived?: true },
+  group?: { group: number; around: Hex; matesArrived?: true; attack?: true },
 ): void {
   delete unit.guard;
   unit.order = {
@@ -1246,15 +1316,20 @@ export function setGroupMoveOrder(
   const group = state.nextId++;
   // Units that stand on their spot already are done at once.
   const done = movers.length < plans.length ? ({ matesArrived: true } as const) : {};
+  // Sent at an enemy in view that somebody of the army can attack?
+  const attack =
+    seesEnemyToAttack(state, player, to) && movers.some((p) => UNITS[p.unit.type].range > 0)
+      ? ({ attack: true } as const)
+      : {};
   for (const { unit, plan } of plans) {
     if (plan.path.length > 1)
-      giveOrder(state, unit, plan, intoFire, { group, around: to, ...done });
+      giveOrder(state, unit, plan, intoFire, { group, around: to, ...done, ...attack });
     else {
       unit.order = null;
       delete unit.guard;
     }
   }
-  const { stopped, blocked } = walkGroup(state, player, group);
+  const { stopped, blocked, spotted } = walkGroup(state, player, group);
   const ordered = plans.map((p) => p.unit.id);
   const allArrived = blocked.length === 0 && plans.every((p) => !p.unit.order);
   return {
@@ -1263,6 +1338,7 @@ export function setGroupMoveOrder(
       ordered,
       leftOut: unitIds.filter((id) => !ordered.includes(id)),
       blocked: blocked.map((u) => u.id).sort((a, b) => a - b),
+      spotted,
     },
   };
 }

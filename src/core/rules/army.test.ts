@@ -98,7 +98,13 @@ describe('stopping together', () => {
     addPlayer1(s);
     const ids = army(s, ['spearman', 'spearman', 'spearman']);
     const r = march(s, ids, at(13, 2));
-    expect(r.groupOutcome).toEqual({ outcome: 'underway', ordered: ids, leftOut: [], blocked: [] });
+    expect(r.groupOutcome).toEqual({
+      outcome: 'underway',
+      ordered: ids,
+      leftOut: [],
+      blocked: [],
+      spotted: 0,
+    });
     return { s: r.state, ids };
   }
 
@@ -285,7 +291,13 @@ describe('who takes part', () => {
     const s = richState(OPEN);
     const a = addUnit(s, 'spearman', at(5, 2));
     const r = march(s, [a], at(5, 2));
-    expect(r.groupOutcome).toEqual({ outcome: 'arrived', ordered: [a], leftOut: [], blocked: [] });
+    expect(r.groupOutcome).toEqual({
+      outcome: 'arrived',
+      ordered: [a],
+      leftOut: [],
+      blocked: [],
+      spotted: 0,
+    });
   });
 
   it('rejects bad ids', () => {
@@ -426,5 +438,168 @@ describe('a shot kills a marching unit', () => {
     expect(unitOf(r, ids[1]).order).not.toBeNull();
     expect(unitOf(r, ids[2]).order).not.toBeNull();
     expect(r.lastReport!.orders).toEqual([]);
+  });
+});
+
+describe('an attacking army lines up when it discovers more enemies', () => {
+  const target = at(8, 3);
+  const attackRows = Array<string>(7).fill(ROW);
+
+  /** An enemy on the target (in view of an own scout) and an army west of it. */
+  function siege(tiles: [number, number][], onTarget: 'unit' | 'nothing' | 'city' = 'unit') {
+    const s = richState(attackRows);
+    addPlayer1(s);
+    if (onTarget === 'unit') addUnit(s, 'hoplite', target, { owner: 1 });
+    if (onTarget === 'city') addCity(s, target, { owner: 1, radius: 0 });
+    const ids = tiles.map(([c, r]) => addUnit(s, 'spearman', at(c, r)));
+    // A lookout keeps the target in view if no unit of the army is close enough to see it.
+    if (ids.every((id) => distance(hexOf(s, id), target) > 2)) addUnit(s, 'scout', at(8, 1));
+    return { s, ids };
+  }
+
+  const NEAR: [number, number][] = [
+    [6, 3],
+    [5, 3],
+    [6, 2],
+    [6, 4],
+    [5, 2],
+    [5, 4],
+    [4, 3],
+    [3, 3],
+  ];
+  const BEHIND: [number, number][] = [
+    [3, 3],
+    [2, 3],
+    [1, 3],
+  ];
+
+  const hide = (s: GameState) => [
+    addUnit(s, 'archer', at(9, 2), { owner: 1 }),
+    addUnit(s, 'archer', at(9, 4), { owner: 1 }),
+  ];
+  const endTurns = (s: GameState, n: number) => {
+    let r = s;
+    const reports = [];
+    for (let i = 0; i < n; i++) {
+      r = act(r, { type: 'endTurn' });
+      reports.push(...r.lastReport!.orders);
+    }
+    return { r, reports };
+  };
+
+  it('one order brings everybody into position', () => {
+    const { s, ids } = siege(NEAR);
+    const archers = hide(s);
+    const first = march(s, ids, target);
+    expect(first.groupOutcome).toMatchObject({ outcome: 'underway', spotted: 2 });
+    for (const id of ids.filter((id) => unitOf(first.state, id).order)) {
+      expect(unitOf(first.state, id).order!.seenEnemies).toEqual(expect.arrayContaining(archers));
+    }
+    const { r, reports } = endTurns(first.state, 3);
+    expect(reports.map((o) => o.outcome)).toEqual(['arrived']);
+    expect(r.units.filter((u) => u.order)).toEqual([]);
+    for (const id of ids) expect(distance(hexOf(r, id), target)).toBeLessThanOrEqual(2);
+  });
+
+  it.each(['nothing', 'city'] as const)('still stops with %s on the target', (onTarget) => {
+    const { s, ids } = siege(NEAR, onTarget);
+    hide(s);
+    const first = march(s, ids, target);
+    expect(first.groupOutcome).toMatchObject({ outcome: 'enemySpotted', spotted: 0 });
+    expect(first.state.units.filter((u) => u.order)).toEqual([]);
+  });
+
+  it('still stops for a watchtower that is only remembered', () => {
+    const { s, ids } = siege(BEHIND, 'nothing');
+    s.units = s.units.filter((u) => u.type !== 'scout');
+    // A tower without fire on the way does not matter here: the army walks into it knowingly.
+    addBuilding(s, 'borderTower', target, 1);
+    addUnit(s, 'archer', at(9, 2), { owner: 1 });
+    const first = march(s, ids, target).state;
+    expect(unitOf(first, ids[0]).order!.attack).toBeUndefined();
+    const { reports } = endTurns(first, 3);
+    expect(reports.map((o) => o.outcome)).toContain('enemySpotted');
+  });
+
+  it('a watchtower in view counts as something to attack', () => {
+    const { s, ids } = siege(NEAR, 'nothing');
+    addBuilding(s, 'borderTower', target, 1);
+    expect(unitOf(march(s, ids, target).state, ids[7]).order!.attack).toBe(true);
+  });
+
+  /** The army is on its way: the flag is set, the front is three tiles from the target. */
+  function onTheWay() {
+    const { s, ids } = siege(BEHIND);
+    const state = march(s, ids, target).state;
+    expect(unitOf(state, ids[1]).order!.attack).toBe(true);
+    return { state, ids };
+  }
+
+  it('lines up over two turns, with one line in the report', () => {
+    const { state, ids } = onTheWay();
+    hide(state);
+    const r = act(state, { type: 'endTurn' });
+    expect(r.lastReport!.orders.filter((o) => o.outcome !== 'arrived')).toEqual([
+      expect.objectContaining({ outcome: 'moreEnemies', enemies: 2 }),
+    ]);
+    expect(r.units.some((u) => ids.includes(u.id) && u.order)).toBe(true);
+  });
+
+  it('stops if the new enemy is seen too far from the target', () => {
+    const { s, ids } = siege([
+      [2, 3],
+      [1, 3],
+    ]);
+    const state = march(s, ids, target).state;
+    addUnit(state, 'archer', at(5, 2), { owner: 1 });
+    const r = act(state, { type: 'endTurn' });
+    expect(r.lastReport!.orders.map((o) => o.outcome)).toEqual(['enemySpotted']);
+  });
+
+  it('stops if the enemy it was sent at has left', () => {
+    const { state } = onTheWay();
+    state.units.find((u) => u.owner === 1)!.hex = at(15, 0);
+    hide(state);
+    const r = act(state, { type: 'endTurn' });
+    expect(r.lastReport!.orders.map((o) => o.outcome)).toEqual(['enemySpotted']);
+  });
+
+  it('an order without the flag (old save) stops as before', () => {
+    const { state, ids } = onTheWay();
+    for (const id of ids) delete unitOf(state, id).order!.attack;
+    hide(state);
+    const r = act(state, { type: 'endTurn' });
+    expect(r.lastReport!.orders.map((o) => o.outcome)).toEqual(['enemySpotted']);
+  });
+
+  it('being shot still stops it', () => {
+    const { state, ids } = onTheWay();
+    unitOf(state, ids[0]).order!.shot = true;
+    const r = act(state, { type: 'endTurn' });
+    expect(r.lastReport!.orders.map((o) => o.outcome)).toEqual(['underFire']);
+  });
+
+  it('newly discovered fire ahead still stops it', () => {
+    const { state } = onTheWay();
+    addBuilding(state, 'borderTower', at(9, 3), 1);
+    const r = act(state, { type: 'endTurn' });
+    expect(r.lastReport!.orders.map((o) => o.outcome)).toEqual(['fireAhead']);
+  });
+
+  it('an enemy attack still stops it', () => {
+    const { state, ids } = onTheWay();
+    const { q, r } = hexOf(state, ids[0]);
+    const enemy = addUnit(state, 'spearman', { q: q + 1, r }, { owner: 1 });
+    state.currentPlayer = 1;
+    const after = act(state, { type: 'attack', unitId: enemy, targetId: ids[0] });
+    expect(after.units.filter((u) => u.order)).toEqual([]);
+  });
+
+  it('a single order stops as before', () => {
+    const { s } = siege([]);
+    hide(s);
+    const id = addUnit(s, 'spearman', at(5, 3));
+    const r = run(s, { type: 'setOrder', unitId: id, to: at(8, 2) });
+    expect(r.orderOutcome).toBe('enemySpotted');
   });
 });

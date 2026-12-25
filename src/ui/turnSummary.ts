@@ -102,12 +102,18 @@ function spawnedLines(report: TurnReport, spawned: readonly UnitId[]): SummaryLi
 
 /**
  * One line per army that arrived or stopped together; for single units one line per outcome:
- * a single unit by name, several as a count.
+ * a single unit by name, several as a count. An army that sees more enemies has its own line.
  */
 function orderLines(orders: readonly OrderReport[]): SummaryLine[] {
   const armies: SummaryLine[] = [];
-  const byOutcome = new Map<OrderReport['outcome'], OrderReport[]>();
+  const byOutcome = new Map<Exclude<OrderReport['outcome'], 'moreEnemies'>, OrderReport[]>();
   for (const entry of orders) {
+    if (entry.outcome === 'moreEnemies') {
+      const n = entry.enemies!;
+      const template = n === 1 ? en.turnSummary.armyMoreEnemiesOne : en.turnSummary.armyMoreEnemies;
+      armies.push(summaryLine('stopped', fill(template, { n })));
+      continue;
+    }
     if (entry.army) {
       armies.push(summaryLine('own', en.turnSummary.armyArrived));
       continue;

@@ -275,6 +275,9 @@ export const en = {
     },
     /** The last unit of an army is done. */
     armyArrived: 'Your army has arrived',
+    /** An attacking army noticed further enemies and lines up on. */
+    armyMoreEnemiesOne: 'Your army sees {n} more enemy',
+    armyMoreEnemies: 'Your army sees {n} more enemies',
     /** A group that stopped together at the start of the turn; {n} = its size. */
     armyOrders: {
       enemySpotted: 'Army of {n} stopped: enemy in sight',
@@ -396,6 +399,9 @@ export const en = {
     blockedOne: '1 unit is blocked',
     blocked: '{n} units are blocked',
     stoppedEnemy: 'Army stopped: enemy in sight',
+    /** Added after an order to attack: further enemies that did not stop the army. */
+    moreEnemiesOne: '{n} more enemy in sight',
+    moreEnemies: '{n} more enemies in sight',
     stoppedUnderFire: 'Army stopped: under enemy fire',
     stoppedFireAhead: 'Army stopped: enemy fire ahead',
     leftOutOne: '{n} unit has no way there',

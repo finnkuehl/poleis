@@ -62,6 +62,10 @@ export const militaryConfig = {
   // that is at most this many tiles farther than its shortest way up to the target. 1 = front
   // and flanks, but it never walks around to the far side; it closes up behind the others.
   armyFlankDetour: 1,
+  // An army sent at an enemy the player can see keeps lining up when more enemies come into
+  // sight, if the unit that notices them is at most this many tiles from the tapped enemy.
+  // Farther away (or on a normal march) the whole army stops.
+  armyAttackRadius: 3,
   // Units marching together can get in each other's way for good, pacing back and forth. The
   // march ends when all of them repeat the same positions for the third time; this is the longest
   // such cycle (in turns) that is noticed.

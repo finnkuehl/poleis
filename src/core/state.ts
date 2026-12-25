@@ -120,6 +120,11 @@ export interface MoveOrder {
    * the order was given. Only other ones stop the army. Missing = none (older saves).
    */
   shooters?: number[];
+  /**
+   * Group orders only: the army was sent at an enemy (unit or watchtower) the player could see.
+   * Such an army does not stop for further enemies near that tile. Missing = false (older saves).
+   */
+  attack?: true;
   /** Group orders only: a companion has already arrived (for the army's arrival message). */
   matesArrived?: true;
   /** Group orders only: the tiles (map index) at the end of the last turns, to notice loops. */

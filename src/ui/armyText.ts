@@ -107,6 +107,10 @@ export function groupOrderMessage(
     if (info.attackTarget && info.inPosition === 0) lines.push(en.army.noFreeSpot);
     else if (!info.moved) lines.push(en.army.alreadyThere);
   }
+  const more = group.spotted;
+  if (more > 0) {
+    lines.push(fill(more === 1 ? en.army.moreEnemiesOne : en.army.moreEnemies, { n: more }));
+  }
   return lines.length > 0 ? { text: lines.join('\n'), kind } : null;
 }
 

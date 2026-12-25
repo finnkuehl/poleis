@@ -90,6 +90,23 @@ function scenario(seed: number) {
   // Own units that stand around and do not march: the army walks through them.
   const extra: UnitId[] = ['spearman', 'settler', 'horseman'];
   for (let i = 0; i < seed % 7; i++) addUnit(s, extra[i % 3], take());
+  // Attacks on enemy units (half of those cases): a lookout keeps the target in view, and more
+  // enemies stand around it, out of everybody's sight, so the army only notices them on the way.
+  if (kind === 3 && seed % 8 === 3) {
+    const pick = (fits: (h: Hex) => boolean) => {
+      const found = free.filter(fits);
+      const h = found[Math.floor(rnd() * found.length)];
+      if (h) free.splice(free.indexOf(h), 1);
+      return h;
+    };
+    const lookout = pick((h) => distance(h, target) === 2);
+    if (lookout) addUnit(s, 'scout', lookout);
+    const unseen = (h: Hex) => s.units.every((u) => u.owner !== 0 || distance(u.hex, h) > 2);
+    for (let i = 0; i < 3; i++) {
+      const hidden = pick((h) => distance(h, target) <= 3 && unseen(h));
+      if (hidden) addUnit(s, 'archer', hidden, { owner: 1 });
+    }
+  }
   return { s, ids, target };
 }
 
@@ -109,6 +126,7 @@ function play(seed: number) {
     (s.units.some((u) => u.owner === 1 && hexEquals(u.hex, target)) ||
       s.buildings.some((b) => b.owner === 1 && hexEquals(b.hex, target)));
   let stopped = first.groupOutcome!.outcome !== 'underway';
+  let noticed = first.groupOutcome!.spotted > 0;
   for (let turn = 0; turn < 40 && state.units.some((u) => u.order); turn++) {
     // Nobody dies: only the walking matters here.
     for (const u of state.units) u.hp = UNITS[u.type].hp;
@@ -124,6 +142,7 @@ function play(seed: number) {
         problems.push(report.outcome);
       }
       if (report.outcome === 'enemySpotted') stopped = true;
+      if (report.outcome === 'moreEnemies') noticed = true;
     }
     problems.push(...broken(before, state));
   }
@@ -138,12 +157,16 @@ function play(seed: number) {
       if (again && distance(again, target) < distance(u.hex, target)) dropped = true;
     }
   }
-  // With a visible enemy target nobody ends farther away, however the march ended.
-  if (fight) {
+  // Further enemies noticed on the way can close the short way or take the free spots: an army
+  // that lines up on may then end one tile farther out than a unit started.
+  const slack = noticed ? 1 : 0;
+  // With a visible enemy target nobody ends farther away, however the march ended. Not where
+  // further enemies stopped the army in the middle of a way around an obstacle.
+  if (fight && !(seed % 8 === 3 && stopped)) {
     for (const id of first.groupOutcome!.ordered) {
       const u = unit(state, id);
       if (!u) continue;
-      const allowed = Math.max(farBefore.get(id)!, UNITS[u.type].range);
+      const allowed = Math.max(farBefore.get(id)!, UNITS[u.type].range) + slack;
       if (distance(u.hex, target) > allowed) problems.push(`farther ${u.type} ${id}`);
     }
   }
@@ -153,11 +176,11 @@ function play(seed: number) {
       const u = unit(state, id);
       if (!u || hexEquals(u.hex, target)) continue;
       // An archer standing next to the target may step back to its range.
-      const allowed = Math.max(farBefore.get(id)!, UNITS[u.type].range);
+      const allowed = Math.max(farBefore.get(id)!, UNITS[u.type].range) + slack;
       if (distance(u.hex, target) > allowed) problems.push(`retreat of ${u.type} ${id}`);
     }
   }
-  return { problems, refused: false, stopped, dropped };
+  return { problems, refused: false, stopped, dropped, noticed };
 }
 
 describe('army fuzz', () => {
@@ -168,11 +191,13 @@ describe('army fuzz', () => {
       const failed: { seed: number; problems: string[] }[] = [];
       let refused = 0;
       let stopped = 0;
+      let noticed = 0;
       const dropped: number[] = [];
       for (let seed = 1; seed <= CASES; seed++) {
         const result = play(seed);
         if (result.refused) refused++;
         if (result.stopped) stopped++;
+        if (result.noticed) noticed++;
         if (result.dropped) dropped.push(seed);
         if (result.problems.length > 0) failed.push({ seed, problems: result.problems });
       }
@@ -181,12 +206,15 @@ describe('army fuzz', () => {
           count: CASES,
           refused,
           stopped,
+          noticed,
           failed: failed.length,
           first: failed.slice(0, 15),
           dropped,
         });
       }
       expect(failed).toEqual([]);
+      // Some armies line up while they discover more enemies.
+      expect(noticed).toBeGreaterThan(0);
       // Known rest: a mate can free a closer tile after a unit has arrived and has no order left.
       expect(dropped.length).toBeLessThanOrEqual(CASES / 1000);
     },

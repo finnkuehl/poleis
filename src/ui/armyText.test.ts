@@ -34,11 +34,13 @@ describe('groupOrderMessage', () => {
     outcome: GroupOutcome['outcome'],
     leftOut: number[] = [],
     blocked: number[] = [],
+    spotted = 0,
   ): Parameters<typeof groupOrderMessage>[0] => ({
     outcome,
     ordered: [1, 2, 3],
     leftOut,
     blocked,
+    spotted,
   });
   const info = { turns: 2, guess: false, attackTarget: false, inPosition: 0, moved: true };
   const text = (
@@ -52,6 +54,20 @@ describe('groupOrderMessage', () => {
       kind: 'info',
     });
     expect(text(group('underway'), { guess: true })).toBe('Army of 3 on its way – about 2 turns');
+  });
+
+  it('adds the further enemies an attacking army noticed', () => {
+    const more = (n: number) => group('underway', [], [], n);
+    const at = { attackTarget: true, inPosition: 1 };
+    expect(text(more(1), at)).toBe(
+      '1 of 3 units in position. Tap a unit to attack.\n1 more enemy in sight',
+    );
+    expect(groupOrderMessage(more(2), info)).toEqual({
+      text: 'Army of 3 on its way – arrives in 2 turns\n2 more enemies in sight',
+      kind: 'info',
+    });
+    // Also when there is no other text.
+    expect(text(group('arrived', [], [], 2), { turns: 0 })).toBe('2 more enemies in sight');
   });
 
   it('says why it stopped', () => {
