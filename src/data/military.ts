@@ -24,6 +24,10 @@ export const militaryConfig = {
   fogStepCost: 1,
   // No single step costs less than this, even with a road.
   minStepCost: 0.5,
+  // Route planning only, units never pay it: walking through own units counts this much extra per
+  // crossing, so that of two equally long ways the one over free tiles is taken. Keep it far below
+  // any real step cost. (1/1024, because computers add such fractions without rounding errors.)
+  leapTieCost: 1 / 1024,
   // Combat damage = share of attack power x attack x this factor.
   damageFactor: 4.5,
   // Defense multiplier for a unit standing on a city center.

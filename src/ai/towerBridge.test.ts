@@ -11,8 +11,12 @@ import { buildContext } from './context';
 import { unitCandidates } from './units';
 
 /** Land on both sides of a one-tile bridge at column 6 (row 1); the enemy tower stands on it. */
-function bridgeWorld(): GameState {
-  const s = makeTestState(['pppppoppppppp', 'ppppppppppppp', 'pppppoppppppp']);
+function bridgeWorld(
+  rows = ['pppppoppppppp', 'ppppppppppppp', 'pppppoppppppp'],
+  tower = at(5, 1),
+  enemyCity = at(12, 1),
+): GameState {
+  const s = makeTestState(rows);
   s.players[0].civ = 'sparta';
   s.players.push({
     id: 1,
@@ -27,8 +31,8 @@ function bridgeWorld(): GameState {
   });
   s.turn = aiConfig.peaceUntilTurn + 5;
   addCity(s, at(0, 1), { radius: 1 });
-  addCity(s, at(12, 1), { owner: 1, radius: 1 });
-  addBuilding(s, 'borderTower', at(5, 1), 1);
+  addCity(s, enemyCity, { owner: 1, radius: 1 });
+  addBuilding(s, 'borderTower', tower, 1);
   for (const [c, r] of [
     [1, 0],
     [1, 1],
@@ -68,5 +72,24 @@ describe('AI army and a tower on a land bridge', () => {
     );
     expect(attacks.length).toBeGreaterThan(0);
     expect(applyAction(next, attacks[0].action!).ok).toBe(true);
+  });
+});
+
+describe('AI army, a long bridge and an own unit standing on it', () => {
+  /** Columns 5 to 11 are a one-tile bridge; the enemy tower stands at its far end. */
+  function longBridge(): GameState {
+    const water = 'pppppooooooopppppp';
+    const s = bridgeWorld([water, 'p'.repeat(18), water], at(11, 1), at(16, 1));
+    // A wounded unit that stays where it is.
+    addUnit(s, 'hoplite', at(6, 1));
+    s.units[s.units.length - 1].hp = 3;
+    return s;
+  }
+
+  it('still marches on the tower', () => {
+    const marches = unitCandidates(buildContext(longBridge(), 0)).filter(
+      (c) => c.action?.type === 'setOrder' && c.reason.includes('watchtower'),
+    );
+    expect(marches.length).toBeGreaterThan(0);
   });
 });

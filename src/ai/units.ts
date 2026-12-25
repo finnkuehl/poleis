@@ -15,6 +15,7 @@ import {
   planMoveOrder,
   reachableTiles,
   stepCost,
+  withOwnUnits,
   type CombatPreview,
   type OrderPlan,
 } from '../core/rules';
@@ -653,11 +654,13 @@ function towerApproach(view: View, u: Unit, to: Hex): Hex | null {
   );
   if (towers.length === 0) return null;
   const towerAt = (h: Hex): boolean => towers.some((b) => hexEquals(b.hex, h));
+  // Own units are no walls here: the way is free again once they move on (or is walked through).
+  const through = withOwnUnits(state, u);
   const found = findPath(
     u.hex,
     to,
     (a, b) => {
-      if (!towerAt(b)) return stepCost(state, u, a, b);
+      if (!towerAt(b)) return stepCost(state, u, a, b, through);
       const terrain = terrainAt(state.map, b);
       return terrain ? TERRAIN[terrain].moveCost : null;
     },

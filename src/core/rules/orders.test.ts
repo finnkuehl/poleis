@@ -413,6 +413,28 @@ describe('walking through own units on an order', () => {
     expect(plan.stops.map((x) => x.hex)).toEqual([at(2, 1), at(4, 1), at(6, 1), at(8, 1)]);
   });
 
+  it.each([
+    [at(0, 2), at(1, 0), at(3, 0)],
+    [at(0, 1), at(2, 0), at(4, 0)],
+  ])('takes free tiles over walking through an own unit at the same cost', (from, friend, to) => {
+    const s = richState(Array<string>(3).fill('ppppppp'));
+    const id = addUnit(s, 'spearman', from);
+    addUnit(s, 'hoplite', friend);
+    let state = act(s, { type: 'setOrder', unitId: id, to });
+    state = act(state, { type: 'endTurn' });
+    expect(unitOf(state, id).hex).toEqual(to);
+  });
+
+  it('still walks through an own unit where that is really shorter', () => {
+    const s = richState([PASS, PASS, PASS]);
+    const id = addUnit(s, 'spearman', at(0, 1));
+    addUnit(s, 'spearman', at(1, 1));
+    const planned = planMoveOrder(s, id, at(2, 1));
+    expect(planned.ok && planned.plan.path).toEqual([at(0, 1), at(1, 1), at(2, 1)]);
+    const state = act(s, { type: 'setOrder', unitId: id, to: at(2, 1) });
+    expect(unitOf(state, id).hex).toEqual(at(2, 1));
+  });
+
   it('with too few points left it waits and leaps next turn', () => {
     const { s, id } = inPass([2]);
     // One step, then 1 point left: not enough for the leap (cost 2).

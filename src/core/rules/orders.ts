@@ -206,7 +206,7 @@ function routeCost(
 
 /**
  * The leaps over own units for route planning (those not in `hidden`), with the fire zone
- * surcharge per tile. Undefined if there is nothing to leap over.
+ * surcharge per tile and the tie-breaker `leapTieCost` per leap. Undefined if there is nothing to leap over.
  */
 function routeLeaps(
   state: GameState,
@@ -238,7 +238,8 @@ function routeLeaps(
     if (!leaps) {
       leaps = leapsFrom(state, unit, from, held, real).map((leap) => ({
         path: leap.path,
-        cost: leap.cost + surcharge(leap.path),
+        // Planning only: of two equally cheap ways the one over free tiles wins.
+        cost: leap.cost + surcharge(leap.path) + militaryConfig.leapTieCost,
       }));
       known.set(index, leaps);
     }
