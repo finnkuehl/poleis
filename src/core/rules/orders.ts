@@ -197,7 +197,9 @@ function spreadPath(
  * The spot of a group member around a taken target: the free tile nearest to the target whose
  * route is at most `armyFlankDetour` tiles longer than the unit's shortest way up to the target.
  * That way it closes up behind its companions instead of wandering around the target; the best
- * spot may be the tile it stands on. Returns the path, or null if there is no way at all.
+ * spot may be the tile it stands on. `standoff` > 1 (ranged units facing something to fight):
+ * the search starts that far from the target and only takes a nearer tile if there is no other.
+ * Returns the path, or null if there is no way at all.
  */
 function groupSpotPath(
   state: GameState,
@@ -206,6 +208,7 @@ function groupSpotPath(
   hidden: ReadonlySet<number>,
   knownOnly: boolean,
   shooters: readonly Building[],
+  standoff: number,
 ): Hex[] | null {
   const steps = (h: Hex, ignored: ReadonlySet<number>) => {
     // The unit's own tile is a fine spot as well: it simply stays there.
@@ -213,8 +216,8 @@ function groupSpotPath(
     if (!standable(state, unit, h, ignored)) return null;
     return pathTo(state, unit, h, ignored, knownOnly, shooters);
   };
-  // The yardstick: the shortest way to any tile next to the target if the own units standing
-  // around the target were not there. Obstacles farther away count for both, so long ways
+  // The yardstick: the shortest way to any tile of the ring around the target if the own units
+  // standing around it were not there. Obstacles farther away count for both, so long ways
   // around water, mountains or waiting units are not taken for wandering.
   const front = new Set(hidden);
   for (const u of state.units) {
@@ -222,34 +225,77 @@ function groupSpotPath(
       front.add(u.id);
     }
   }
-  let approach = Infinity;
-  for (const h of ring(to, 1)) {
-    const found = steps(h, front);
-    if (found) approach = Math.min(approach, found.path.length - 1);
-  }
-  const limit = approach + militaryConfig.armyFlankDetour;
+  const approachTo = (r: number) => {
+    let shortest = Infinity;
+    for (const h of ring(to, r)) {
+      const found = steps(h, front);
+      if (found) shortest = Math.min(shortest, found.path.length - 1);
+    }
+    return shortest;
+  };
   const keepOutOfFire = !inFireRange(shooters, to);
+  /** The best tile of the first of these rings that has one within the limit. */
+  const search = (radii: readonly number[], approach: number): Hex[] | null => {
+    const limit = approach + militaryConfig.armyFlankDetour;
+    for (const r of radii) {
+      let best: { path: Hex[]; cost: number; index: number } | null = null;
+      for (const h of ring(to, r)) {
+        const here = hexEquals(h, unit.hex);
+        // A unit with no way towards the target at all has not arrived just by standing still.
+        if (here && approach === Infinity) continue;
+        if (
+          !here &&
+          (distance(unit.hex, h) > limit || (keepOutOfFire && inFireRange(shooters, h)))
+        ) {
+          continue;
+        }
+        const found = steps(h, hidden);
+        if (!found || found.path.length - 1 > limit) continue;
+        const index = tileIndex(state.map, h);
+        if (!best || found.cost < best.cost || (found.cost === best.cost && index < best.index)) {
+          best = { path: found.path, cost: found.cost, index };
+        }
+      }
+      if (best) return best.path;
+    }
+    return null;
+  };
   // Farther out than a single unit looks: a long column queues up behind its front.
   const radius = militaryConfig.spreadRadius + militaryConfig.armyMaxSpread;
-  for (let r = 1; r <= radius; r++) {
-    let best: { path: Hex[]; cost: number; index: number } | null = null;
-    for (const h of ring(to, r)) {
-      const here = hexEquals(h, unit.hex);
-      // A unit with no way towards the target at all has not arrived just by standing still.
-      if (here && approach === Infinity) continue;
-      if (!here && (distance(unit.hex, h) > limit || (keepOutOfFire && inFireRange(shooters, h)))) {
-        continue;
-      }
-      const found = steps(h, hidden);
-      if (!found || found.path.length - 1 > limit) continue;
-      const index = tileIndex(state.map, h);
-      if (!best || found.cost < best.cost || (found.cost === best.cost && index < best.index)) {
-        best = { path: found.path, cost: found.cost, index };
-      }
-    }
-    if (best) return best.path;
+  const all = Array.from({ length: radius }, (_, i) => i + 1);
+  const outer = all.slice(standoff - 1);
+  const nearer = all.slice(0, standoff - 1).reverse();
+  if (standoff > 1) {
+    const approach = approachTo(standoff);
+    const found = approach < Infinity ? search(outer, approach) : null;
+    if (found) return found;
   }
-  return null;
+  const approach = approachTo(1);
+  return (nearer.length > 0 ? search(nearer, approach) : null) ?? search(outer, approach);
+}
+
+/**
+ * Is there something to fight on the tile: an enemy unit the player can see, an enemy watchtower
+ * or an enemy city center?
+ */
+function isEnemyTarget(
+  state: GameState,
+  unit: Unit,
+  to: Hex,
+  hidden: ReadonlySet<number>,
+): boolean {
+  return (
+    state.units.some(
+      (u) =>
+        u.owner !== unit.owner && u.aboard === null && !hidden.has(u.id) && hexEquals(u.hex, to),
+    ) ||
+    state.buildings.some(
+      (b) =>
+        b.owner !== unit.owner &&
+        (b.type === 'borderTower' || b.type === 'cityCenter') &&
+        hexEquals(b.hex, to),
+    )
+  );
 }
 
 /**
@@ -293,8 +339,18 @@ function findOrderPath(
       group !== undefined &&
       (enemyTowerAt(state, unit.owner, to) || leavesCityToOthers(state, unit, to, group.mates));
     if (occupant || takenForGroup) {
-      const pick = group ? groupSpotPath : spreadPath;
-      const spread = pick(state, unit, to, hidden, knownOnly, shooters);
+      // Ranged units keep their distance from something to fight.
+      const spread = group
+        ? groupSpotPath(
+            state,
+            unit,
+            to,
+            hidden,
+            knownOnly,
+            shooters,
+            isEnemyTarget(state, unit, to, hidden) ? Math.max(1, UNITS[unit.type].range) : 1,
+          )
+        : spreadPath(state, unit, to, hidden, knownOnly, shooters);
       return spread
         ? { ok: true, path: spread }
         : { ok: false, error: { code: 'destinationOccupied' } };
@@ -306,7 +362,7 @@ function findOrderPath(
 
 /**
  * An enemy city center as the target of a group: units that cannot capture (scouts, settlers)
- * stay next to it, so they do not take the place of a companion that can.
+ * stay next to it, and ranged units stay back if a melee unit can take it.
  */
 function leavesCityToOthers(
   state: GameState,
@@ -314,11 +370,21 @@ function leavesCityToOthers(
   to: Hex,
   mates: ReadonlySet<number>,
 ): boolean {
-  if (UNITS[unit.type].canCapture) return false;
+  const def = UNITS[unit.type];
+  if (def.canCapture && def.range <= 1) return false;
   const enemyCity = state.buildings.some(
     (b) => b.type === 'cityCenter' && b.owner !== unit.owner && hexEquals(b.hex, to),
   );
-  return enemyCity && state.units.some((u) => mates.has(u.id) && UNITS[u.type].canCapture);
+  return (
+    enemyCity &&
+    state.units.some(
+      (u) =>
+        mates.has(u.id) &&
+        UNITS[u.type].canCapture &&
+        // A ranged unit only makes way for a melee one.
+        (!def.canCapture || UNITS[u.type].range <= 1),
+    )
+  );
 }
 
 /** Ids of the other own units that march with this unit right now. */

@@ -67,11 +67,13 @@ describe('closing up around a target', () => {
     ];
     const ids = army.map(([t, c, r]) => addUnit(s, t, at(c, r)));
     const { state, first } = play(s, ids, target, 2);
-    // Only the rear two still have an open spot next to the enemy to go to, on the near flank.
-    expect(first.units.filter((u) => u.order).length).toBeLessThanOrEqual(2);
+    // Only the units still moving to a spot on the near flank have an order left.
+    expect(first.units.filter((u) => u.order).length).toBeLessThanOrEqual(3);
     expect(state.units.filter((u) => u.order)).toEqual([]);
     ids.forEach((id, i) => {
-      const before = distance(at(army[i][1], army[i][2]), target);
+      // Archers may step back to their range of 2.
+      const range = army[i][0] === 'archer' ? 2 : 0;
+      const before = Math.max(range, distance(at(army[i][1], army[i][2]), target));
       expect(distance(unitOf(state, id).hex, target)).toBeLessThanOrEqual(before);
     });
   });
@@ -110,7 +112,72 @@ describe('closing up around a target', () => {
   });
 });
 
+describe('ranged units keep their distance', () => {
+  const open = [ROW, ROW, ROW, ROW, ROW, ROW, ROW];
+  const target = at(9, 3);
+
+  /** Two archers in front, hoplites behind them, then orders until everybody is done. */
+  function attack(s: GameState) {
+    const ids = [
+      addUnit(s, 'archer', at(7, 3)),
+      addUnit(s, 'archer', at(7, 2)),
+      addUnit(s, 'hoplite', at(6, 3)),
+      addUnit(s, 'hoplite', at(6, 2)),
+      addUnit(s, 'hoplite', at(6, 4)),
+    ];
+    const { state } = play(s, ids, target, 4);
+    expect(state.units.filter((u) => u.order)).toEqual([]);
+    return ids.map((id) => distance(unitOf(state, id).hex, target));
+  }
+
+  it('at an enemy unit: archers at 2, hoplites at 1', () => {
+    const s = setup(open);
+    addUnit(s, 'hoplite', target, { owner: 1 });
+    expect(attack(s)).toEqual([2, 2, 1, 1, 1]);
+  });
+
+  it('at a garrisoned enemy city center', () => {
+    const s = setup(open);
+    addCity(s, target, { owner: 1, radius: 0 });
+    addUnit(s, 'hoplite', target, { owner: 1 });
+    expect(attack(s)).toEqual([2, 2, 1, 1, 1]);
+  });
+
+  it('at an empty enemy city center: a hoplite takes it, not the nearer archer', () => {
+    const s = setup(open);
+    addCity(s, target, { owner: 1, radius: 0 });
+    const archer = addUnit(s, 'archer', at(8, 3));
+    const hoplite = addUnit(s, 'hoplite', at(7, 3));
+    const { state } = play(s, [archer, hoplite], target, 1);
+    expect(unitOf(state, hoplite).hex).toEqual(target);
+    expect(distance(unitOf(state, archer).hex, target)).toBe(2);
+  });
+
+  it('in a narrow pass: the archer in front lets the hoplite past only if it can', () => {
+    const wall = 'm'.repeat(16);
+    const s = setup([wall, ROW, wall, ROW]);
+    addUnit(s, 'hoplite', at(10, 1), { owner: 1 });
+    const hoplite = addUnit(s, 'hoplite', at(7, 1));
+    const archer = addUnit(s, 'archer', at(8, 1));
+    const { state } = play(s, [hoplite, archer], at(10, 1), 3);
+    expect(state.units.filter((u) => u.order)).toEqual([]);
+    // Nobody can pass in a corridor: the archer holds its range, the hoplite waits behind.
+    expect(unitOf(state, archer).hex).toEqual(at(8, 1));
+    expect(unitOf(state, hoplite).hex).toEqual(at(7, 1));
+  });
+
+  it('onto a free tile the types behave alike', () => {
+    const s = setup(open);
+    const ids = [addUnit(s, 'archer', at(7, 3)), addUnit(s, 'archer', at(6, 3))];
+    const { state } = play(s, ids, target, 4);
+    expect(ids.map((id) => distance(unitOf(state, id).hex, target)).sort()).toEqual([0, 1]);
+  });
+});
+
 describe('every group order ends', () => {
+  /** An archer standing next to the target may step back to its range. */
+  const rangeOf = (s: GameState, id: number) => (unitOf(s, id).type === 'archer' ? 2 : 0);
+
   /** Small deterministic random numbers for the test maps. */
   const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 
@@ -149,7 +216,11 @@ describe('every group order ends', () => {
       for (const id of alive(state, ids)) {
         const hex = unitOf(state, id).hex;
         if (!hexEquals(hex, target)) {
-          expect({ seed, id, farther: distance(hex, target) > before.get(id)! }).toEqual({
+          expect({
+            seed,
+            id,
+            farther: distance(hex, target) > Math.max(before.get(id)!, rangeOf(state, id)),
+          }).toEqual({
             seed,
             id,
             farther: false,

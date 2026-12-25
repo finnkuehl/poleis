@@ -1215,7 +1215,8 @@ export async function createGame(
     for (const u of ownUnits()) {
       if (!group.ordered.includes(u.id)) continue;
       if (!u.order) {
-        if (!group.blocked.includes(u.id) && distance(u.hex, hex) <= 1) inPosition++;
+        const inRange = distance(u.hex, hex) <= UNITS[u.type].range;
+        if (!group.blocked.includes(u.id) && inRange) inPosition++;
         continue;
       }
       const planned = planMoveOrder(state, u.id, u.order.to);

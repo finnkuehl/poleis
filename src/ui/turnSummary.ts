@@ -101,8 +101,8 @@ function spawnedLines(report: TurnReport, spawned: readonly UnitId[]): SummaryLi
 }
 
 /**
- * One line per army that arrived or stopped together; for single units one line per outcome: a single unit
- * by name, several as a count.
+ * One line per army that arrived or stopped together; for single units one line per outcome:
+ * a single unit by name, several as a count.
  */
 function orderLines(orders: readonly OrderReport[]): SummaryLine[] {
   const armies: SummaryLine[] = [];
