@@ -280,7 +280,7 @@ export const en = {
     panelEnemy: 'Capturing {city} – defeat it this turn, or the city is lost',
     /** Added to the attack result against a capturing unit. */
     stopped: 'The capture of {city} is stopped.',
-    continues: 'It is still capturing {city}.',
+    continues: 'The {unit} is still capturing {city}.',
     /** Notice at the start of the turn of the player whose city is being captured. */
     noticeTitle: '{civ} is capturing {city}!',
     noticeLine: 'Defeat the {unit} on it this turn, or the city is lost.',

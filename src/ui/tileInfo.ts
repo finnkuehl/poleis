@@ -508,16 +508,17 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         ),
       );
       const status = unitStatus(o.unit, o.hasTargets ?? false);
-      const statusText = o.order
-        ? onTheWayText(o.order.turns, o.order.guess)
-        : unitStatusText(status);
-      const tone = o.order || (status !== 'done' && status !== 'fresh') ? 'ok' : 'neutral';
+      // A capturing unit has to stay where it is, so that replaces "Ready".
+      const statusText = o.capturing
+        ? capturePanelText(o.capturing, true)
+        : o.order
+          ? onTheWayText(o.order.turns, o.order.guess)
+          : unitStatusText(status);
+      const waits = status === 'done' || status === 'fresh';
+      const tone = o.capturing || o.order || !waits ? 'ok' : 'neutral';
       const row = el('p', `tile-info__status is-${tone}`);
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
       nodes.push(row);
-      if (o.capturing) {
-        nodes.push(el('p', 'tile-info__line', capturePanelText(o.capturing, true)));
-      }
       if (o.legend) nodes.push(el('p', 'tile-info__legend', o.legend));
       if (o.order) {
         const stop = button('btn btn--secondary unit-stop', en.orders.stop);

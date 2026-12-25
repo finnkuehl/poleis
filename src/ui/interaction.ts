@@ -651,9 +651,7 @@ export async function createGame(
       renderer.selectTile(city.center);
       showPanel();
     }
-    renderer.centerOn(city.center);
-    // Moves again only if the city is hidden under the panel.
-    centerAbovePanel(city.center);
+    centerAbovePanel(city.center, true);
   }
 
   let autosaveFailureShown = false;
@@ -1268,7 +1266,7 @@ export async function createGame(
       let message = formatAttacked(en.units[attacker.type], preview);
       if (threat) {
         const stopped = !state.units.some((u) => u.id === defender.id);
-        message += `\n${captureAttackText(cityName(threat.city.nameIndex), stopped)}`;
+        message += `\n${captureAttackText(cityName(threat.city.nameIndex), defender.type, stopped)}`;
       }
       afterUnitAction(attacker.id, message, 'info', true);
     } else {
@@ -1535,9 +1533,9 @@ export async function createGame(
    * bottom bar) or hidden under / right next to an open panel. Otherwise the map stays still.
    * If it has to move, the hex goes to the free area above (or, on wide screens, beside) the panel.
    * On short landscape screens the panel is a full-height strip on the right: the hex goes to the
-   * free area to its left.
+   * free area to its left. `always` moves the camera also when the hex is visible already.
    */
-  function centerAbovePanel(hex: Hex): void {
+  function centerAbovePanel(hex: Hex, always = false): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const rectOf = (e: Element | null): Rect | null => {
@@ -1554,6 +1552,7 @@ export async function createGame(
       .map(rectOf)
       .filter((r): r is Rect => r !== null);
     if (
+      !always &&
       !needsCentering(renderer.hexToScreen(hex), free, sheets, cameraConfig.keepVisibleMarginPx)
     ) {
       return;

@@ -25,9 +25,12 @@ export function capturePanelText(city: string, own: boolean): string {
   return fill(own ? en.capture.panelOwn : en.capture.panelEnemy, { city });
 }
 
-/** Added to the attack result: did the attack on the capturing unit stop the capture? */
-export function captureAttackText(city: string, stopped: boolean): string {
-  return fill(stopped ? en.capture.stopped : en.capture.continues, { city });
+/** Added to the attack result: did the attack on the capturing `unit` stop the capture? */
+export function captureAttackText(city: string, unit: UnitId, stopped: boolean): string {
+  return fill(stopped ? en.capture.stopped : en.capture.continues, {
+    city,
+    unit: inSentence(unit),
+  });
 }
 
 /** One own city that is being captured. */

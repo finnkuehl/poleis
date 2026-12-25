@@ -53,8 +53,10 @@ describe('capture texts', () => {
     );
   });
   it('reports the result of an attack on the capturer', () => {
-    expect(captureAttackText('Argos', true)).toBe('The capture of Argos is stopped.');
-    expect(captureAttackText('Argos', false)).toBe('It is still capturing Argos.');
+    expect(captureAttackText('Argos', 'spearman', true)).toBe('The capture of Argos is stopped.');
+    expect(captureAttackText('Argos', 'spearman', false)).toBe(
+      'The spearman is still capturing Argos.',
+    );
   });
   it('words the unit panel line for both sides', () => {
     expect(capturePanelText('Argos', true)).toBe(
