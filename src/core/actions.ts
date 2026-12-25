@@ -42,6 +42,7 @@ import {
   scaleGoods,
   setMoveOrder,
   setGroupMoveOrder,
+  setGuard,
   endGroupOrders,
   type GroupOutcome,
   type OrderOutcome,
@@ -65,6 +66,7 @@ export type Action =
   | { type: 'cancelOrder'; unitId: number }
   | { type: 'setGroupOrder'; unitIds: number[]; to: Hex }
   | { type: 'cancelGroupOrder'; group: number }
+  | { type: 'setGuard'; unitId: number; on: boolean }
   | { type: 'attack'; unitId: number; targetId: number }
   | { type: 'attackTower'; unitId: number; buildingId: number }
   | { type: 'foundCity'; unitId: number }
@@ -256,6 +258,7 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       unit.hasMoved = true;
       unit.acted = true;
       unit.order = null;
+      delete unit.guard;
       updateCapturing(next, unit);
       return { ok: true, state: next };
     }
@@ -278,6 +281,10 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
     case 'cancelGroupOrder': {
       if (endGroupOrders(next, player, action.group) === 0) return fail({ code: 'notOwnUnit' });
       return { ok: true, state: next };
+    }
+    case 'setGuard': {
+      const error = setGuard(next, player, action.unitId, action.on);
+      return error ? fail(error) : { ok: true, state: next };
     }
     case 'attack': {
       const unit = next.units.find((u) => u.id === action.unitId);
@@ -305,6 +312,8 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
         endGroupOrders(next, target.owner, target.order.group);
       }
       target.order = null;
+      delete unit.guard;
+      delete target.guard;
       unit.hasMoved = true;
       unit.acted = true;
       unit.movesLeft = 0;
@@ -347,6 +356,7 @@ function applyActionInner(state: GameState, action: Action): ActionResult {
       else if (result.damage > 0) tower.hp = hp;
       unit.attacked = true;
       unit.order = null;
+      delete unit.guard;
       unit.hasMoved = true;
       unit.acted = true;
       unit.movesLeft = 0;

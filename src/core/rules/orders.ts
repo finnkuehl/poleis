@@ -655,6 +655,7 @@ function giveOrder(
   intoFire: boolean,
   group?: { group: number; around: Hex },
 ): void {
+  delete unit.guard;
   unit.order = {
     // The real destination (a free tile next to the target if a unit stands on it).
     to: plan.path[plan.path.length - 1],
@@ -718,7 +719,10 @@ export function setGroupMoveOrder(
   const group = state.nextId++;
   for (const { unit, plan } of plans) {
     if (plan.path.length > 1) giveOrder(state, unit, plan, intoFire, { group, around: to });
-    else unit.order = null;
+    else {
+      unit.order = null;
+      delete unit.guard;
+    }
   }
   const { reports, stopped } = walkGroup(state, player, group);
   const ordered = plans.map((p) => p.unit.id);

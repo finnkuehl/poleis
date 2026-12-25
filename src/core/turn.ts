@@ -15,6 +15,7 @@ import {
   pastTurnLimit,
 } from './rules/victory';
 import { runMoveOrders } from './rules/orders';
+import { wakeGuards } from './rules/guard';
 import { repairTowers } from './rules/defense';
 import { healAndResetUnits, runUpkeep, spawnUnits } from './rules/units';
 
@@ -64,6 +65,8 @@ export function endTurn(state: GameState): GameState {
   const spawned = spawnUnits(next, player);
   // Units with a move order continue walking.
   const orders = runMoveOrders(next, player);
+  // Guards with a new enemy in sight report back.
+  const woken = wakeGuards(next, player);
   // Then production, consumption, growth and taxes; the units eat last (after the residents).
   const eventsBefore = next.events.length;
   const report = runProduction(next, player);
@@ -81,6 +84,7 @@ export function endTurn(state: GameState): GameState {
   report.delta = delta;
   report.captured = captured;
   report.orders = orders;
+  report.woken = woken;
   next.lastReport = report;
   updateAllExplored(next);
   return next;
@@ -105,12 +109,12 @@ function markNewsSeen(state: GameState): void {
 
 /**
  * Settlers of the player who ends the turn: +1 idle turn when they have no order and neither
- * moved nor acted this turn; otherwise the counter is reset (a founding settler is gone anyway).
+ * moved nor acted this turn and are not on guard; otherwise the counter is reset (a founding settler is gone anyway).
  */
 function countIdleSettlers(state: GameState): void {
   for (const u of state.units) {
     if (u.owner !== state.currentPlayer || u.type !== 'settler') continue;
-    if (!u.order && !u.acted && !u.hasMoved && u.aboard === null)
+    if (!u.order && !u.guard && !u.acted && !u.hasMoved && u.aboard === null)
       u.idleTurns = (u.idleTurns ?? 0) + 1;
     else delete u.idleTurns;
   }

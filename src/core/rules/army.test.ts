@@ -347,3 +347,62 @@ describe('armyAround', () => {
     expect(armyAround(s, ship)).toEqual([]);
   });
 });
+
+describe('armyAround: clusters', () => {
+  it('chains from unit to unit, up to the maximum spread', () => {
+    const s = richState(OPEN);
+    const ids = [0, 2, 4, 5, 6, 8].map((c) => addUnit(s, 'spearman', at(c, 2)));
+    expect(armyAround(s, ids[0])).toEqual(ids.slice(0, 4));
+    expect(armyAround(s, ids[2])).toEqual(ids);
+  });
+
+  it('a gap or a unit on guard breaks the chain; a tapped guard is picked', () => {
+    const s = richState(OPEN);
+    const a = addUnit(s, 'spearman', at(0, 2));
+    const b = addUnit(s, 'spearman', at(2, 2));
+    const c = addUnit(s, 'spearman', at(4, 2));
+    addUnit(s, 'spearman', at(9, 2));
+    const guarded = act(s, { type: 'setGuard', unitId: b, on: true });
+    expect(armyAround(guarded, a)).toEqual([a]);
+    expect(armyAround(guarded, b)).toEqual([a, b, c]);
+  });
+
+  it('a unit on a group order picks exactly its group', () => {
+    const s = richState(OPEN);
+    const ids = army(s, ['spearman', 'scout']);
+    addUnit(s, 'spearman', at(0, 3));
+    const r = march(s, ids, at(12, 2)).state;
+    expect(armyAround(r, ids[0])).toEqual(ids);
+  });
+});
+
+describe('a shot kills a marching unit', () => {
+  /** Three spearmen marching; a tower of the passive enemy reaches the weak rear one. */
+  function ambush(intoFire: boolean) {
+    const s = richState([ROW, ROW, ROW, ROW, ROW]);
+    addPlayer1(s);
+    const ids = [0, 1, 2].map((c) => addUnit(s, 'spearman', at(c, 0)));
+    const started = march(s, ids, at(13, 0)).state;
+    unitOf(started, ids[0]).hp = 1;
+    if (intoFire) for (const id of ids) unitOf(started, id).order!.intoFire = true;
+    addBuilding(started, 'borderTower', at(1, 2), 1);
+    return { r: act(started, { type: 'endTurn' }), ids };
+  }
+
+  it('stops the whole army with one report', () => {
+    const { r, ids } = ambush(false);
+    expect(r.units.some((u) => u.id === ids[0])).toBe(false);
+    expect(unitOf(r, ids[1]).order).toBeNull();
+    expect(unitOf(r, ids[2]).order).toBeNull();
+    expect(r.lastReport!.orders).toHaveLength(1);
+    expect(r.lastReport!.orders[0]).toMatchObject({ outcome: 'underFire', units: 2 });
+  });
+
+  it('into fire on purpose: the others march on', () => {
+    const { r, ids } = ambush(true);
+    expect(r.units.some((u) => u.id === ids[0])).toBe(false);
+    expect(unitOf(r, ids[1]).order).not.toBeNull();
+    expect(unitOf(r, ids[2]).order).not.toBeNull();
+    expect(r.lastReport!.orders).toEqual([]);
+  });
+});

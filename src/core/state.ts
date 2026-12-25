@@ -146,6 +146,11 @@ export interface Unit {
    * Counted when its owner ends the turn. Missing = 0, so old saves need no migration.
    */
   idleTurns?: number;
+  /**
+   * The unit is on guard: it stays put until something happens. `seenEnemies` are the enemy
+   * units it already saw when it was told to; they do not wake it. Missing = not on guard.
+   */
+  guard?: { seenEnemies: number[] };
 }
 
 /** A unit ordered in a barracks; it appears at the start of the owner's next turn. */

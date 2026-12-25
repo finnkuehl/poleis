@@ -76,7 +76,16 @@ export function runDefense(state: GameState, player: PlayerId): void {
     target.hp -= damage;
     // A unit on a move order was hit: the order stops at the start of its turn (see walkOrder).
     if (target.order) target.order.shot = true;
+    // Being hit ends the guard duty.
+    delete target.guard;
     const killed = target.hp <= 0;
+    // A dead unit cannot tell anyone: its companions take the alarm, so the army still stops.
+    const group = target.order?.group;
+    if (killed && group !== undefined) {
+      for (const u of state.units) {
+        if (u.owner === target.owner && u.order?.group === group) u.order.shot = true;
+      }
+    }
     addEvent(state, {
       type: 'defenseShot',
       turn: state.turn,
