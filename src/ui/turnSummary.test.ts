@@ -86,12 +86,14 @@ describe('turnSummary', () => {
       },
     };
     expect(turnSummary(r, { spawnedUnits: ['spearman', 'settler'] })).toEqual([
-      { text: 'Spearman is ready', kind: 'info' },
-      { text: 'Settler is ready', kind: 'info' },
+      { text: 'Spearman has arrived – can act next turn', kind: 'info' },
+      { text: 'Settler has arrived – can act next turn', kind: 'info' },
     ]);
-    expect(turnSummary(r)).toEqual([{ text: '2 units are ready', kind: 'info' }]);
+    expect(turnSummary(r)).toEqual([
+      { text: '2 units have arrived – can act next turn', kind: 'info' },
+    ]);
     expect(turnSummary({ ...r, units: { ...r.units, spawned: 1 } })).toEqual([
-      { text: '1 unit is ready', kind: 'info' },
+      { text: '1 unit has arrived – can act next turn', kind: 'info' },
     ]);
   });
   it('reports hungry and lost units as errors', () => {
@@ -149,11 +151,25 @@ describe('turnSummary', () => {
       ],
     };
     expect(turnSummary(r)).toEqual([
-      { text: '1 unit is ready', kind: 'info' },
+      { text: '1 unit has arrived – can act next turn', kind: 'info' },
       { text: 'Scout arrived', kind: 'info' },
       { text: 'Spearman stopped: enemy in sight', kind: 'error' },
       { text: 'Settler stopped: the way is blocked', kind: 'error' },
       { text: 'You captured City!', kind: 'info' },
+    ]);
+  });
+  it('replaces "arrived" with a capture line for a unit that is now capturing', () => {
+    const r: TurnReport = {
+      ...report(),
+      orders: [
+        { unitId: 4, unitType: 'hoplite', outcome: 'arrived' },
+        { unitId: 5, unitType: 'archer', outcome: 'arrived' },
+      ],
+    };
+    const capturing = [{ unitId: 4, unitType: 'hoplite' as const, city: 'Argos' }];
+    expect(turnSummary(r, { capturing })).toEqual([
+      { text: 'Archer arrived', kind: 'info' },
+      { text: 'Hoplite is capturing Argos – keep it alive until your next turn', kind: 'info' },
     ]);
   });
   it('reports captured cities', () => {

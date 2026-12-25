@@ -46,6 +46,7 @@ import {
 } from './cityText';
 import { buildingIcon, goodIcon, goodText, ownerColor, unitIcon } from './art';
 import { button, el } from './dom';
+import { capturePanelText } from './captureText';
 import {
   aboardText,
   cargoText,
@@ -135,6 +136,8 @@ export interface UnitInfo {
   own: boolean;
   /** Own units: is there an attack target in reach (for the status line)? */
   hasTargets?: boolean;
+  /** Name of the city this unit is capturing (own unit, or an enemy on an own city). */
+  capturing?: string;
   /** Own selected unit with attack labels on the map: the one-line legend of those labels. */
   legend?: string;
   /**
@@ -508,10 +511,13 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
       const statusText = o.order
         ? onTheWayText(o.order.turns, o.order.guess)
         : unitStatusText(status);
-      const tone = o.order || status !== 'done' ? 'ok' : 'neutral';
+      const tone = o.order || (status !== 'done' && status !== 'fresh') ? 'ok' : 'neutral';
       const row = el('p', `tile-info__status is-${tone}`);
       row.append(el('span', 'status-dot'), document.createTextNode(statusText));
       nodes.push(row);
+      if (o.capturing) {
+        nodes.push(el('p', 'tile-info__line', capturePanelText(o.capturing, true)));
+      }
       if (o.legend) nodes.push(el('p', 'tile-info__legend', o.legend));
       if (o.order) {
         const stop = button('btn btn--secondary unit-stop', en.orders.stop);
@@ -519,6 +525,14 @@ export function createTileInfoPanel(root: HTMLElement, onClose: () => void): Til
         nodes.push(stop);
       }
     } else {
+      if (o.capturing) {
+        const row = el('p', 'tile-info__status is-problem');
+        row.append(
+          el('span', 'status-dot'),
+          document.createTextNode(capturePanelText(o.capturing, false)),
+        );
+        nodes.push(row);
+      }
       nodes.push(terrainLine(o.terrain));
     }
     if (o.own && o.aboard) {

@@ -2,6 +2,7 @@
 import type { CombatPreview } from '../core/rules/combat';
 import type { OrderReport } from '../core/rules/orders';
 import { missingGoods } from '../core/rules/goods';
+import { isFreshUnit } from '../core/rules/units';
 import type { Unit } from '../core/state';
 import {
   CITY_LEVELS,
@@ -29,14 +30,16 @@ export function unitStatLine(id: UnitId): string {
   ].join(' · ');
 }
 
-export type UnitStatus = 'ready' | 'canAttack' | 'done';
+export type UnitStatus = 'ready' | 'canAttack' | 'done' | 'fresh';
 
 /**
  * What an own unit can still do this turn: move (moves left), attack (range, no attack yet and
  * at least one target in reach: `hasTargets`).
  * "Ready" = can still move; "Can still attack" = out of moves but may attack; else done.
+ * "Fresh" = appeared this turn and cannot act yet.
  */
 export function unitStatus(unit: Unit, hasTargets: boolean): UnitStatus {
+  if (isFreshUnit(unit)) return 'fresh';
   const def = UNITS[unit.type];
   const canMove = !unit.attacked && unit.movesLeft > 0;
   const canAttack = !unit.attacked && def.range > 0 && hasTargets;
@@ -50,6 +53,7 @@ export function unitStatusText(status: UnitStatus): string {
     ready: en.unitText.statusReady,
     canAttack: en.unitText.statusCanAttack,
     done: en.unitText.statusDone,
+    fresh: en.unitText.statusFresh,
   }[status];
 }
 

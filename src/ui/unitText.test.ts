@@ -15,6 +15,7 @@ import {
   trainOptions,
   unitStatLine,
   unitStatus,
+  unitStatusText,
   upkeepText,
 } from './unitText';
 
@@ -57,7 +58,12 @@ describe('unitStatus', () => {
   it('is done without moves and without targets', () =>
     expect(unitStatus(unit({ movesLeft: 0, acted: true }), false)).toBe('done'));
   it('is done after an attack', () =>
-    expect(unitStatus(unit({ attacked: true, movesLeft: 1 }), true)).toBe('done'));
+    expect(unitStatus(unit({ attacked: true, acted: true, movesLeft: 1 }), true)).toBe('done'));
+  it('is fresh right after training', () => {
+    const fresh = unit({ movesLeft: 0, hasMoved: true, attacked: true });
+    expect(unitStatus(fresh, true)).toBe('fresh');
+    expect(unitStatusText('fresh')).toBe('Just trained – can act next turn');
+  });
   it('is done without moves when it cannot attack', () =>
     expect(unitStatus(unit({ type: 'settler', movesLeft: 0 }), true)).toBe('done'));
 });
