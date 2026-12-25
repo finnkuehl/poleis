@@ -91,7 +91,7 @@ describe('army review repros', () => {
     ]);
     expect(applyAction(s, { type: 'setGroupOrder', unitIds: ids, to: at(9, 1) })).toEqual({
       ok: false,
-      error: { code: 'destinationOccupied' },
+      error: { code: 'noPath' },
     });
   });
 
@@ -106,7 +106,7 @@ describe('army review repros', () => {
     ]);
     expect(applyAction(s, { type: 'setGroupOrder', unitIds: ids, to: at(13, 3) })).toEqual({
       ok: false,
-      error: { code: 'destinationOccupied' },
+      error: { code: 'noPath' },
     });
   });
 
@@ -199,5 +199,74 @@ describe('army review repros', () => {
       [ids[1], 'blocked', false],
       [ids[1], 'arrived', true],
     ]);
+  });
+
+  it('A: a detour tile never counts as the destination', () => {
+    const wall = 'm'.repeat(13);
+    const s = setup([wall, 'ppppfppppppmm', 'mmmmpmmmmmmmm', wall, 'p'.repeat(13)]);
+    addBuilding(s, 'borderTower', at(10, 1), 1);
+    const ids = units(s, 'spearman', [
+      [3, 1],
+      [2, 1],
+    ]);
+    let r = march(s, ids, at(10, 1)).state;
+    for (let i = 0; i < 12; i++) {
+      for (const u of r.units) u.hp = 10;
+      r = endTurn(r);
+    }
+    expect(r.units.filter((u) => u.order)).toEqual([]);
+    // Both queue up in the corridor in front of the tower; nobody is left in the side pocket.
+    expect(ids.map((id) => unitOf(r, id).hex)).toEqual([at(9, 1), at(8, 1)]);
+  });
+
+  it('A: a blocked march does not walk back and call that arrived', () => {
+    const wall = 'm'.repeat(16);
+    const row = 'p'.repeat(14) + 'mm';
+    const s = setup([wall, row, wall, 'p'.repeat(16)]);
+    addUnit(s, 'hoplite', at(12, 1), { owner: 1 });
+    addUnit(s, 'scout', at(11, 1));
+    addUnit(s, 'settler', at(7, 1));
+    const id = addUnit(s, 'spearman', at(6, 1));
+    const first = applyAction(s, { type: 'setGroupOrder', unitIds: [id], to: at(12, 1) });
+    const r = first.ok ? first.state : s;
+    expect(distance(unitOf(r, id).hex, at(12, 1))).toBeLessThanOrEqual(6);
+  });
+
+  it('B: the loop guard only compares turns without a gap', () => {
+    const s = setup(
+      [
+        'pmppfppppmppp',
+        'pppmpmppmpppp',
+        'ppmpppppppmmp',
+        'pppppmppmmpmp',
+        'pmppppmppmppp',
+        'mppppppmppmpm',
+        'fpppppmpppmpp',
+        'pmmpppmppmpmp',
+      ],
+      at(5, 7),
+    );
+    addBuilding(s, 'borderTower', at(10, 4), 1);
+    // A second city, so that taking the first one does not end the game.
+    addCity(s, at(0, 0), { owner: 1, radius: 0 });
+    const ids = [
+      addUnit(s, 'spearman', at(11, 6)),
+      ...units(s, 'spearman', [
+        [9, 6],
+        [9, 5],
+      ]),
+      addUnit(s, 'hoplite', at(12, 4)),
+      addUnit(s, 'archer', at(11, 4)),
+    ];
+    let r = march(s, ids, at(5, 7)).state;
+    for (let i = 0; i < 30 && !r.result && r.units.some((u) => u.order); i++) {
+      for (const u of r.units) u.hp = u.type === 'hoplite' ? 12 : 8;
+      const marching = r.units.filter((u) => u.order).length;
+      r = endTurn(r);
+      const open = r.units.filter((u) => u.order);
+      // After an arrival the loop guard has no turns left to compare with.
+      if (open.length < marching) expect(open.filter((u) => u.order!.trail)).toEqual([]);
+    }
+    for (const id of ids) expect(distance(unitOf(r, id).hex, at(5, 7))).toBeLessThanOrEqual(2);
   });
 });

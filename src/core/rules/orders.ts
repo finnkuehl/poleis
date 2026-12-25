@@ -294,8 +294,6 @@ function groupSpotPath(
       let best: { hex: Hex; cost: number; index: number } | null = null;
       for (const h of ring(to, r)) {
         const here = hexEquals(h, unit.hex);
-        // A unit with no way towards the target at all has not arrived just by standing still.
-        if (here && approach === Infinity) continue;
         if (
           !here &&
           (distance(unit.hex, h) > limit || (keepOutOfFire && inFireRange(shooters, h)))
@@ -413,7 +411,7 @@ function findOrderPath(
         : spreadPath(state, unit, to, hidden, knownOnly, shooters);
       return spread
         ? { ok: true, path: spread }
-        : { ok: false, error: { code: 'destinationOccupied' } };
+        : { ok: false, error: { code: group ? 'noPath' : 'destinationOccupied' } };
     }
   }
   const found = pathTo(state, unit, to, hidden, knownOnly, shooters);
@@ -676,6 +674,8 @@ export function walkOrder(
       unit.order = null;
       return 'blocked';
     }
+    // Where the normal route leads: a tile on a way around a companion is never the destination.
+    const goal = found.path[found.path.length - 1];
     // A companion in the way: take a short way around it, else wait for it to move on.
     if (group && found.path.length > 1 && mateOn(found.path[1])) {
       const around = route(hidden, { mates: NO_MATES, army: mates });
@@ -692,7 +692,7 @@ export function walkOrder(
       found = around;
     }
     // An own unit took the destination: the order goes to the free tile next to it.
-    order.to = found.path[found.path.length - 1];
+    order.to = goal;
     if (hexEquals(unit.hex, order.to)) break;
     const next = found.path[1];
     const walkThrough = new Set([...hidden, ...mates]);
@@ -742,6 +742,12 @@ export function walkOrder(
     }
   }
   if (hexEquals(unit.hex, order.to)) {
+    // A group spot was chosen from farther back: from here a better one may be within reach.
+    const again = group ? route(hiddenEnemyIds(state, unit)) : undefined;
+    if (again?.ok && again.path.length > 1) {
+      order.to = again.path[again.path.length - 1];
+      return 'underway';
+    }
     unit.order = null;
     return 'arrived';
   }
@@ -905,6 +911,10 @@ function walkGroup(
     }
   }
   walk.arrived.push(...settle(state, player, group));
+  // The loop guard compares turns in a row: after an arrival or a block it starts afresh.
+  if (walk.arrived.length > 0 || walk.blocked.length > 0) {
+    for (const u of groupMembers(state, player, group)) delete u.order!.trail;
+  }
   // A whole turn without a single step, or pacing back and forth: the units are in each other's
   // way for good.
   if (turnStart && walk.arrived.length === 0 && walk.blocked.length === 0) {

@@ -5,6 +5,9 @@ import { GOOD_IDS, UNITS, type Stock, type UnitId } from '../../data';
 import { distance, hexEquals, type Hex } from '../hex';
 import type { GameState } from '../state';
 import { addBuilding, addCity, addUnit, at, makeTestState } from '../testing';
+import { tileIndex } from '../map';
+import { planGroup } from './orders';
+import { visibleTiles } from './vision';
 
 const WIDTH = 16;
 const HEIGHT = 12;
@@ -70,6 +73,11 @@ function play(seed: number) {
   const first = applyAction(s, { type: 'setGroupOrder', unitIds: ids, to: target });
   if (!first.ok) return { problems, refused: true, stopped: false };
   let state = first.state;
+  // Is there something to fight on the target that the player sees right now?
+  const fight =
+    visibleTiles(s, 0)[tileIndex(s.map, target)] &&
+    (s.units.some((u) => u.owner === 1 && hexEquals(u.hex, target)) ||
+      s.buildings.some((b) => b.owner === 1 && hexEquals(b.hex, target)));
   let stopped = first.groupOutcome!.outcome !== 'underway';
   for (let turn = 0; turn < 40 && state.units.some((u) => u.order); turn++) {
     // Nobody dies: only the walking matters here.
@@ -90,6 +98,25 @@ function play(seed: number) {
     if (new Set(tiles).size !== tiles.length) problems.push('two units on one tile');
   }
   if (state.units.some((u) => u.order)) problems.push('never ends');
+  let dropped = false;
+  if (fight && !stopped) {
+    for (const id of first.groupOutcome!.ordered) {
+      const u = unit(state, id);
+      if (!u || first.groupOutcome!.blocked.includes(id)) continue;
+      // Nobody is dropped on the way: planning again would not bring the unit any closer.
+      const again = planGroup(state, [u], target).plans[0]?.plan.path.at(-1);
+      if (again && distance(again, target) < distance(u.hex, target)) dropped = true;
+    }
+  }
+  // With a visible enemy target nobody ends farther away, however the march ended.
+  if (fight) {
+    for (const id of first.groupOutcome!.ordered) {
+      const u = unit(state, id);
+      if (!u) continue;
+      const allowed = Math.max(before.get(id)!, UNITS[u.type].range);
+      if (distance(u.hex, target) > allowed) problems.push(`farther ${u.type} ${id}`);
+    }
+  }
   // A march that was not interrupted leaves nobody farther from the target than before.
   if (!stopped && first.groupOutcome!.blocked.length === 0) {
     for (const id of first.groupOutcome!.ordered) {
@@ -100,7 +127,7 @@ function play(seed: number) {
       if (distance(u.hex, target) > allowed) problems.push(`retreat of ${u.type} ${id}`);
     }
   }
-  return { problems, refused: false, stopped };
+  return { problems, refused: false, stopped, dropped };
 }
 
 describe('army fuzz', () => {
@@ -111,10 +138,12 @@ describe('army fuzz', () => {
       const failed: { seed: number; problems: string[] }[] = [];
       let refused = 0;
       let stopped = 0;
+      const dropped: number[] = [];
       for (let seed = 1; seed <= CASES; seed++) {
         const result = play(seed);
         if (result.refused) refused++;
         if (result.stopped) stopped++;
+        if (result.dropped) dropped.push(seed);
         if (result.problems.length > 0) failed.push({ seed, problems: result.problems });
       }
       if (env?.ARMY_FUZZ) {
@@ -124,9 +153,12 @@ describe('army fuzz', () => {
           stopped,
           failed: failed.length,
           first: failed.slice(0, 15),
+          dropped,
         });
       }
       expect(failed).toEqual([]);
+      // Known rest: a mate can free a closer tile after a unit has arrived and has no order left.
+      expect(dropped.length).toBeLessThanOrEqual(CASES / 1000);
     },
   );
 });
