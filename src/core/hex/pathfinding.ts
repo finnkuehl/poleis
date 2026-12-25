@@ -144,6 +144,85 @@ export function findPath(
 }
 
 /**
+ * The cheapest way from `start` to every tile of a `width` x `height` map (offset coordinates,
+ * odd-r; tile index = row * width + col): per tile the cost (Infinity = no way) and the number of
+ * steps (among equally cheap ways the fewest). `enter(index)` = cost (>= 0) to enter a tile, or
+ * null. One flood instead of one search per goal; plain number arrays keep it fast.
+ */
+export function floodGrid(
+  width: number,
+  height: number,
+  start: number,
+  enter: (index: number) => number | null,
+): { cost: number[]; steps: number[] } {
+  const cost = new Array<number>(width * height).fill(Infinity);
+  const steps = new Array<number>(width * height).fill(0);
+  const done = new Array<boolean>(width * height).fill(false);
+  // Binary min-heap of [cost, steps, index].
+  const heap: [number, number, number][] = [];
+  const before = (a: number, b: number) =>
+    heap[a][0] < heap[b][0] || (heap[a][0] === heap[b][0] && heap[a][1] < heap[b][1]);
+  const swap = (a: number, b: number) => {
+    const t = heap[a];
+    heap[a] = heap[b];
+    heap[b] = t;
+  };
+  const push = (entry: [number, number, number]) => {
+    let i = heap.push(entry) - 1;
+    while (i > 0 && before(i, (i - 1) >> 1)) {
+      swap(i, (i - 1) >> 1);
+      i = (i - 1) >> 1;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      for (let i = 0; ;) {
+        let best = i;
+        if (2 * i + 1 < heap.length && before(2 * i + 1, best)) best = 2 * i + 1;
+        if (2 * i + 2 < heap.length && before(2 * i + 2, best)) best = 2 * i + 2;
+        if (best === i) break;
+        swap(i, best);
+        i = best;
+      }
+    }
+    return top;
+  };
+  cost[start] = 0;
+  push([0, 0, start]);
+  while (heap.length > 0) {
+    const [c, n, index] = pop();
+    if (done[index]) continue;
+    done[index] = true;
+    const col = index % width;
+    const row = (index - col) / width;
+    const visit = (x: number, y: number) => {
+      if (x < 0 || x >= width || y < 0 || y >= height) return;
+      const next = y * width + x;
+      if (done[next]) return;
+      const step = enter(next);
+      if (step === null) return;
+      const total = c + step;
+      if (total > cost[next] || (total === cost[next] && n + 1 >= steps[next])) return;
+      cost[next] = total;
+      steps[next] = n + 1;
+      push([total, n + 1, next]);
+    };
+    // Odd rows are shifted half a tile to the right (pointy-top, odd-r).
+    const shift = row & 1;
+    visit(col - 1, row);
+    visit(col + 1, row);
+    visit(col - 1 + shift, row - 1);
+    visit(col + shift, row - 1);
+    visit(col - 1 + shift, row + 1);
+    visit(col + shift, row + 1);
+  }
+  return { cost, steps };
+}
+
+/**
  * All tiles reachable from `start` with a total cost of at most `maxCost` (start not included).
  * `stepCost(from, to)` as in `findPath`. Dijkstra flood; the result is sorted by cost, then by
  * discovery order, so it is deterministic.

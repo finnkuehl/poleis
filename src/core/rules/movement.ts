@@ -98,6 +98,7 @@ export function hiddenEnemyIds(state: GameState, unit: Unit): Set<number> {
  * Land units: terrain cost, halved on a road (never below the minimum step cost); buildings do
  * not block, except enemy watchtowers. Ships: `seaStepCost` per water tile. Passengers never move by themselves, and
  * boarding / landing is not a normal step (see `reachableTiles`).
+ * `blocked`: the result of `blockedTiles` for searches that ask about many tiles.
  */
 export function stepCost(
   state: GameState,
@@ -105,6 +106,7 @@ export function stepCost(
   _from: Hex,
   to: Hex,
   ignoredUnitIds?: ReadonlySet<number>,
+  blocked?: ReadonlySet<number>,
 ): number | null {
   if (unit.aboard !== null) return null;
   if (!inBounds(state.map, to)) return null;
@@ -117,15 +119,42 @@ export function stepCost(
   const base = sea ? militaryConfig.seaStepCost : TERRAIN[terrain].moveCost;
   if (base === null) return null;
   // Enemy watchtowers block the way (they must be attacked); own ones and other buildings do not.
-  if (!sea && enemyTowerAt(state, unit.owner, to)) return null;
-  const blocked = state.units.some(
-    (u) =>
-      u.id !== unit.id && u.aboard === null && hexEquals(u.hex, to) && !ignoredUnitIds?.has(u.id),
-  );
-  if (blocked) return null;
+  const taken = blocked
+    ? blocked.has(i)
+    : (!sea && enemyTowerAt(state, unit.owner, to)) ||
+      state.units.some(
+        (u) =>
+          u.id !== unit.id &&
+          u.aboard === null &&
+          hexEquals(u.hex, to) &&
+          !ignoredUnitIds?.has(u.id),
+      );
+  if (taken) return null;
   if (sea) return base;
   const cost = state.roads[i] ? base * militaryConfig.roadFactor : base;
   return Math.max(militaryConfig.minStepCost, cost);
+}
+
+/** Indices of the tiles `stepCost` refuses because a unit or an enemy watchtower is on them. */
+export function blockedTiles(
+  state: GameState,
+  unit: Unit,
+  ignoredUnitIds?: ReadonlySet<number>,
+): Set<number> {
+  const blocked = new Set<number>();
+  for (const u of state.units) {
+    if (u.id !== unit.id && u.aboard === null && !ignoredUnitIds?.has(u.id)) {
+      blocked.add(tileIndex(state.map, u.hex));
+    }
+  }
+  if (!isShip(unit)) {
+    for (const b of state.buildings) {
+      if (b.type === 'borderTower' && b.owner !== unit.owner) {
+        blocked.add(tileIndex(state.map, b.hex));
+      }
+    }
+  }
+  return blocked;
 }
 
 /** Does an enemy watchtower of `owner` stand on the tile? Enemy watchtowers block movement. */

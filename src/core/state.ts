@@ -115,6 +115,15 @@ export interface MoveOrder {
   group?: number;
   /** Group orders only: the tile the player tapped; `to` is the unit's own spot on or around it. */
   around?: Hex;
+  /**
+   * Group orders only: ids of the enemy city centers and watchtowers whose fire was known when
+   * the order was given. Only other ones stop the army. Missing = none (older saves).
+   */
+  shooters?: number[];
+  /** Group orders only: a companion has already arrived (for the army's arrival message). */
+  matesArrived?: true;
+  /** Group orders only: the tiles (map index) at the end of the last turns, to notice loops. */
+  trail?: number[];
 }
 
 export interface Unit {

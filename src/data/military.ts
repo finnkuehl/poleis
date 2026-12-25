@@ -58,6 +58,10 @@ export const militaryConfig = {
   // that is at most this many tiles farther than its shortest way up to the target. 1 = front
   // and flanks, but it never walks around to the far side; it closes up behind the others.
   armyFlankDetour: 1,
+  // Units marching together can get in each other's way for good, pacing back and forth. The
+  // march ends when all of them repeat the same positions for the third time; this is the longest
+  // such cycle (in turns) that is noticed.
+  armyLoopTurns: 4,
   // Vision range of units, in tiles.
   visionUnit: 2,
   // Vision range of city centers and border towers, in tiles.
